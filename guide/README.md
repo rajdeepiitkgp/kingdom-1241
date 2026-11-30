@@ -37,7 +37,7 @@ Every chapter has the same shape, in this order:
 ## Rules
 
 - **Every fact is checked against the code** before it goes in: names, numbers, times, who may do what. Write what the code does, not what it probably does.
-- **Updated with the code.** A pull request that changes something a chapter explains updates that chapter. `tests/architecture/guide-code-links.test.ts` (in the website's own test run) fails when a `CodeLink` points at a file that no longer exists.
+- **Updated with the code.** A pull request that changes something a chapter explains updates that chapter, and a new feature or page gets its own chapter (or a section of its part) in the same pull request, like its tests and its tour. A new named algorithm or technique also gets a row on `big-picture/algorithms.mdx`, and counts the guide states (tables, migrations, tests, pages; `start-here/the-project.mdx` and the glossary) are corrected when they change. `tests/architecture/guide-code-links.test.ts` (in the website's own test run) fails when a `CodeLink` points at a file that no longer exists.
 - **Links between chapters start with the base path**: `/kingdom-1241/big-picture/the-pieces/`. The link check refuses relative links and fails the build on a broken one.
 - **Nothing secret**: no keys, passwords, battle-plan content, player data or production addresses beyond what the repository already shows.
 - **The kingdom's website never links to the guide.** The guide may link to the repository and describe the site.
