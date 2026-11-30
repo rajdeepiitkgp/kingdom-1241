@@ -424,6 +424,8 @@ export interface RosterCell {
   brings: string;
   /** "45,598,800 points", or the speedups on the training day. */
   score: string;
+  /** The player's Governor ID: names change in the game, the ID doesn't, so moderators match on it. */
+  governorId: string;
   /** The sign-up, for the arrows (only with the stored roster). */
   id?: string;
 }
@@ -548,6 +550,12 @@ export function RosterPanel({
                         </span>
                         {SOURCE_NOTE[cell.source] && <span className="chip ms-2 bg-gold-soft whitespace-nowrap text-gold-ink">{SOURCE_NOTE[cell.source]}</span>}
                         {draftSlots.has(slot) && <span className="chip ms-2 bg-gold whitespace-nowrap text-gold-ink">Draft</span>}
+                        {/* Under the name on every width: a player may have renamed in the game since signing up. */}
+                        {cell.governorId && (
+                          <span className="block text-xs text-ink-muted tabular">
+                            ID <span dir="ltr">{cell.governorId}</span>
+                          </span>
+                        )}
                         <span className="block text-xs text-ink-muted md:hidden">{cell.score}</span>
                       </td>
                       <td className="hidden py-1.5 pe-3 text-ink-muted md:table-cell">{cell.brings}</td>
