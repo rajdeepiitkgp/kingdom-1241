@@ -80,7 +80,7 @@ export function clockSample(sentAt: number, receivedAt: number, serverNow: numbe
 }
 ```
 
-The unit test's example: sent at 1000, answered at 1200, the server said 1600. The midpoint is 1100, so the device is 500 ms slow, with a round trip of 200 ms. The page keeps the last 8 samples and trusts the one with the **shortest round trip**: a slow network makes one leg long, and the "equal legs" guess wrong. Under 500 ms (`NOTABLE_OFFSET_MS`) the page says nothing about it.
+The unit test's example: sent at 1000, answered at 1200, the server said 1600. The midpoint is 1100, so the device is 500 ms slow, with a round trip of 200 ms. The page keeps the last 8 samples and trusts the one with the **shortest round trip**: a slow network makes one leg long, and the "equal legs" guess wrong. Textbooks call this **Cristian's algorithm**; NTP, which sets your laptop's clock, builds on the same idea. Under 500 ms (`NOTABLE_OFFSET_MS`) the page says nothing about it.
 
 <Aside type="note" title="The offset never touches the stored times">
 The hit time and the start times are exact and the same for everyone. The offset only moves this device's idea of "now", so its countdown reaches zero at the right moment.
@@ -126,7 +126,7 @@ From the tests: the start is 12:04:18 and true time is 12:04:00. A player whose 
 ## Interview questions
 
 <QA q="How do you get many phones to act in the same second?">
-I don't try to fix their clocks. Every fetch of the room returns the server's time; the page takes the midpoint of the round trip as its estimate, keeps the last eight samples and uses the offset of the one with the shortest round trip, the same idea as NTP. The stored hit and start times are exact and shared; the offset only corrects each device's "now". Then the countdown ticks when the corrected second changes, not every 1000 ms from a random starting point.
+I don't try to fix their clocks. Every fetch of the room returns the server's time; the page takes the midpoint of the round trip as its estimate, keeps the last eight samples and uses the offset of the one with the shortest round trip. That is Cristian's algorithm, the idea NTP builds on. The stored hit and start times are exact and shared; the offset only corrects each device's "now". Then the countdown ticks when the corrected second changes, not every 1000 ms from a random starting point.
 </QA>
 
 <QA q="Why not play the beeps with setTimeout?">
