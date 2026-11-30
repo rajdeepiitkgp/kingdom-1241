@@ -8,7 +8,7 @@ import { uiLabelKeys } from "@/lib/tour/tour";
 /**
  * Every public page gets a slice of the interface strings, not all of them
  * (`getDictionary(locale, PAGE_STRINGS)`; the dictionary rides in every page's
- * payload, and a page uses a few dozen of its 865 keys). A key the page's code
+ * payload, and a page uses a few dozen of its hundreds of keys). A key the page's code
  * can reach but its slice doesn't hold would render as nothing, so this test
  * walks each page's imports (server and client files alike), collects the keys
  * it can use and fails when one isn't covered:

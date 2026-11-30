@@ -6,7 +6,7 @@ import type { UiKey } from "@/content/seed/ui-strings";
  * (Built on the server by `getDictionary` in `./get-dictionary.ts`.)
  *
  * A page gets the slice it needs (`getDictionary(locale, PAGE_STRINGS)`),
- * not all 865 strings: the dictionary rides in every page's payload, and
+ * not every string: the dictionary rides in every page's payload, and
  * most pages use a few dozen of its keys. The slice is still typed as the
  * whole `Dictionary`, so components stay as they are; the architecture test
  * tests/architecture/page-strings.test.ts walks every page's imports and

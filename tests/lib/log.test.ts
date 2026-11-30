@@ -52,7 +52,8 @@ describe("logger", () => {
 });
 
 describe("requestId", () => {
-  it("prefers the incoming request id, then Vercel's, then generates a short one", () => {
+  it("prefers Vercel's id, then an incoming request id, then generates a short one", () => {
+    expect(requestId({ headers: new Headers({ "x-request-id": "given", "x-vercel-id": "fra1::abc" }) })).toBe("fra1::abc");
     expect(requestId({ headers: new Headers({ "x-request-id": "given" }) })).toBe("given");
     expect(requestId({ headers: new Headers({ "x-vercel-id": "fra1::abc" }) })).toBe("fra1::abc");
     expect(requestId({ headers: new Headers() })).toMatch(/^[0-9a-f-]{8}$/);

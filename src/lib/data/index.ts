@@ -45,7 +45,7 @@ import type {
  * Content loaders used by the pages.
  *
  * Every loader is a `use cache` function: the result is part of the
- * prerendered page, refreshed in the background every few minutes
+ * prerendered page, refreshed in the background once a day
  * (`cacheLife('content')`, see next.config.ts) and invalidated immediately when
  * the translation pipeline or `/api/revalidate` calls `revalidateTag`.
  *
