@@ -1,0 +1,142 @@
+---
+title: "Rally Sync: rooms and who may do what"
+description: Room codes, hashed passwords, invite links that die with the password, one cookie per browser, and the rules that keep a running rally unchanged.
+sidebar:
+  order: 13
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../components/OneMinute.astro";
+import TryIt from "../../../components/TryIt.astro";
+import QA from "../../../components/QA.astro";
+import CodeLink from "../../../components/CodeLink.astro";
+
+<OneMinute>
+A moderator creates a room; anyone opens it with its 6-character code and password, or with an invite link. The password is stored only as an scrypt hash. The invite key is an HMAC of the room and that hash, so a new password kills every old link. Each browser that gets in becomes an "instance" with its own signed cookie, so the coordinator can remove one browser without touching the others. The coordinator and each leader hold a random token in their browser; the database has only its sha256. And nothing changes under a running rally: a leader who joins, returns or edits their march mid-countdown waits for the next one, and Re-sync needs a second tap.
+</OneMinute>
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor P as Player
+  participant S as Site
+  participant DB as Database
+  P->>S: code + password
+  S->>DB: read room
+  S->>DB: count this try
+  S->>S: scrypt, compare
+  S->>DB: insert instance
+  S-->>P: cookie naming the instance
+  P->>S: join as leader
+  S-->>P: leader token, kept in the browser
+```
+
+## A code you can read out loud
+
+Room codes are six characters from an alphabet of 31: capital letters and digits **without 0, O, 1, I and L**, because codes are read out in voice chat. That gives 31⁶, about 887 million codes.
+
+`randomRoomCode` picks each character from a random byte. A byte has 256 values and 256 is not a multiple of 31, so `byte % 31` would make the first 8 letters slightly more likely. The code therefore throws away bytes of 248 and above and draws again. This is **rejection sampling**, the standard cure for "modulo bias".
+
+## Four secrets, four techniques
+
+| Secret | Where it lives | How it's stored or made | The idea |
+| --- | --- | --- | --- |
+| Room password | Players' heads, the game chat | scrypt hash with a random 16-byte salt | Password hashing with a slow function |
+| Invite key (`#k=` in the link) | The link | First 16 bytes of HMAC(room id + password hash) | HMAC: only the server can make it |
+| Room cookie | The browser, HttpOnly | `<instance id>.<HMAC of room + instance>` | A signed session |
+| Coordinator and leader tokens | The browser's localStorage | 24 random bytes; the database has the sha256 | Capability tokens |
+
+**The password** goes through scrypt, a hash function that is slow and memory-hungry on purpose (`N: 16384, r: 8, p: 1`). A normal hash such as sha256 takes microseconds, so a stolen table could be guessed at billions of tries a second; a slow function makes each guess expensive. The salt makes two rooms with the same password store different hashes. Comparison uses `timingSafeEqual`, which takes the same time whether the first or the last byte differs.
+
+**The invite key** is not stored at all. The server recomputes it from the room id and the current password hash:
+
+```ts
+export function inviteKey(roomId: string, passwordHash: string, secret = kvkSessionSecret()): string {
+  return sign("rally-sync-invite", roomId, passwordHash, secret).subarray(0, 16).toString("base64url");
+}
+```
+
+Change the password and the hash changes, so every old link stops matching. No list of links to revoke. The key sits in the URL's `#fragment`, which browsers never send to a server, so it stays out of request logs.
+
+**The tokens** are random, so there is nothing to guess and no reason for a slow hash: sha256 is enough. Holding the token *is* the permission (a "capability"): whoever has the coordinator link is a coordinator. A database leak shows only hashes.
+
+<Aside type="note" title="What this protects against">
+The comment in `access.ts` says it plainly: like the battle-plan locks, this keeps other kingdoms out; it is not account security. Wrong passwords and wrong codes are throttled per address the same way as on the [locked pages](/kingdom-1241/data-and-security/locked-pages/), and every try is counted *before* it is checked, so parallel requests can't outrun the lockout.
+</Aside>
+
+## Every browser is an instance
+
+At first the cookie was an HMAC of the room and its password hash. That had a flaw: changing the password threw everybody out, mid-battle. Since migration 0014 a correct password inserts a row in `rally_sync_instances` and the cookie names that row. The cookie is valid while the row exists.
+
+- A password change keeps everyone who is in. Newcomers and old links need the new one.
+- The coordinator removes one browser, or everyone else, by deleting rows. A removed browser needs the password again, so removing usually goes with a new password.
+- One player may run two browsers, each with its own leader.
+
+Every Server Action re-opens the room, checks the cookie, and where it matters the token. Server Actions can be called directly by anyone, so the page's buttons are never the check.
+
+## Nothing changes under a running rally
+
+A rally is **running** while the hit time is set and still ahead. During that time every leader is watching a countdown, and a start that moved would ruin the hit. So each leader has a status:
+
+```mermaid
+stateDiagram-v2
+  [*] --> active: joins, no rally running
+  [*] --> next: joins during a rally
+  next --> active: next rally starts
+  active --> inactive: sits out, at once
+  next --> inactive: sits out, at once
+  inactive --> active: returns, no rally running
+  inactive --> next: returns during a rally
+```
+
+Only `active` leaders have a start time. Three rules follow from the same idea:
+
+- **Sitting out applies at once**, because it moves nobody else's time.
+- **A leader's own new march time waits** in `next_march_seconds` while they are in a running rally. A coordinator's edit applies at once: they are in charge and can Re-sync.
+- **The rally timer can't change** while a rally runs (error `running`): every start is hit − timer − march, so all would move.
+
+"The next rally starts" when the coordinator sets or clears a hit time, and also on any read of the room once the hit has passed. That second case matters: a coordinator who calls the next rally in the chat without pressing anything leaves nobody stuck on `next`.
+
+## The two-tap Re-sync
+
+Re-sync replaces the hit time under every leader. While a rally runs, the first tap only arms the button and shows the new time; a second tap within 4 seconds (`RESYNC_CONFIRM_MS`) sends it. A stray thumb on a phone can't wreck a countdown. With no rally running, one tap is enough.
+
+## Where to look in the code
+
+- <CodeLink path="src/lib/rally-sync/room.ts" />: the code alphabet, `joinStatus`, `statusAfter`, `leaderEdit`, `nextRallyPatch`. Pure.
+- <CodeLink path="src/lib/rally-sync/access.ts" />: scrypt, the HMACs, the tokens. The comment on top is the summary of this chapter.
+- <CodeLink path="src/lib/rally-sync/session.ts" />: `findOpenRoom`, `roomAccess` (cookie to instance), `roomState`.
+- <CodeLink path="src/lib/rally-sync/actions.ts" />: every Server Action of a room; `coordinate` is one big switch over the coordinator's operations.
+- <CodeLink path="src/lib/admin/rally-sync-actions.ts" />: `createRallyRoom`, for moderators.
+- <CodeLink path="src/lib/rally-sync/device.ts" />: what the browser remembers (tokens, name, march time) in one localStorage entry.
+- <CodeLink path="supabase/migrations/0014_rally_sync_instances.sql" />: the instances table.
+- <CodeLink path="src/lib/rally-sync/memory-store.ts" />: the in-memory stand-in for local review, with its demo rooms.
+
+<TryIt>
+1. Run `npx vitest run tests/lib/rally-sync/access.test.ts --reporter=verbose`. Find the test "makes an invite key that differs from the cookie and dies with the password" and read how it proves the claim.
+2. Open <CodeLink path="src/lib/rally-sync/room.ts" /> and read `leaderEdit`. Then open `tests/lib/rally-sync/room.test.ts` and find the case where a leader types their current march time again while a new one is waiting. What happens to the waiting value?
+3. Open <CodeLink path="src/lib/rally-sync/memory-store.ts" /> and read the comment on top: it names the demo room `TEST23`, its password and its coordinator link. Which part of that link makes you a coordinator?
+</TryIt>
+
+## Interview questions
+
+<QA q="How do you store a shared room password?">
+As an scrypt hash with a random 16-byte salt, never the password. scrypt is slow and memory-hard on purpose, so a leaked table can't be brute-forced at the speed of a plain sha256. The parameters are stored in the hash string itself, so I can raise them later without breaking old rooms, and the comparison is constant-time.
+</QA>
+
+<QA q="How do invite links get revoked when the password changes?">
+They revoke themselves. The key in the link is an HMAC over the room id and the current password hash, computed with a server secret and never stored. A new password means a new hash, so the old key no longer matches. I also put the key in the URL fragment, which the browser doesn't send to the server, so it never lands in a log.
+</QA>
+
+<QA q="Why are passwords hashed with scrypt but tokens with sha256?">
+Because of what an attacker can guess. A password is short and human, so the hash must be slow. A token is 24 random bytes: there is nothing to guess, a fast hash is fine, and it's checked on every action so speed matters. Storing only the hash means a database leak doesn't hand out coordinator rights.
+</QA>
+
+<QA q="What happens if a leader changes their march time in the middle of a countdown?">
+Nothing visible, on purpose. While a rally runs, their new value waits in a separate column and takes over when the next rally starts. The same goes for joining or coming back: you're in from the next hit time. The only change that applies at once is sitting out, because it moves nobody else. The rules are one pure function, `leaderEdit`, with a test per case.
+</QA>
+
+## Read more
+
+<LinkCard title="crypto.scrypt" description="Node.js docs: the function used here, with what N, r and p mean." href="https://nodejs.org/api/crypto.html#cryptoscryptpassword-salt-keylen-options-callback" />
+<LinkCard title="Password Storage Cheat Sheet" description="OWASP: why passwords need a slow, salted hash." href="https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html" />

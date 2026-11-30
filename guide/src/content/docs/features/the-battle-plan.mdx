@@ -1,0 +1,152 @@
+---
+title: The battle plan
+description: Three locked pages for one battle, formations whose words depend on the side, an intro that says "tomorrow" by itself, and a checklist that lives only in the browser.
+sidebar:
+  order: 6
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../components/OneMinute.astro";
+import TryIt from "../../../components/TryIt.astro";
+import QA from "../../../components/QA.astro";
+import CodeLink from "../../../components/CodeLink.astro";
+
+<OneMinute>
+One battle has three locked pages: the plan every player reads (`/kvk`), the rally leaders' plan (`/kvk/leaders`) and the commander's checklist (`/kvk/checklist`). Each has its own password and its own cookie, so knowing one never opens another. All three follow the same recipe: a static header, then a "gate" that reads the cookie at request time and shows either the password form or the page with the password stripped out. Every time on these pages is drawn in UTC by the server and switches to the visitor's zone only after hydration. The commander's ticks are never sent anywhere: they stay in the browser's local storage.
+</OneMinute>
+
+## Three areas, one recipe
+
+```mermaid
+flowchart TB
+  R["Request for /kvk, /kvk/leaders<br/>or /kvk/checklist"] --> S["Static shell: header and '?' guide<br/>sent at once"]
+  S --> G["Gate, inside Suspense:<br/>read the active plan and the area's cookie"]
+  G -->|"no active plan,<br/>or no published brief"| N["'No plan yet' card"]
+  G -->|"cookie missing or wrong"| U["Password form"]
+  G -->|"cookie valid"| P["Strip the password,<br/>render the page"]
+```
+
+The code calls the three pages **areas**: `plan`, `leaders` and `checklist`. Each area has a cookie name, a way to make its token and a throttle scope of its own. How the cookie is built (an HMAC of the plan and its password), how wrong guesses are slowed down and when the council is alerted is the subject of [Locked pages](/kingdom-1241/data-and-security/locked-pages/). How the council fills these pages in is in [The battle-plan editor](/kingdom-1241/admin/the-battle-plan-editor/). This chapter is about what the player sees.
+
+| Area | Page | Who it is for | Shows only when |
+| --- | --- | --- | --- |
+| `plan` | `/kvk` | Every player | A plan is active and published |
+| `leaders` | `/kvk/leaders` | Rally and garrison leaders | The active plan has a published leader brief |
+| `checklist` | `/kvk/checklist` | The battle commander and coordinators | The active plan has a published checklist brief |
+
+The gate is a Server Component (`KvkGate`, `LeaderGate`, `ChecklistGate`). It calls `cookies()`, which only exists at request time, so the page wraps it in `<Suspense>`: the header is prerendered and cached, the gate streams in a moment later. Before it hands the plan to any component it removes the password:
+
+```tsx
+const { password: _password, ...safePlan } = plan;
+```
+
+Everything a Server Component passes to a Client Component is serialised and sent to the browser. A password left on that object would be readable in the page source. Each gate strips its own page's password the same way.
+
+<Aside type="caution" title="Null, never the sample plan">
+When the database can't be read, the loaders return `null` and the page says there is no plan. They never fall back to the seed's placeholder plan: a made-up plan on battle day is worse than none.
+</Aside>
+
+## What the plan shows
+
+The unlocked page is a Server Component (`BattlePlan`). Only a few small parts need JavaScript: the countdown, the formation board, the lock button and an intro that has tokens (below).
+
+- **The header** (`BattleHeader`, shared by all three areas): castle battle or KvK, the title, the opponent, the countdown and the introduction.
+- **Instructions**: the council's numbered lines.
+- **Coordinators**: grouped by the two battle alliances, [KvK] and [TMP].
+- **Formations**: three hero slots with portraits (an empty slot means "any hero") and a troop ratio of infantry, cavalry and archers. `isValidRatio` insists on whole numbers that add up to exactly 100.
+
+### One role, two words
+
+Attackers *rally* and defenders *garrison*, but the job is the same: one player leads, the others join. The database therefore stores only `rally_lead` and `rally_join` for both sides, and a pure function picks the word to show:
+
+```ts
+export function roleLabelKey(side: FormationSide, role: FormationRole): RoleLabelKey | null {
+  if (role === "any") return null;
+  const part = role === "rally_lead" ? "lead" : "join";
+  if (side === "attack") return `rally_${part}`;
+  if (side === "defense") return `garrison_${part}`;
+  return part;
+}
+```
+
+The result is the end of a dictionary key (`kvk.role.garrison_lead`), so the word is translated like every other label. Storing one fact and deriving its label avoids a whole class of bugs where the side and the role disagree.
+
+## An intro that never goes stale
+
+A moderator who writes "the battle is tomorrow" has written something that is wrong a day later, and wrong at once for a player on the other side of the date line. The intro can instead contain four tokens, filled in from the plan's battle time:
+
+| Token | Becomes | In whose time zone |
+| --- | --- | --- |
+| `{{when}}` | today, tomorrow, in 3 days | The visitor's calendar day |
+| `{{date}}` | the weekday, day and month | The visitor's |
+| `{{time}}` | the clock time | The visitor's |
+| `{{utc}}` | the clock time followed by UTC | Always UTC |
+
+`BattleHeader` checks the intro with `hasBattleTokens`. Without tokens it stays plain server HTML. With tokens it goes to the small Client Component `LiveIntro`, which calls the pure `renderBattleTokens` once a minute, so "tomorrow" turns into "today" at the visitor's midnight without a reload.
+
+The words come from the browser's own `Intl.RelativeTimeFormat` and `Intl.DateTimeFormat`, so no dictionary holds "tomorrow" in ten languages. Both calls fall back to English if a browser refuses the language tag.
+
+### UTC first, then the visitor's zone
+
+```mermaid
+sequenceDiagram
+  participant S as Server (UTC)
+  participant B as Browser
+  S->>B: HTML with the date in UTC
+  Note over B: React hydrates, useNow() is still null,<br/>so it draws the same UTC text
+  B->>B: useNow() returns the device's clock
+  Note over B: tokens re-rendered in the<br/>visitor's zone and language
+```
+
+The server doesn't know the visitor's time zone. If it drew "Saturday" and the browser's first render drew "Sunday", React would find two different pages and fail with hydration error #418. So `useNow()` returns `null` on the server and during hydration, and `renderBattleTokens` treats `null` as "use UTC, exactly as the server did". Only the render after that uses the device's clock. `{{when}}` can't be relative without a clock, so before hydration it shows the full UTC date instead.
+
+The countdown (`BattleCountdown`) and the leaders' times (`RallyStart` and `PetsTime`) follow the same rule: UTC or a placeholder first, local time after hydration.
+
+## The countdown
+
+The end time of a battle is optional. With one, the badge goes from "starts in" to "in progress" to "ended". Without one, it keeps saying that it is battle day: the code can't know when a battle without an end is over, so it doesn't pretend to.
+
+## The leaders' plan
+
+Each rally on `/kvk/leaders` has a battle team ([KvK] or [TMP]), a position, an optional start time and an optional moment to activate pets, stored as minutes after the battle start. Pets boost troops for `PET_BOOST_MINUTES` (120), and the whole boost must fit inside the battle. For the standard battle, 12:00–17:00, that is 300 minutes, so `latestPetsOffset(300)` is 180: pets may start at 15:00 at the latest. The admin form refuses anything later.
+
+## A checklist that never leaves the device
+
+The commander's checklist groups its items into four phases: before battle day, on the day, during and after the battle. The ticks are stored in local storage under one key per plan, as a JSON list of item ids. Nothing is sent to the server. That means no table, no privacy question and no write on battle day, at the price that ticks don't follow you to another device. A new plan has a new id, so the next battle starts unticked.
+
+`ChecklistBoard` reads storage through React's `useSyncExternalStore`, the hook for state that lives outside React. Its server snapshot is empty, so the first render matches the server's (nothing ticked) and the saved ticks appear right after. A tap toggles against what is **stored**, not what was last drawn, so two quick taps both count. Every storage call sits in `try`/`catch`: in a private window storage may throw, the ticks then don't persist, and the page keeps working. `parseTicked` reads anything that isn't a list of strings as "nothing ticked".
+
+## Where to look in the code
+
+- <CodeLink path="src/app/[locale]/kvk/page.tsx" />: the page, with the gate inside `<Suspense>`.
+- <CodeLink path="src/components/kvk/KvkGate.tsx" />: cookie check, password stripped, plan rendered.
+- <CodeLink path="src/lib/kvk/access.ts" />: the three areas, their cookie names and tokens.
+- <CodeLink path="src/components/kvk/BattleHeader.tsx" />: the shared header that picks `LiveIntro` when the intro has tokens.
+- <CodeLink path="src/lib/kvk/battle-tokens.ts" />: the tokens, pure, 85 lines.
+- <CodeLink path="src/lib/kvk/formations.ts" />: `roleLabelKey`, the ratio check, the filter chips.
+- <CodeLink path="src/lib/kvk/leaders.ts" />: pets timing; <CodeLink path="src/components/kvk/RallyTime.tsx" /> draws `RallyStart` and `PetsTime`.
+- <CodeLink path="src/lib/kvk/checklist.ts" /> and <CodeLink path="src/components/kvk/ChecklistBoard.tsx" />: the pure helpers and the board.
+
+<TryIt>
+1. Run `npx vitest run tests/lib/kvk/battle-tokens.test.ts --reporter=verbose` and read the six test names: they are the feature's specification.
+2. Open <CodeLink path="tests/lib/kvk/battle-tokens.test.ts" /> and find the test that counts calendar days "in the visitor's zone, not in UTC". Work out by hand why the same battle is "today" in one zone and "tomorrow" in another.
+</TryIt>
+
+## Interview questions
+
+<QA q="How do you show a time on a server-rendered page when the visitor's time zone is unknown?">
+In two steps. The server renders the time in UTC, and the browser's first render must produce exactly the same text, otherwise React's hydration fails. I have a hook, useNow, that returns null on the server and during hydration and the device's clock afterwards. Every time-dependent component treats null as "render UTC". After hydration it re-renders in the visitor's zone and language with the browser's Intl formatters. The plan's intro uses this for tokens such as "when", so a moderator never writes "tomorrow" by hand.
+</QA>
+
+<QA q="Why is the commander's checklist stored in local storage and not in the database?">
+Because the ticks are one person's working state, not shared data. Local storage costs nothing: no table, no write on battle day when the site is busiest, and no personal data on the server. The trade-off is that ticks stay on one device, which is fine for a commander with one phone. I key the storage by plan id so a new battle starts clean, parse the stored value defensively, and wrap storage calls in try/catch because private windows can block them.
+</QA>
+
+<QA q="A page is protected by a shared password. How do you keep the password out of the browser?">
+Two things. The cookie holds an HMAC of the plan id and password, never the password. And the Server Component that verifies the cookie removes the password field from the plan object before passing it to any component, because props given to Client Components are serialised into the response. The three pages of a battle each have their own password, cookie name and token, so a player's cookie proves nothing on the leaders' page.
+</QA>
+
+## Read more
+
+<LinkCard title="Intl.RelativeTimeFormat" description="MDN: how the browser produces 'tomorrow' and 'in 3 days' in any language; see the numeric option." href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/RelativeTimeFormat" />
+<LinkCard title="useSyncExternalStore" description="React docs: reading state that lives outside React, and what the server snapshot is for." href="https://react.dev/reference/react/useSyncExternalStore" />
