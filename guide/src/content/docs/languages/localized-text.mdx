@@ -1,0 +1,139 @@
+---
+title: Localized text
+description: How one text is stored in every language, how the URL names the language, and how the page turns itself around for Arabic.
+sidebar:
+  order: 1
+---
+
+import { LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../components/OneMinute.astro";
+import TryIt from "../../../components/TryIt.astro";
+import QA from "../../../components/QA.astro";
+import CodeLink from "../../../components/CodeLink.astro";
+
+<OneMinute>
+Every translatable text is stored once, as a small JSON object with one entry per language code, and read with one function, `pick`, which falls back to English. The language of a page is the first part of its URL (`/de/events`). Which languages are offered is a database table the owner arranges; how each one is drawn (name, direction, font) is a list in the code. Arabic is written right to left, so the layout uses "start" and "end" instead of "left" and "right" and mirrors by itself.
+</OneMinute>
+
+## From a URL to a text
+
+```mermaid
+flowchart TB
+  U["Visitor opens /events"] --> P["proxy.ts<br/>cookie, then browser languages,<br/>then English"]
+  P -->|"redirect"| L["/de/events"]
+  L --> RL["Root layout<br/>is de on the shown list?"]
+  RL -->|"no"| NF["Not found"]
+  RL -->|"yes"| H["html lang=de dir=ltr<br/>+ font class"]
+  H --> PK["pick(value, de)"]
+  PK --> T1["German text"]
+  PK -.->|"missing or empty"| T2["English text"]
+```
+
+## One text, every language
+
+A translated column does not have one column per language. It holds one JSON object (Postgres type `jsonb`), which the code calls `Localized`:
+
+```json
+{ "en": "Rules", "de": "Regeln", "pl": "Zasady" }
+```
+
+Adding a language therefore never changes the database's shape. A new language is one more key in the same object.
+
+Every read goes through `pick`:
+
+```ts
+export function pick(value: Localized | null | undefined, locale: string): string {
+  if (!value) return "";
+  const direct = value[locale];
+  if (typeof direct === "string" && direct.trim() !== "") return direct;
+  const fallback = value[DEFAULT_LOCALE];
+  if (typeof fallback === "string" && fallback.trim() !== "") return fallback;
+  for (const text of Object.values(value)) {
+    if (typeof text === "string" && text.trim() !== "") return text;
+  }
+  return "";
+}
+```
+
+Three steps: the visitor's language, then English, then anything that isn't empty. It never throws and never returns `undefined`. This is what lets the site work while a translation is still running, or with translation switched off: the page shows English in that spot and nothing breaks.
+
+**English is always the source.** Moderators write in English, and every other language is made from it. The next two chapters depend on that rule.
+
+## The language is in the URL
+
+Every page lives under `/[locale]/…`. The language is part of the address, not a hidden setting, for two reasons. A shared link opens in the language it was shared in. And each language's page is a separate URL, so it can be cached as a finished page (Part 7).
+
+A URL without a language (`/events`) is redirected by `proxy.ts`. The choice is the pure function `negotiateLocale`:
+
+1. The `kd1241_lang` cookie, which the language menu sets for a year when the visitor picks a language.
+2. The browser's `Accept-Language` header, best match first. `pt-BR` also matches a shown `pt`.
+3. English, or the first shown language.
+
+The proxy has its own chapter: [The proxy](/kingdom-1241/one-request/the-proxy/).
+
+## Two lists: the table and the registry
+
+| | The `languages` table | `LANGUAGE_REGISTRY` in the code |
+| --- | --- | --- |
+| Answers | Which languages does the site offer, in which order? | How is a language drawn? |
+| Holds | `code`, `enabled`, `sort_order` | English and native name, direction, font stack, flag, an optional style rule for the translator |
+| Changed by | The owner, on Admin → Settings → Languages | A pull request |
+
+The registry knows twenty languages; the seed list shows ten of them. The split exists because showing a language is a decision, and drawing one is knowledge. A language that isn't in the registry falls back to left-to-right Latin with a globe flag (`getLanguageInfo`), so an unknown code can never crash a page.
+
+The root layout checks the URL's language against the fresh list and answers "not found" for one that isn't shown.
+
+## Right to left
+
+Arabic, Hebrew and Persian are read from right to left. The root layout writes the direction on the page's root element: `<html lang="ar" dir="rtl">`. From there the browser mirrors anything that was described in **logical** terms:
+
+| Don't write | Write | Meaning |
+| --- | --- | --- |
+| `ml-2`, `mr-2` | `ms-2`, `me-2` | margin at the start / end of the line |
+| `pl-4`, `pr-4` | `ps-4`, `pe-4` | padding at the start / end |
+| `left-0`, `right-0` | `start-0`, `end-0` | position |
+| `text-left` | `text-start` | alignment |
+
+"Start" is the left in English and the right in Arabic. One set of classes serves both, so there is no second stylesheet for Arabic.
+
+Two attributes handle mixed text. Content that may still be English on an Arabic page gets `dir="auto"`, so the browser picks the direction from the text itself. Codes, numbers and alliance tags get `dir="ltr"`, because a gift code must never be reordered.
+
+## Fonts
+
+The layout adds one class to `<html>` from the registry's font stack. Latin, Korean and Arabic fonts are bundled with the site (Nunito, Noto Sans KR, Noto Sans Arabic). Japanese and Chinese use the fonts already on the visitor's device (`--font-japanese`, `--font-chinese` in `globals.css`): those fonts have thousands of characters, and shipping one would cost every visitor megabytes on a site that must stay light on phones.
+
+## Where to look in the code
+
+- <CodeLink path="src/lib/i18n/localized.ts" />: the `Localized` type and `pick`, under thirty lines.
+- <CodeLink path="src/lib/i18n/languages.ts" />: the registry, `DEFAULT_LOCALE`, the cookie's name.
+- <CodeLink path="src/content/seed/languages.ts" />: the languages a fresh site starts with.
+- <CodeLink path="src/lib/i18n/negotiate.ts" />: `negotiateLocale`, `parseAcceptLanguage`, `pathInLocale`.
+- <CodeLink path="src/lib/i18n/paths.ts" />: helpers that add, swap and strip the language prefix.
+- <CodeLink path="src/app/[locale]/layout.tsx" />: `lang`, `dir`, the font class and the "not found" check.
+- <CodeLink path="src/app/globals.css" />: the `--font-*` stacks.
+
+<TryIt>
+1. Run `npx vitest run tests/lib/i18n/localized.test.ts tests/lib/i18n/negotiate.test.ts --reporter=verbose` and read the test names: they are the rules of `pick` and `negotiateLocale` in plain sentences.
+2. Open <CodeLink path="src/lib/i18n/languages.ts" /> and find the two languages that have a `style` rule. Chapter 3 shows where that sentence ends up.
+3. Search the components for `dir="ltr"` and look at two results. What do they have in common?
+</TryIt>
+
+## Interview questions
+
+<QA q="How do you store text in several languages?">
+Each translatable column is a JSON object in Postgres, language code to text, for example `en`, `de`, `ar`. One function, `pick`, reads it: the visitor's language, else English, else any non-empty value. A new language is one more key, so there is no schema change, and a missing translation shows English instead of an error. The trade-off is that I can't index or constrain a single language with plain SQL as easily as a separate translations table would allow, which this site doesn't need.
+</QA>
+
+<QA q="Why is the language in the URL and not in a cookie only?">
+A URL per language can be cached and shared. If the language came only from a cookie, the same address would have to answer differently per visitor, and the CDN couldn't keep one finished page for it. The cookie still exists, but only to pick the prefix when someone opens an address without one.
+</QA>
+
+<QA q="How do you support right-to-left languages?">
+The layout sets `dir` on the html element from a registry of languages, and the styles use logical properties: margin-inline-start instead of margin-left, in Tailwind `ms-` and `me-`. The browser then mirrors the layout itself. Text that may be English on an Arabic page gets `dir=auto`, and codes and numbers are pinned to left-to-right. Every UI change is checked on the Arabic pages as well.
+</QA>
+
+## Read more
+
+<LinkCard title="CSS logical properties and values" description="MDN: why margin-inline-start replaces margin-left, with the full list of properties." href="https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_logical_properties_and_values" />
+<LinkCard title="The dir attribute" description="MDN: ltr, rtl and auto, and what each does to a piece of text." href="https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/dir" />
+<LinkCard title="Accept-Language" description="MDN: the header a browser sends with its preferred languages and their q weights." href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Accept-Language" />

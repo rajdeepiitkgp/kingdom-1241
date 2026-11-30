@@ -1,0 +1,150 @@
+---
+title: Review and corrections
+description: How a person fixes one language of one text without the machine undoing it, and how the periodic translation review writes its fixes safely.
+sidebar:
+  order: 4
+---
+
+import { Aside, Tabs, TabItem } from "@astrojs/starlight/components";
+import OneMinute from "../../../components/OneMinute.astro";
+import TryIt from "../../../components/TryIt.astro";
+import QA from "../../../components/QA.astro";
+import CodeLink from "../../../components/CodeLink.astro";
+
+<OneMinute>
+Machine translation gets a word wrong now and then, so people can correct it in two ways. A moderator picks a language in an editor and fixes one text for that language only. And about once a month a review reads the live translations and proposes fixes: interface fixes go into a file in the code, content fixes into a file outside the repository that the owner applies with a command. Every path leaves `source_hash` alone, and the review's fixes are written only if the text is still the one that was reviewed.
+</OneMinute>
+
+## Three ways to fix a translation
+
+```mermaid
+flowchart TB
+  W["A translation is wrong"] --> Q["What kind of text?"]
+  Q -->|"content,<br/>seen by a<br/>moderator"| M["Editor,<br/>language dropdown<br/>saveTranslation"]
+  Q -->|"interface<br/>string"| U["Review writes<br/>ui-reviewed.ts<br/>pull request,<br/>then sync-ui"]
+  Q -->|"content,<br/>found by<br/>the review"| C["Review writes<br/>a fixes file<br/>owner runs<br/>content:fixes"]
+  M --> S["One language of one text changes.<br/>source_hash stays."]
+  U --> S
+  C --> S
+```
+
+## Why a correction survives
+
+Recall from [the pipeline](/kingdom-1241/languages/the-translation-pipeline/): it acts only when the hash of the **English** differs from the stored one, or a language is missing. A manual correction changes neither. The English is the same, the language is present, so the pipeline has no reason to touch the row.
+
+That is the whole design. There is no "corrected by hand" flag to forget. A correction lasts exactly as long as the English sentence it translates. When the English changes, the correction is outdated by definition and the machine translates again.
+
+## A moderator's fix
+
+The editors have a language dropdown (`?lang=` in the URL). On English, the normal forms show. On any other language, each text shows next to its English source with one field.
+
+Saving goes through a Server Action, `saveTranslation` for the battle-plan tables and `saveContentTranslation` for the public content. In order:
+
+1. Re-check the role: moderator or higher.
+2. Refuse a table or column that isn't on the action's own list. A form can't name an arbitrary column.
+3. Refuse English ("English is edited in English mode") and any language that isn't shown.
+4. **Refuse while the machine is still working on that column** (`pendingColumns`).
+5. Write that one language with `withLanguage`, and nothing else.
+6. Add an audit entry, `translation.update`, with the table, column and language.
+
+```ts
+export function withLanguage(current: Localized | null | undefined, lang: string, text: string): Localized {
+  const next: Localized = { ...(current ?? {}) };
+  if (text) next[lang] = text;
+  else delete next[lang];
+  return next;
+}
+```
+
+An empty text removes the language, and the page falls back to English.
+
+Step 4 prevents a race. "Pending" means the stored hash of a column differs from its current English: the English was just edited and the run hasn't written yet. A correction saved in that window would be replaced a moment later, because a stale column's other languages are rewritten. So the form says "still running; try again in a moment". With no provider configured the check is skipped, since a hand-written text is then the only way a language gets one.
+
+## The translation review
+
+The pipeline translates each text on its own with a small model. What goes wrong is consistency more than grammar: a tour step that names a button differently from the button itself, or a game term that changes from one text to the next. A review reads the texts together.
+
+The review is a written procedure (a "skill") for the owner's AI assistant, in `.claude/skills/translation-review/SKILL.md`. It runs on the owner's subscription, not the site's API key. Its first rule is **view first**: a correct text is left alone even if it could be phrased better. A language a moderator already corrected by hand is never changed.
+
+Simple automatic checks point the reviewer at likely problems: a placeholder that differs from the English, HTML tags that differ, a glossary term the translation doesn't use, Japanese that slipped out of the polite form. They are hints, not verdicts.
+
+<Tabs>
+<TabItem label="Interface strings">
+
+A read-only export uses the public key. Fixes go into `src/content/seed/ui-reviewed.ts`, and each entry repeats the English it was reviewed against:
+
+```ts
+"home.transfersOpen": {
+  en: "Transfers open",
+  ja: "移民受付中",
+},
+```
+
+`withReviewed` lays an entry over the seed text only while that `en` equals today's English. A test fails on an entry whose English has since changed: review it again or delete it. The fix reaches the site by pull request and `sync-ui`, like any string.
+
+</TabItem>
+<TabItem label="Content">
+
+Content is not in the repository, and battle-plan texts are secret while the repository is public. So the export (service key, ids and translatable columns only) and the fixes go to a folder **outside** the repository. The record of what has been reviewed holds only hashes and is ignored by git.
+
+A fix is one line of data: table, id, column, language, `en`, `from`, `to`. The owner runs the command; without `--apply` it only prints what it would change. Each written fix adds an audit entry, `translation.review`. The output names table, id, column and language, never the texts.
+
+</TabItem>
+</Tabs>
+
+## Compare-and-swap, in one function
+
+Between the review and the owner pressing Enter, hours may pass. A moderator may have corrected the same text, or the English may have changed. `fixDecision` decides:
+
+```ts
+export function fixDecision(current, fix): FixDecision {
+  if ((current?.en ?? "") !== fix.en) return "english-changed";
+  const now = current?.[fix.lang] ?? "";
+  if (now === fix.to) return "already";
+  return now === fix.from ? "apply" : "text-changed";
+}
+```
+
+| Stored English | Stored translation | Decision |
+| --- | --- | --- |
+| differs from `en` | any | skip: the English changed since the review |
+| same | equals `to` | nothing to do: already applied |
+| same | equals `from` | **apply** |
+| same | something else | skip: someone changed it since, leave it alone |
+
+This is the idea of **compare-and-swap**: a write that names the value it expects to replace and does nothing when it finds another one. The code's own comment uses that name. Strictly it is check-then-write: the command reads the row, decides, and then sends a plain update, two database calls and not one atomic statement, so a save landing in the instant between them would not be noticed. The "already" row also makes the command **idempotent**: running the same file twice is harmless.
+
+<Aside type="tip" title="The same idea, three times">
+`ui-reviewed.ts` entries carry `en`. Content fixes carry `en` and `from`. `sync-ui` keeps machine languages only while the English is unchanged. Each is the rule "a translation belongs to one exact English sentence", checked at write time.
+</Aside>
+
+## Where to look in the code
+
+- <CodeLink path="src/lib/admin/translation.ts" />: `pendingColumns`, `translationPending`, `withLanguage`, the editable columns.
+- <CodeLink path="src/lib/admin/kvk-actions.ts" />: `saveTranslation`.
+- <CodeLink path="src/lib/admin/content-actions.ts" />: `saveContentTranslation`.
+- <CodeLink path="src/content/seed/ui-reviewed.ts" />: the reviewed interface fixes and `withReviewed`.
+- <CodeLink path="src/lib/i18n/ui-review.ts" />: the automatic checks for interface strings.
+- <CodeLink path="src/lib/i18n/content-review.ts" />: `contentFindings`, `fixProblems`, `fixDecision`.
+- <CodeLink path="scripts/content-fixes.ts" />: the owner's command. Read it; don't run it.
+- <CodeLink path=".claude/skills/translation-review/SKILL.md" />: the review procedure.
+
+<TryIt>
+1. Run `npx vitest run tests/lib/i18n/content-review.test.ts tests/content/seed/ui-reviewed.test.ts --reporter=verbose`.
+2. In <CodeLink path="src/content/seed/ui-strings.ts" />, change the English of `home.transfersOpen` by one letter and run the second test file again. Read the failure, then undo the change.
+3. Read <CodeLink path="scripts/content-fixes.ts" /> and list every reason it can print "skipped".
+</TryIt>
+
+## Interview questions
+
+<QA q="How do you stop the machine from overwriting a human's correction?">
+The pipeline only acts when the English source changed or a language is missing; it decides that from a stored hash of the English. A manual correction writes one language and leaves that hash alone, so the pipeline sees nothing to do. There is no extra flag. The correction lives until the English changes, which is exactly when it stops being valid. The one race, a correction saved while a translation is still running, is closed by refusing the save until the run has finished.
+</QA>
+
+<QA q="What is compare-and-swap, and where did you use it?">
+A write that states the value it expects to find and does nothing if it finds a different one. My reviewed translation fixes each carry the English and the old translation they were reviewed against. At apply time the command re-reads the row: English changed, skip; translation changed by someone else, skip; already the new text, nothing to do; otherwise write. So a fix written hours earlier does not overwrite a moderator's newer correction, and running the file twice is safe. To be exact, mine is check-then-write: the read and the update are two calls, not one atomic statement, so only a save in the instant between them could slip through.
+</QA>
+
+<QA q="The repository is public. How do you review secret battle-plan texts?">
+They never enter it. The export and the fixes file live in a temporary folder outside the repository, the state of what was reviewed is hashes only in a git-ignored file, and the apply command prints table, id, column and language but never a text. The assistant that reviews never writes to the database; the owner runs the command, which defaults to a dry run.
+</QA>

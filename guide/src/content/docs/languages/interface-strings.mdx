@@ -1,0 +1,146 @@
+---
+title: Interface strings
+description: Where the words on buttons and headings live, how a page gets only the ones it uses, and how a changed word reaches the live site.
+sidebar:
+  order: 2
+---
+
+import { Aside, Steps } from "@astrojs/starlight/components";
+import OneMinute from "../../../components/OneMinute.astro";
+import TryIt from "../../../components/TryIt.astro";
+import QA from "../../../components/QA.astro";
+import CodeLink from "../../../components/CodeLink.astro";
+
+<OneMinute>
+Interface strings are the site's own words: menu entries, buttons, headings, tour steps. They are written in one file, `ui-strings.ts`, with a typed key each and five hand-written languages. The live site reads them from the `ui_strings` table, where the translation pipeline adds the other languages, and falls back to the file for anything the table lacks. Each page asks for a slice of the dictionary by key prefix, and a test proves the slice holds every key the page can reach. A changed English string reaches the table through one task, `sync-ui`.
+</OneMinute>
+
+## Two homes for one string
+
+```mermaid
+flowchart TB
+  F["ui-strings.ts<br/>en + de, ko, pl, ar<br/>by hand"]
+  R["ui-reviewed.ts<br/>reviewed fixes"]
+  T[("ui_strings table<br/>every shown language")]
+  F -->|"sync-ui,<br/>after a merge"| T
+  R -->|"laid over<br/>by sync-ui"| T
+  PL["Translation<br/>pipeline"] -->|"fills the other<br/>languages"| T
+  T -->|"first choice"| G["getDictionary(locale, prefixes)"]
+  F -.->|"fallback<br/>per key"| G
+  G --> PG["The page's slice,<br/>passed down as a prop"]
+```
+
+Content (announcements, rules, guides) is written by moderators and lives only in the database. Interface strings are written by the developer, so they start in the code, where a pull request can review them.
+
+## The file
+
+```ts
+export const UI_STRINGS = {
+  "nav.home": { en: "Home", de: "Start", ko: "홈", pl: "Start", ar: "الرئيسية" },
+  "nav.events": { en: "Events", de: "Events", ko: "이벤트", pl: "Wydarzenia", ar: "الفعاليات" },
+  // …
+};
+```
+
+Each value is a `Localized` object, as in the [previous chapter](/kingdom-1241/languages/localized-text/). The keys form a TypeScript type, `UiKey`, so `dict["nav.hme"]` is a compile error and not a blank button in production.
+
+Keys are dotted names. The first part is a namespace (`nav`, `kvk`, `prep`), which matters for slices below. Some strings carry a placeholder in curly braces, such as `{n}`; the small `format` function fills it in and leaves unknown names untouched.
+
+## Reading: the table first, the file behind it
+
+`getDictionary(locale)` runs on the server. For every key it takes the table's text (the visitor's language, else the table's English) and, when the table has nothing for the key, the bundled text:
+
+```ts
+for (const key of UI_KEYS) {
+  const fromDb = pick(byKey.get(key), locale);
+  dictionary[key] = fromDb || pick(withReviewed(key, UI_STRINGS[key]), locale);
+}
+```
+
+Two consequences follow from that one line:
+
+- **A new key works at once.** The table doesn't have it yet, so the file's text shows. Nothing renders blank on the day of a deploy.
+- **A changed key does not.** The table still holds the old English, and the table wins. The new text shows only after `sync-ui` has run.
+
+If the database is unreachable, the loader returns the bundled strings, so the menu still has words.
+
+## A slice per page
+
+The dictionary is a plain object, passed from Server Components down to Client Components as a prop. Whatever is passed to a Client Component travels in the page's payload. Sending every string to every page in every language made each cached page heavier than it had to be; the story of the site's page-rebuild allowance is in [ISR writes](/kingdom-1241/caching/isr-writes/).
+
+So each page file starts with a list of prefixes and asks for only those:
+
+```ts
+const PAGE_STRINGS = ["notFound"];
+const dict = await getDictionary(locale, PAGE_STRINGS);
+```
+
+`coversKey` decides what a prefix covers:
+
+| Prefix | Covers | Doesn't cover |
+| --- | --- | --- |
+| `kvk` | `kvk.title`, `kvk.role.lead` | `kvkx.title` |
+| `tour.*` | `tour.next`, `tour.close` (one level down) | `tour.kvk.lock.body` |
+| `tour.kvk` | that one tour's steps | other tours |
+
+The admin pages are the exception: English only and rarely visited, they take the whole dictionary.
+
+### The test that keeps slices honest
+
+A slice has an obvious failure: a component uses a key outside the page's list and renders nothing. TypeScript can't catch it, because the slice is still typed as the whole dictionary.
+
+`tests/architecture/page-strings.test.ts` catches it instead. For every page it follows the imports, server and client files alike, and collects each key the page can reach: key literals, template keys by their fixed prefix (`` `kvk.role.${role}` ``), tour steps and the labels they name. It fails when a reachable key isn't covered, and also when a prefix covers nothing the page reaches. The failure prints the list to paste.
+
+This is **static analysis**: checking a property by reading the code, without running the page.
+
+## Writing: `sync-ui`
+
+<Steps>
+
+1. A pull request changes a string in `ui-strings.ts` and merges.
+
+2. The owner waits until that commit's deployment is live, then runs the Maintenance workflow's `sync-ui` task.
+
+3. For each key, `mergeUiRow` builds the row to store: the file's languages, plus the languages the pipeline added, kept only while the English is unchanged.
+
+4. `uiRowsToWrite` compares each row with what is stored and writes only the rows that differ.
+
+5. Every written row fires the translation webhook, and the pipeline fills the languages that are now missing.
+
+</Steps>
+
+Step 4 exists because of step 5. Each written row is one call to the site. Rewriting every string on every sync made hundreds of calls that changed nothing.
+
+Step 3 is the same rule the whole pipeline follows: **a translation is valid only for the English it was made from.** Change the English and the machine-made languages are dropped; the pipeline writes them again.
+
+<Aside type="caution" title="Why wait for the deployment">
+The database's webhook is answered by whichever deployment is live at that moment. Run `sync-ui` first, and the old code translates the new strings.
+</Aside>
+
+## Where to look in the code
+
+- <CodeLink path="src/content/seed/ui-strings.ts" />: every string, grouped by area with comments.
+- <CodeLink path="src/lib/i18n/get-dictionary.ts" />: the table-first, file-second read.
+- <CodeLink path="src/lib/i18n/dictionary.ts" />: `Dictionary`, `coversKey`, `pickDictionary`, `format`.
+- <CodeLink path="src/lib/i18n/sync-ui.ts" />: `mergeUiRow` and `uiRowsToWrite`, pure.
+- <CodeLink path="tests/architecture/page-strings.test.ts" />: the import walk.
+- <CodeLink path="src/app/[locale]/page.tsx" />: Home's `PAGE_STRINGS`, one of the longer lists.
+
+<TryIt>
+1. Run `npx vitest run tests/lib/i18n/sync-ui.test.ts tests/lib/i18n/dictionary.test.ts --reporter=verbose`.
+2. Open <CodeLink path="src/app/[locale]/not-found.tsx" /> and remove `"notFound"` from `PAGE_STRINGS`. Run `npx vitest run tests/architecture/page-strings.test.ts` and read the failure. Then undo the change.
+</TryIt>
+
+## Interview questions
+
+<QA q="How do you make sure no button is ever blank in some language?">
+Three layers. Keys are a TypeScript type, so a misspelt key doesn't compile. Reading falls back per key: the database's text in the visitor's language, then its English, then the text bundled with the code. And because pages get only a slice of the strings, an architecture test walks each page's imports and fails if a key the page can reach is outside its slice.
+</QA>
+
+<QA q="Why do the strings live in both the code and the database?">
+The code is where I write and review them, and it is the fallback when the database is empty or down. The database is where the translation pipeline adds the languages nobody wrote by hand, the same way it does for content. A sync task copies changed strings from the code to the table and writes only rows that differ, because every written row triggers a translation call.
+</QA>
+
+<QA q="Why not send the whole dictionary to every page?">
+It is serialised into every page's payload, once per language. Most pages use a few dozen keys, so sending all of them made every cached page larger for nothing, on a site that runs on free plans and is read on phones. A list of key prefixes per page fixed that, and the test makes the lists safe to maintain.
+</QA>
