@@ -12,7 +12,7 @@ import QA from "../../../components/QA.astro";
 import CodeLink from "../../../components/CodeLink.astro";
 
 <OneMinute>
-The repository's root holds ten folders and sixteen files. Only two folders are the website itself: `src/` (the code) and `public/` (pictures served as they are). `supabase/` describes the database. `tests/` and `e2e/` check the site. `scripts/` and `.github/` run jobs. `docs/`, `guide/` and the Markdown files explain things. The loose files at the root are each one tool's configuration. Knowing which group a path belongs to tells you what can break when it changes, and Vercel uses the same grouping to skip builds that cannot change the site.
+The repository's root holds ten folders and seventeen files. Only two folders are the website itself: `src/` (the code) and `public/` (pictures served as they are). `supabase/` describes the database. `tests/` and `e2e/` check the site. `scripts/` and `.github/` run jobs. `docs/`, `guide/` and the Markdown files explain things. The loose files at the root are each one tool's configuration. Knowing which group a path belongs to tells you what can break when it changes, and Vercel uses the same grouping to skip builds that cannot change the site.
 </OneMinute>
 
 ## The map
@@ -90,6 +90,7 @@ Before each build, Vercel runs `scripts/vercel-ignore-build.sh`. If every change
 | `CLAUDE.md` | The AI assistant and any contributor: the project's rulebook, with the reason behind each rule. |
 | `AGENTS.md` | AI assistants: a short warning, written by Next.js itself, that this version differs from older ones. |
 | `LICENSE` | Everyone: all rights reserved. The code is public to read but not open source. |
+| `SECURITY.md` | Someone who found a security hole: report it privately through GitHub, never in public. |
 
 ## What you see locally but Git does not
 
