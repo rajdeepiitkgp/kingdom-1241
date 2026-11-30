@@ -300,7 +300,7 @@ export const ADMIN_TOURS: Record<AdminPage, Tour> = {
       step(
         "ministry-admin-table",
         "The day as a table",
-        "Every half-hour from 00:00 to 24:00 UTC with its player, what they bring and their score; free times are red. This is the list to make the appointments from in the game. Copy for game chat gives the times and names only.",
+        "Every half-hour from 00:00 to 24:00 UTC with its player, their Governor ID (a name can change in the game, the ID can't), what they bring and their score; free times are red. Make the appointments in the game from this list. Copy for game chat gives the times and names only.",
       ),
       step(
         "ministry-admin-place",

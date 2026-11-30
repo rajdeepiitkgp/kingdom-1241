@@ -84,14 +84,14 @@ async function Ministry({ locale, searchParams }: { locale: string; searchParams
   const byId = new Map(ranked.map((row) => [row.signup.id, row]));
   const inPoints = scoredInPoints(section);
   // What a player brings on this day, as the moderators' table shows it next to their time.
-  const brings = (id: string): Pick<RosterCell, "brings" | "score"> => {
+  const brings = (id: string): Pick<RosterCell, "brings" | "score" | "governorId"> => {
     const row = byId.get(id);
-    if (!row) return { brings: "", score: "" };
+    if (!row) return { brings: "", score: "", governorId: "" };
     const parts = section.buffs.flatMap((buff) => [
       ...BUFF_FIELDS[buff].resources.map((resource) => `${RESOURCE_NAME[resource]} ${number.format(row.signup.amounts[resource])}`),
       `${BUFF_NAME[buff]} speedups ${speedupLabel(row.signup.amounts[BUFF_FIELDS[buff].speedups])}`,
     ]);
-    return { brings: parts.join(" · "), score: inPoints ? `${number.format(row.score)} points` : speedupLabel(row.signup.amounts.trainingMinutes) };
+    return { governorId: row.signup.governorId, brings: parts.join(" · "), score: inPoints ? `${number.format(row.score)} points` : speedupLabel(row.signup.amounts.trainingMinutes) };
   };
   const cells: Array<RosterCell | null> = rosterOf(plan, section.day).map((held) => (held ? { name: names.get(held.signupId) ?? "", source: held.source, id: held.signupId, ...brings(held.signupId) } : null));
   const players: RosterPlayer[] = ranked.map(({ signup }) => ({ id: signup.id, name: fullName(signup), own: signup.slots[section.day] ?? [] }));
