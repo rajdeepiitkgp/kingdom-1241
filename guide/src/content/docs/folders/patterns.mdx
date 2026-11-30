@@ -1,0 +1,163 @@
+---
+title: The patterns that repeat
+description: Six habits you will meet in every feature. A pure core in a thin server shell, admin loaders and actions, form parsers, a store with an in-memory twin, tolerant readers, and functions that never throw.
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../components/OneMinute.astro";
+import TryIt from "../../../components/TryIt.astro";
+import QA from "../../../components/QA.astro";
+import CodeLink from "../../../components/CodeLink.astro";
+
+<OneMinute>
+The codebase is large, but it is built from a few shapes used again and again. Decisions are **pure functions**: data in, answer out, no database and no clock. A thin layer around them does the reading and writing. Admin pages read through `…-data.ts` loaders and write through `…-actions.ts` Server Actions, which all run the same steps in the same order. Forms are checked by small parsers. Features with their own storage hide it behind a store that has an in-memory twin for tests. Stored values are read tolerantly and fall back to defaults, and the functions a page depends on never throw. Learn these six and most files look familiar.
+</OneMinute>
+
+## The shape of a feature
+
+```mermaid
+flowchart TB
+  subgraph shell["Thin server shell: touches the world"]
+    direction TB
+    A["Server Action or sync<br/>checks the role, reads, writes, logs"]
+    ST["Store or<br/>database client"]
+  end
+  subgraph core["Pure core: only decides"]
+    direction TB
+    F["Form parser<br/>FormData in,<br/>value or errors out"]
+    P["Plan or rule<br/>rows in,<br/>list of changes out"]
+    R["Tolerant reader<br/>unknown in,<br/>valid setting out"]
+    F ~~~ P ~~~ R
+  end
+  A --> F
+  A --> P
+  A --> ST
+  ST --> R
+  T["Unit tests"] -.->|"no database<br/>needed"| core
+```
+
+## 1. A pure core with a thin shell
+
+A **pure function** gives the same answer for the same input and changes nothing outside itself. It does not fetch, write, or ask what time it is: the time is handed in as an argument.
+
+The gift codes show the split in three files. `kingshot.ts` is pure: `parseGiftCodeFeed` answers "is this really the list of codes?". `sync-plan.ts` is pure: `planGiftCodeSync(stored, feed, now)` answers "what should change?". Only `sync.ts` touches the world: it fetches the list, reads the table, calls the other two and does the writes.
+
+**A worked example.** Suppose the table holds three codes (the names are made up) and kingshot.net now lists two:
+
+| Stored code | Source | State | In today's list? |
+| --- | --- | --- | --- |
+| `SPRING` | kingshot | working | no |
+| `WELCOME` | manual (a moderator typed it) | working | yes |
+| `OLD1` | kingshot | ended 40 days ago | no |
+| `SUMMER` | not stored yet | | yes |
+
+`planGiftCodeSync` returns four lists and touches nothing:
+
+- **inserts:** `SUMMER`, new in the list.
+- **updates:** `WELCOME` changes its source to kingshot. It was typed by hand, kingshot.net lists it now, so from here on it ends when their list drops it.
+- **ends:** `SPRING`, a kingshot code that left the list.
+- **deletes:** `OLD1`, because it ended more than 30 days ago (`KEEP_ENDED`).
+
+`sync.ts` then carries the plan out. The hard thinking lives in a function a unit test can call with three arrays, in a millisecond, with no network. The same split appears as `alliances/sync-plan.ts` beside `sync.ts`, and as `ministry/assign.ts` (who gets which appointment) beside `roster.ts` (when it runs and where it is saved).
+
+## 2. Admin loaders and actions
+
+Every admin page reads through a function in a `…-data.ts` file and writes through Server Actions in a `…-actions.ts` file. The actions all have the same skeleton. This one adds a gift code, trimmed:
+
+```ts
+export async function addGiftCode(_previous: ActionState, formData: FormData): Promise<ActionState> {
+  const access = await checkAccess("moderator");
+  if ("denied" in access) return denied(access.denied);
+  const log = await actionLogger();
+  const parsed = parseGiftCodeForm(formData, { adding: true, now: Date.now() });
+  if (!parsed.ok) return invalid(parsed.errors);
+  const { code, rewards, expiresAt } = parsed.value;
+  const { data, error } = await createAdminClient().from("gift_codes").insert({ /* … */ }).select("id").single();
+  if (error) return failed(log, "Adding the gift code", error);
+  await audit(access.user, "gift_code.add", "gift_codes", data.id, { code, expiresAt });
+  changed(formData);
+  return { status: "saved", message: `${code} is on Home. …` };
+}
+```
+
+Read it as six steps: **check the role, parse the form, write, record it in the audit log, expire the cache, reply.** The reply is always an `ActionState` (`idle`, `saved` or `error`, with a message and per-field errors), built by the shared helpers `denied`, `invalid` and `failed`. The form shows whatever comes back.
+
+Nearly all of the loaders begin with the same role check and return an empty result without access. So a page that forgot its own check would still show nothing. [A form submit](/kingdom-1241/one-request/a-form-submit/) follows one action through the browser and back.
+
+## 3. Form parsers
+
+A browser sends a form as `FormData`: names and strings, nothing more, and anyone can send any strings. `src/lib/admin/forms.ts` has small readers that turn one field into a safe value: `textField` trims, `intField` wants a whole number between two bounds, `uuidField` accepts only a well-formed row id, so a tampered form never reaches the database.
+
+Each feature builds its own parser from these (`parseGiftCodeForm`, `parseEventForm`, `parseSignupForm`), and every parser returns a `FormResult`: either `ok` with the checked value, or not `ok` with an error per field. The parsers are pure, so their tests list odd inputs and expected errors.
+
+## 4. A store and its in-memory twin
+
+Rally Sync and the ministry sign-ups keep their rows behind a **store**: an object with methods such as "find this room" or "save this sign-up". The rest of the feature calls the store and does not know what is behind it. One function picks:
+
+```ts
+export function ministryStore(): MinistryStore | null {
+  if (ministryMemory()) return memoryMinistryStore();
+  return isSupabaseAdminConfigured() ? supabaseStore(createAdminClient()) : null;
+}
+
+export const ministryMemory = (): boolean => process.env.MINISTRY_STORE === "memory" && !process.env.VERCEL;
+```
+
+`store.ts` talks to the database. `memory-store.ts` implements the same interface with a `Map` in the server's memory, filled with demo players or demo rooms. Setting `MINISTRY_STORE=memory` or `RALLY_SYNC_STORE=memory` switches to it, and the `!process.env.VERCEL` part means the switch is ignored on the live site.
+
+This is what lets the browser tests run with no database: they create rooms in the memory store and get real behaviour from the real actions. A local review can open its demo room `TEST23` the same way. In textbook terms it is **dependency injection** behind an interface, with a **test double**.
+
+## 5. Tolerant readers, strict forms
+
+Settings are stored as JSON, and a stored value may be missing, old, or edited into nonsense. The readers, such as `parseNumbers` in `src/lib/config/numbers.ts`, accept `unknown` and always return something valid.
+
+Take the wrong-password rule `tries`: default 5, allowed 3 to 20. A stored `8` is read as 8. A missing value or the text `"many"` is read as 5. A stored `500` is **clamped** to 20. The page never sees an invalid number.
+
+The form that *saves* the same setting is strict (`parseNumberForm`): out of range is an error shown to the owner. This is the **robustness principle**: be strict in what you write and forgiving in what you read.
+
+<Aside type="caution" title="Tolerant does not mean guessing">
+`parseGiftCodeFeed` returns `null`, not an empty list, when the answer is not the list it expects, and also when the list is empty. An empty list taken at face value would end every code on Home at once. When a wrong reading would do damage, "I don't know" is the tolerant answer.
+</Aside>
+
+## 6. Functions that never throw
+
+An uncaught error on the server turns the visitor's page into the error screen. So the functions that pages and jobs lean on catch their own problems and return a safe value. In `src/lib/config/settings.ts`, a small function named `setting` wraps every read in `try` and `catch`: without a database it returns `null`, and when the read fails it logs a warning and returns `null`.
+
+That `null` then flows into a tolerant reader (pattern 5) and becomes the defaults. Patterns 5 and 6 work as a pair. The content loaders do the same with the seed content, and the syncs return a result that names what happened (`synced`, `unavailable`, `too_soon`), so the caller decides what to tell the moderator. The failure is still logged; it is degraded, not hidden.
+
+## Where to look in the code
+
+- <CodeLink path="src/lib/gift-codes/sync-plan.ts" />: the pure plan from the worked example.
+- <CodeLink path="src/lib/admin/gift-codes-actions.ts" />: a short actions file with the six steps.
+- <CodeLink path="src/lib/admin/forms.ts" />: the field readers and `FormResult`.
+- <CodeLink path="src/lib/ministry/store.ts" />: the store that picks database or memory.
+- <CodeLink path="src/lib/ministry/memory-store.ts" />: its in-memory twin.
+- <CodeLink path="src/lib/config/numbers.ts" />: the tolerant reader and the strict form side by side.
+- <CodeLink path="src/lib/config/settings.ts" />: settings that never throw.
+
+<TryIt>
+1. Run `npx vitest run tests/lib/config/numbers.test.ts --reporter=verbose`. Three tests: defaults, tolerant reading, strict form. Open the test file and find the stored value that gets clamped.
+2. Run `npx vitest run tests/lib/gift-codes/sync-plan.test.ts --reporter=verbose` and match four of the test names to the four lists of the worked example.
+3. Open <CodeLink path="src/lib/admin/gift-codes-actions.ts" />, pick `saveGiftCode`, and mark the six steps in it.
+</TryIt>
+
+## Interview questions
+
+<QA q="How do you structure code so that it is easy to test?">
+"I separate deciding from doing. The decision is a pure function: for my gift-code sync it takes the stored rows, the feed and the current time, and returns a plan of inserts, updates, ends and deletes. A thin shell fetches the feed, calls the function and executes the plan. The pure part has fourteen unit tests that run in milliseconds with no network or database. Some call this 'functional core, imperative shell'."
+</QA>
+
+<QA q="How do your browser tests run without a database?">
+The features with their own storage talk to a store interface, not to the database client. There are two implementations: one over Postgres and one over an in-memory map with demo data. An environment variable selects the memory store, and that switch is ignored on the production host. The tests exercise the real Server Actions and pages; only the last layer is swapped. That's dependency injection with a fake.
+</QA>
+
+<QA q="Is returning a default on error not just hiding bugs?">
+It would be if it were silent, so it isn't: every fallback logs a warning with what failed. And I choose the default by asking what the safe failure is. For a display setting, the default value is safe. For the gift-code feed, an empty list would wrongly end every code, so the parser returns 'no answer' and the sync changes nothing. For the locked battle plan, the safe failure is 'no plan', never placeholder content.
+</QA>
+
+## Read more
+
+<LinkCard title="Keeping components pure" description="react.dev. The same idea applied to components: what a pure function is and why it pays off." href="https://react.dev/learn/keeping-components-pure" />
+<LinkCard title="Server Actions and mutations" description="Next.js docs: forms that call server functions, and why each must check the caller itself." href="https://nextjs.org/docs/app/getting-started/mutating-data" />

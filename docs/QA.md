@@ -27,7 +27,7 @@ The tests read their words from the same seed files the pages are built from (`t
 
 ### The live check
 
-The daily run behaves like a visitor and changes nothing: it never types a password, opens a room or sends a form, so it never trips the wrong-password alarms. It answers Next's link prefetches itself with an empty reply. Without that, every link in view would make Vercel rebuild that page in that language for nobody, spending ISR writes. A page's own payload is let through: an address not rendered since the last deploy (the not-found page, on a deploy day) arrives as an empty shell that fetches its own content with the same prefetch headers, and an empty answer would leave it blank. It also opts its browsers out of the visitor count (Vercel's `va-disable` flag, set before any page loads), so the daily run never shows up as three visitors. When it fails, GitHub e-mails the owner. Run it by hand from Actions → E2E live → Run workflow, or locally with `E2E_BASE_URL=https://kingdom-1241.vercel.app npm run e2e`.
+The daily run behaves like a visitor and changes nothing: it never types a password, opens a room or sends a form, so it never trips the wrong-password alarms. It answers Next's link prefetches itself with an empty reply. Without that, every link in view would make Vercel rebuild that page in that language for nobody, spending ISR writes. A page's own payload is let through: an address not rendered since the last deploy (the not-found page, on a deploy day) arrives as an empty shell that fetches its own content with the same prefetch headers, and an empty answer would leave it blank. It also opts its browsers out of the visitor count (Vercel's `va-disable` flag, set before any page loads), so the daily run never shows up as a visitor. When it fails, GitHub e-mails the owner. Run it by hand from Actions → E2E live → Run workflow, or locally with `E2E_BASE_URL=https://kingdom-1241.vercel.app npm run e2e`.
 
 ## Running it
 
@@ -49,7 +49,7 @@ Each CI run publishes:
 - **Failure notes on the pull request**: each failing test is marked on the file and line of the test.
 - **The `test-reports` and `test-reports-iphone` artifacts**, kept 14 days: both JUnit files, Playwright's HTML report, and for a failed test its screenshot and trace (`npx playwright show-trace trace.zip` replays it step by step). It shows only seed content, so it is safe on a public repository.
 
-A test that fails once and passes on its retry counts as **flaky** and is listed as such. Fix the cause; don't add retries.
+Tests are never retried (`retries: 0` in `playwright.config.ts`), so a test that only sometimes fails shows up as a failed run. Fix the cause; don't add retries.
 
 ## Adding to it
 

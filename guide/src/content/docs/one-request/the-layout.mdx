@@ -1,0 +1,140 @@
+---
+title: The layout and the static shell
+description: What wraps every page, how the language reaches every component, and why most of a page is ready before the visitor asks for it.
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../components/OneMinute.astro";
+import TryIt from "../../../components/TryIt.astro";
+import QA from "../../../components/QA.astro";
+import CodeLink from "../../../components/CodeLink.astro";
+
+<OneMinute>
+The request now has an address like `/de/events`. Next.js draws it from the outside in: the root layout (the `html` tag, header, footer, bottom bar), then a template, then the page. The language comes from the address as a "root param" that any Server Component can read. Everything that doesn't depend on the visitor is rendered ahead of time into a static shell and served from the cache. The few parts that do depend on the visitor, such as a password check, sit inside a Suspense boundary: the shell arrives at once with a placeholder, and the real content streams in behind it in the same response.
+</OneMinute>
+
+## From the outside in
+
+```mermaid
+flowchart TB
+  subgraph L["layout.tsx · stays mounted between pages"]
+    direction TB
+    H["html lang and dir · init script<br/>Header · Footer · bottom bar"]
+    subgraph T["template.tsx · new on every navigation"]
+      direction TB
+      PG["page.tsx · the page itself"]
+      S["Suspense boundary<br/>request-time part streams in"]
+      PG --> S
+    end
+    H --> T
+  end
+  E["error.tsx · shown in place of the page when it throws"]
+  NF["not-found.tsx · unknown address"]
+  L ~~~ E ~~~ NF
+```
+
+These file names are fixed by Next.js. A **layout** wraps every page below its folder and stays on screen while the visitor moves between them. A **template** does the same but is created anew on each navigation, which the page crossfade needs ([Preferences and transitions](/kingdom-1241/one-request/preferences-and-transitions/)). `error.tsx` and `not-found.tsx` replace the page when something throws or nothing matches.
+
+## One layout for the whole site
+
+Most Next.js projects have `app/layout.tsx`. This one has none at that level: the root layout is `src/app/[locale]/layout.tsx`, inside the language folder. That lets the layout write the right `<html lang="de" dir="ltr">` for each language, which a layout above `[locale]` could not know.
+
+What the layout does, in order:
+
+1. **Reads the language** with `await rootLocale()`.
+2. **Loads the language list and the site settings** together (`Promise.all`), both from cached loaders.
+3. **Checks the language is shown.** If not, `notFound()`. The proxy's list may be a minute old; this one is fresh.
+4. **Builds its slice of the dictionary**: only the interface strings the header, footer and navigation use.
+5. **Returns the frame**: the `html` tag with language, direction and font class, the init script, then header, `main` with the page, footer and the phone's bottom bar.
+
+It also sets the page's metadata, including `robots: { index: false, follow: false }`: the whole site asks search engines to stay away.
+
+## Root params: the language without passing it down
+
+A **param** is a part of the address written in square brackets in the folder name: `[locale]`, `[slug]`. Normally a page receives its params as a prop and has to hand them to every component that needs them.
+
+`[locale]` sits above the root layout, which makes it a **root param**. Next.js 16 generates a function for it, named after the folder:
+
+```ts
+import { locale as rootLocale } from "next/root-params";
+
+export default async function EventsPage() {
+  const locale = await rootLocale();
+  // …
+}
+```
+
+Any Server Component can call it, however deep. It does not work in Client Components or Server Actions, which is why forms carry the language as a hidden field.
+
+The layout also exports `generateStaticParams`, which returns one entry per shown language. That tells the build which values of `[locale]` exist, so it can render every page once per language ahead of time.
+
+## The static shell
+
+**Prerendering** means making a page's HTML before anyone asks for it. With Next.js's Cache Components switched on (`cacheComponents: true` in `next.config.ts`), each page is split in two:
+
+| Part | When it is rendered | Examples |
+| --- | --- | --- |
+| **Static shell** | At build time, and again when its data changes | Layout, header, page titles, events, rules, guides: anything from a cached loader |
+| **Request-time parts** | For each request, inside `<Suspense>` | The locked battle pages (they read a cookie), a Rally Sync room, the admin area |
+
+Most public pages are all shell. The visitor gets finished HTML from Vercel's CDN, and no server code runs at all. This is the main reason the site fits on free plans. [What is cached](/kingdom-1241/caching/what-is-cached/) explains the loaders and their lifetimes.
+
+## Suspense and streaming
+
+Some content can't be made ahead of time. The battle plan page must read the visitor's cookie to know whether they have typed the password. `<Suspense>` is React's way to mark such a part and give it a placeholder:
+
+```tsx
+<PageHeader icon="⚔️" title={dict["kvk.title"]} … />
+<Suspense fallback={<KvkGateSkeleton />}>
+  <KvkGate dict={dict} locale={locale} />
+</Suspense>
+```
+
+The header is in the shell. `KvkGate` reads the cookie, so it runs per request. The browser receives the shell with the grey skeleton at once. The server keeps the connection open, finishes the gate, and sends its HTML down the same response, where it replaces the skeleton. That is **streaming**: one response, delivered in pieces.
+
+<Aside type="caution" title="The rule this creates">
+A Server Component outside a Suspense boundary or a cached function must not read `cookies()`, `headers()`, `searchParams` or the current time. Any of those makes the result different per request, and the build refuses to prerender the page. Clocks and countdowns therefore live in Client Components (next chapter). [The request-time parts](/kingdom-1241/caching/request-time-parts/) lists every case.
+</Aside>
+
+Pages with their own param follow the same pattern. A guide page (`/guides/[slug]`) awaits `params` inside a Suspense boundary and lists the known slugs in `generateStaticParams`.
+
+## When there is no page
+
+An address no page matches, such as `/de/nothing-here`, falls into `[...rest]/page.tsx`, a catch-all whose only line is `notFound()`. Because it sits inside `[locale]`, the not-found page appears with the header, the menu and the visitor's language, not as a bare 404.
+
+## Where to look in the code
+
+- <CodeLink path="src/app/[locale]/layout.tsx" />: the root layout: params, metadata, the frame.
+- <CodeLink path="src/app/[locale]/template.tsx" />: a few lines of code under a long comment on why it is a template.
+- <CodeLink path="src/app/[locale]/kvk/page.tsx" />: a static header with a streamed gate.
+- <CodeLink path="src/app/[locale]/guides/[slug]/page.tsx" />: `await params` inside Suspense, with `generateStaticParams`.
+- <CodeLink path="src/app/[locale]/not-found.tsx" />: the not-found page, in the visitor's language. The catch-all that leads to it is `[...rest]/page.tsx` in the same folder.
+- <CodeLink path="next.config.ts" />: `cacheComponents: true`.
+
+<TryIt>
+1. Open <CodeLink path="src/app/[locale]/layout.tsx" /> and find `PAGE_STRINGS`. Each word is a prefix of interface-string keys. Match each one to a part of the frame (which one is the bottom bar's?).
+2. Search the code for `from "next/root-params"` (in your editor, or `grep -rl "next/root-params" src | wc -l`). Notice that none of the files is a Client Component.
+3. In <CodeLink path="src/app/[locale]/guides/[slug]/page.tsx" />, find the component that is the Suspense fallback. What does a visitor see for the first moment?
+</TryIt>
+
+## Interview questions
+
+<QA q="What is a static shell, and what did it buy you?">
+"With Next.js Cache Components, each page is split. Everything that is the same for every visitor is prerendered into a static shell and served from the CDN. Parts that need the request, like a cookie check, are wrapped in Suspense and rendered per request. For this site most public pages are entirely shell, so a visit costs no server time and no database call. A locked page still shows its header instantly and streams the gated part in behind a skeleton."
+</QA>
+
+<QA q="What is streaming, and how is it different from fetching data in the browser?">
+With streaming the server sends the HTML in pieces over one response: first the shell with placeholders, then each Suspense boundary's content when it is ready. The browser makes no second request and needs no loading code of its own. Fetching in the browser would mean shipping JavaScript, waiting for it to run, then calling an API, and the secret-key reads this site does on the server couldn't be done that way at all.
+</QA>
+
+<QA q="Why is the root layout inside the locale folder?">
+So the layout itself knows the language. It sets the lang and dir attributes on the html element, which matters for Arabic, picks the font class, and loads the header's strings in that language. It also makes the locale a root param: any Server Component can read it with one call, without passing it down through props.
+</QA>
+
+## Read more
+
+<LinkCard title="Layouts and pages" description="Next.js docs: how layouts nest and what stays mounted between pages." href="https://nextjs.org/docs/app/getting-started/layouts-and-pages" />
+<LinkCard title="Suspense" description="React docs: the fallback, and the section on streaming server rendering." href="https://react.dev/reference/react/Suspense" />
+<LinkCard title="Caching" description="Next.js docs: the static shell, and what must sit behind Suspense, with Cache Components." href="https://nextjs.org/docs/app/getting-started/caching" />

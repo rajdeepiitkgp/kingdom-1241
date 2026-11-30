@@ -1,0 +1,148 @@
+---
+title: Pages behind a shared password
+description: How one password per page becomes a signed cookie, how wrong guesses are slowed down without ever locking out an honest player, and why a broken setup shows "no plan" instead of placeholder content.
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard, Steps } from "@astrojs/starlight/components";
+import OneMinute from "../../../components/OneMinute.astro";
+import TryIt from "../../../components/TryIt.astro";
+import QA from "../../../components/QA.astro";
+import CodeLink from "../../../components/CodeLink.astro";
+
+<OneMinute>
+The battle plan, the rally leaders' plan and the commander's checklist each open with their own shared password. The right password sets a cookie that holds an HMAC: a fingerprint of the plan's id and its password, made with a secret only the server has. The server re-computes that fingerprint on every visit, so changing the password closes every device at once. Guessing is rate-limited per address (five wrong tries in 15 minutes lock that address for an hour, doubling up to a day) and 30 wrong tries in an hour on one page alert the council without locking anyone. When the plan can't be read, the page says "no plan" and never falls back to the starter content.
+</OneMinute>
+
+## One unlock, step by step
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor P as Player
+  participant A as Server
+  participant T as Throttle<br/>table
+  participant D as Plan<br/>table
+  P->>A: password
+  A->>D: load the active plan
+  A->>T: count this try
+  T-->>A: allowed, or<br/>locked until …
+  A->>A: compare in<br/>constant time
+  A-->>P: cookie = HMAC of<br/>plan + password
+  P->>A: next visit,<br/>cookie attached
+  A->>A: recompute HMAC,<br/>compare
+  A-->>P: the plan, without<br/>its password
+```
+
+Steps 1 to 6 run in a Server Action (`unlockArea` in `src/lib/kvk/actions.ts`), steps 7 to 9 in the page's gate component. Neither runs in the browser. A Server Action can be called by anyone with a plain POST request, so everything that matters happens inside it.
+
+## The cookie is a signature, not a password
+
+A **hash** is a one-way fingerprint of some data. An **HMAC** is a hash mixed with a secret key: only someone who has the key can produce the right fingerprint for a message. The whole token is one line:
+
+```ts
+export function kvkAccessToken(planId: string, password: string, secret = kvkSessionSecret()): string {
+  return createHmac("sha256", secret).update(`${planId}\u0000${password}`).digest("hex");
+}
+```
+
+Three things follow from "HMAC of plan id + password":
+
+- **The password is not in the browser.** The cookie is 64 hex characters that can't be turned back into it.
+- **Nobody can forge it.** Without the server's secret, knowing the plan id and even the formula is not enough. In production the code throws an error instead of falling back to a built-in secret.
+- **Nothing is stored per visitor.** The server keeps no list of sessions. It recomputes the token from the current plan and compares. Change the password, or activate the next battle's plan, and every old cookie stops matching. That is how a leaked password is shut off.
+
+The cookie is set `HttpOnly` (page scripts can't read it), `Secure` (HTTPS only), `SameSite=Lax`, and lasts 30 days, about one battle cycle.
+
+## Three areas, three of everything
+
+Each locked page is an **area** (`plan`, `leaders`, `checklist`) with its own password, cookie name, token and throttle counters. The leaders' and checklist tokens mix the area's name into the HMAC, so even equal passwords would give different cookies. The editor refuses equal passwords anyway: the plan's password goes to every player, and it must not open the leaders' page.
+
+The feedback form, the council's buff days on the prep page and the ministry sign-ups reuse the plan's cookie. Rally Sync rooms have their own, different scheme, covered in [Rally Sync rooms](/kingdom-1241/features/rally-sync-rooms/).
+
+## Constant-time comparison
+
+Comparing two strings with `===` stops at the first character that differs. An attacker who can measure response times very precisely could learn a secret one character at a time. That is a **timing attack**. `safeEqual` in `access.ts` uses Node's `timingSafeEqual`, which always takes the same time. It is used for the cookie and for the typed password.
+
+## Slowing down guesses
+
+The passwords are short on purpose, so players can remember them. Short passwords can be guessed, so guessing is **rate-limited**: slowed down by counting. Two counters run, and they have different jobs.
+
+| Counter | Counts | Reaction |
+| --- | --- | --- |
+| Per address and page | Wrong tries from one internet address | The 5th wrong try within 15 minutes locks **that address** for 1 hour. Each further lockout doubles: 2 h, 4 h, up to 24 h |
+| Per page | Wrong tries from everyone | 30 in an hour: one entry in the change log and one alert in the council's Discord. **Nobody is locked** |
+
+A worked example. One address guesses wrong at 20:00, 20:01, 20:02 and 20:03: the form answers "wrong", and warns when two or fewer tries are left. The fifth at 20:04 answers "try again in 1 hour". At 21:05 it guesses wrong five more times: now two hours. The lockout count survives quiet periods, which is the doubling. A correct password clears the address's counter.
+
+<Aside type="caution" title="Nobody pays for somebody else's guessing">
+A kingdom shares a few internet addresses (mobile carriers put many phones behind one). If the whole page locked after many wrong tries, an enemy could lock the kingdom out on battle day by guessing on purpose. So only the guessing address is locked, and the page-wide counter only tells the council, who can change the password.
+</Aside>
+
+Three details make the counting hold up:
+
+<Steps>
+
+1. **Count first, check second.** The try is written to the table before the password is compared. If the check came first, a hundred requests sent at the same instant would all be checked before any was counted.
+
+2. **Compare-and-swap.** The write says "update this row only if its `updated_at` is still what I read". If another request got there first, zero rows change, and this one reads again and recounts (up to six rounds). Two simultaneous tries are counted as two.
+
+3. **A lockout answers, it doesn't wait.** A locked address gets "try again at …" immediately. The server never sleeps, so an attack costs no server time.
+
+</Steps>
+
+Addresses are never stored in clear: the table holds a hash of the address mixed with the server secret. Rows untouched for two days are deleted. The owner can change the numbers in Settings, within fixed bounds. If the throttle table can't be reached, tries are allowed and not counted: the lock favours players getting in over a perfect count.
+
+## Null, never the seed
+
+The public loaders fall back to bundled starter content when the database is down, so Home never shows an error. `getActiveKvkPlan` deliberately does not: on any problem it returns `null` and the page shows "no plan". The starter plan has a default password that is in the public code. Falling back to it would mean a misconfigured deploy opens placeholder content, presented as the real plan, to anyone who read the repository.
+
+The gate component finishes the job. It removes the password before anything is drawn, so it never travels to the browser:
+
+```tsx
+const { password: _password, ...safePlan } = plan;
+```
+
+## Where to look in the code
+
+- <CodeLink path="src/lib/kvk/access.ts" />: the tokens, the areas and `safeEqual`. Pure, 100 lines.
+- <CodeLink path="src/lib/kvk/actions.ts" />: `unlockArea`, the whole flow of the diagram.
+- <CodeLink path="src/lib/kvk/throttle.ts" />: the counting rules, pure, with a long comment on top.
+- <CodeLink path="src/lib/kvk/throttle-store.ts" />: the table, the compare-and-swap loop, the hashed address.
+- <CodeLink path="src/lib/alerts.ts" />: the Discord alert, which never throws.
+- <CodeLink path="src/components/kvk/KvkGate.tsx" />: reads the cookie and draws the form or the plan.
+- <CodeLink path="src/lib/data/index.ts" />: `getActiveKvkPlan` and its comment on returning `null`.
+
+<TryIt>
+Run the two test files and read the names: they state the rules of this chapter as sentences.
+
+```sh
+npx vitest run tests/lib/kvk/access.test.ts tests/lib/kvk/throttle.test.ts --reporter=verbose
+```
+
+Then open <CodeLink path="src/lib/kvk/throttle.ts" />, find `recordFailure`, and work out by hand how long the fourth lockout of one address lasts.
+</TryIt>
+
+## Interview questions
+
+<QA q="How does the password-protected page remember that I unlocked it?">
+With a signed cookie. After a correct password the server sets an HttpOnly cookie whose value is an HMAC-SHA256 of the plan's id and its password, keyed with a server secret. On every visit the server recomputes that value from the current plan and compares in constant time. So there's no session table, the password itself never sits in the browser, the cookie can't be forged without the secret, and changing the password invalidates every device at once.
+</QA>
+
+<QA q="How do you protect a short shared password against brute force?">
+Rate limiting on two levels. Per address: five wrong tries in fifteen minutes lock that address for an hour, and each further lockout doubles up to a day. Per page: thirty wrong tries an hour from all addresses trigger an audit entry and a Discord alert, but lock nobody, because a page-wide lock would let an attacker lock out the whole kingdom. Each try is counted before the password is checked, with a compare-and-swap write, so parallel requests can't slip past the count.
+</QA>
+
+<QA q="What is a compare-and-swap and why did you need one here?">
+It's an update that only succeeds if the row is still in the state I read: here, 'where updated_at equals the value I saw'. If someone else wrote in between, my update changes zero rows and I read again and retry. Without it, a burst of simultaneous wrong guesses would all read 'two failures', all write 'three', and count as one. It's optimistic concurrency: no locks, a retry only on a real conflict.
+</QA>
+
+<QA q="What happens to the locked page when your database is down?">
+It says there is no plan. The public pages fall back to bundled starter content, but the battle plan must not: the starter plan's password is in the public repository, so falling back would unlock placeholder content that looks real. The loader returns null on any error. Failing closed is the right choice for secrets; failing open is right for the throttle counter, where the worst case is an uncounted guess.
+</QA>
+
+## Read more
+
+<LinkCard title="Set-Cookie" description="MDN: what HttpOnly, Secure, SameSite and Max-Age do." href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Set-Cookie" />
+<LinkCard title="Node.js crypto" description="Node docs. Read createHmac and timingSafeEqual, the two functions this chapter uses." href="https://nodejs.org/api/crypto.html" />

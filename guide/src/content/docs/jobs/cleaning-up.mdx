@@ -1,0 +1,147 @@
+---
+title: Cleaning up
+description: Everything the site deletes by itself, the rule for each, who runs it, and the three habits that keep a clean-up from deleting the wrong thing.
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../components/OneMinute.astro";
+import TryIt from "../../../components/TryIt.astro";
+import QA from "../../../components/QA.astro";
+import CodeLink from "../../../components/CodeLink.astro";
+
+<OneMinute>
+A site on free plans has to throw things away, and a site that asks players for feedback should forget it on time. Eight things are deleted automatically: closed Rally Sync rooms, old chat messages, battle feedback past its retention, ministry sign-ups of past rounds, images no text uses, ended gift codes, stale wrong-password counters and old Vercel builds. Most have a rule written as a pure function with tests. Three habits repeat: delete by a rule (so a second run is harmless), delete files before their rows, and delete nothing when the picture is incomplete.
+</OneMinute>
+
+## Who deletes what
+
+```mermaid
+flowchart TB
+  subgraph DBS["Inside the database"]
+    direction TB
+    c1["pg_cron, every 5 minutes<br/>closed Rally Sync rooms"]
+    c2["A trigger on each new message<br/>chat beyond the last 100"]
+    c1 ~~~ c2
+  end
+  subgraph DAY["Daily prune, 05:41"]
+    direction TB
+    p1["Feedback past retention"]
+    p2["Closed rooms, as a backstop"]
+    p3["Unused images"]
+    p4["Ministry sign-ups of past rounds"]
+    p1 --> p2 --> p3 --> p4
+  end
+  subgraph ELSE["Riding on other work"]
+    direction TB
+    g["Hourly gift-code check<br/>codes ended 30 days ago"]
+    t["A throttled attempt, now and then<br/>counters idle for 2 days"]
+    v["After each deployment<br/>old Vercel builds"]
+    g ~~~ t ~~~ v
+  end
+  DBS ~~~ DAY ~~~ ELSE
+```
+
+## The rules
+
+| What | Deleted when | Why |
+| --- | --- | --- |
+| Rally Sync rooms | Nobody on the page for 30 minutes, or the room is 24 hours old | Each open room holds live connections, and the free plan has 200 |
+| Room chat | A room keeps its last 100 messages; the pinned one stays | A chat is for the battle, not an archive |
+| Battle feedback | `retention_days` after the battle (30 by default, 7 to 365) | Privacy: answers are personal |
+| Ministry sign-ups | Two weeks after the round's week ended | The round is over; the table holds Governor IDs |
+| Editor images | In no text, and uploaded more than a day ago | Storage is counted against a 500 MB budget |
+| Gift codes | 30 days after they ended or expired | Nobody needs a dead code |
+| Wrong-password counters | Untouched for two days | They only matter while someone is guessing |
+| Vercel deployments | Finished, and not one of the kept ones | One build is about 150 MB of a 10 GB allowance |
+
+## A worked date: when does a sign-up round go?
+
+The rule is in `roundDue`: a round is due once `now` is at least its Day 0 plus 7 days (the week) plus `KEEP_AFTER_ROUND` (14 days).
+
+Take the first round. Its Day 0 is Sunday 1 November 2026. The week ends on 8 November. Fourteen days later is 22 November, 00:00. The prune runs daily at 05:41, so the sign-ups, their appointments and the days' marks are deleted in the run of 22 November. The unit test checks both sides of the edge: one millisecond before 21 days, not due; at 21 days, due.
+
+Feedback works the same way with `pruneAt`: battle time plus the retention days. Counting from the battle, not from when the form was opened, means a form opened late still forgets on time. The prune also closes the form and clears the stored AI summary, because the summary quotes answers.
+
+## Habit 1: delete by rule, not by list
+
+No job keeps a list of "things to delete later". Each one asks a question the data can answer now: is this room's `last_seen_at` older than 30 minutes? Running the job twice, or a day late, or after another job already did the work, gives the same result. This is idempotency again, and it is why rooms can safely have two cleaners: pg_cron every five minutes, and the daily prune in case pg_cron is not available. A page that opens a closed room deletes it on the spot as well.
+
+The room rule exists in two languages, and they must agree:
+
+```sql
+select last_seen > now() - interval '30 minutes'
+   and created  > now() - interval '24 hours'
+```
+
+In TypeScript it is `IDLE_CLOSE_MS` and `MAX_ROOM_AGE_MS`. Players never wait for the cleaner: pages treat a closed room as gone the moment the rule says so, whether or not the row still exists.
+
+## Habit 2: files before rows
+
+An image is two things: a file in Supabase Storage and a row in `content_images` that records its size. They cannot be deleted in one transaction, so one delete may succeed and the other fail. The order decides which failure is left behind.
+
+```ts
+// Files first: a row without its file only undercounts the space;
+// a file without its row would never be cleaned up.
+const { error: removeError } = await admin.storage.from(IMAGE_BUCKET).remove(batch);
+if (removeError) throw new Error(/* … */);
+const { error: rowError } = await admin.from("content_images").delete().in("path", batch);
+```
+
+A leftover row is found again by the next run. A leftover file with no row would be invisible forever, taking space nobody counts. When two steps cannot be atomic, do them in the order whose half-finished state repairs itself.
+
+## Habit 3: never on a partial read
+
+To know an image is unused, the prune reads every text that could hold one: announcements, rules, guides and alliance sections, page by page. If one of those reads fails, the job stops with an error and deletes nothing. A text it could not read might be the one using the image.
+
+<Aside type="caution" title="Fail closed">
+A clean-up that is unsure must do nothing. The deployment prune follows the same rule: when it cannot tell which deployment is live, or which pull requests are open, it stops without deleting anything.
+</Aside>
+
+The day of grace serves the same caution. A moderator uploads an image, then saves the text a few minutes later. Between those two moments the image is in no text. Without the 24 hours, a prune at the wrong moment would delete a picture that is about to be used.
+
+## What stays: the deployment prune
+
+The rule for Vercel builds is easier to state as what is kept: the deployment the production address points to, the two newest ready production builds (`KEEP_PRODUCTION`: the live one and the one before it, for a rollback), the newest preview of each open pull request, and anything still building. Everything else that has finished goes. [When something breaks](/kingdom-1241/shipping/when-something-breaks/) uses the kept one.
+
+## Leaving a trace
+
+A delete is logged by count, never by content. The feedback prune writes one audit entry per battle with the number of answers removed. The daily prune notes its totals for the owner's Usage page, and has a `prune-dry-run` twin that only prints what would go.
+
+## Where to look in the code
+
+- <CodeLink path="scripts/prune.ts" />: the daily prune, four calls in a row. Read it; never run it.
+- <CodeLink path="src/lib/retro/retention.ts" />: `pruneAt` and `isDue`, about ten lines.
+- <CodeLink path="src/lib/retro/prune.ts" />: deleting answers, closing the form, the audit entry.
+- <CodeLink path="src/lib/rally-sync/prune.ts" />: `closedCutoffs`, the room rule as two timestamps.
+- <CodeLink path="src/lib/ministry/prune.ts" />: sign-ups up to the newest due round.
+- <CodeLink path="src/lib/content/image-store.ts" />: `unusedImages` (pure) and `pruneUnusedImages`.
+- <CodeLink path="src/lib/gift-codes/sync-plan.ts" />: `KEEP_ENDED` and the `deletes` list of the plan.
+- <CodeLink path="src/lib/vercel/prune.ts" />: `deploymentsToDelete`, the keep rules.
+- <CodeLink path="supabase/migrations/0012_rally_sync.sql" />: the two pg_cron jobs, at the end.
+- <CodeLink path="supabase/migrations/0025_rally_sync_chat.sql" />: the trim trigger.
+
+<TryIt>
+1. Run `npx vitest run tests/lib/vercel/prune.test.ts --reporter=verbose`. One test is named "never deletes the live deployment after a rollback to an older one". Read it and explain why the newest two builds alone would not be a safe rule.
+2. Run `npx vitest run tests/lib/content/image-store.test.ts --reporter=verbose`, then open <CodeLink path="src/lib/content/image-store.ts" /> and find the comment "Never delete on a partial picture".
+3. In <CodeLink path="supabase/migrations/0025_rally_sync_chat.sql" />, find the number 120. Why does the trigger wait for 20 extra messages before trimming to 100?
+</TryIt>
+
+## Interview questions
+
+<QA q="How do you handle data retention?">
+Each kind of data has a written rule and a daily job. Battle feedback is deleted a set number of days after the battle, 30 by default, and the job also clears the AI summary because it quotes answers. Sign-ups go two weeks after their week. The rules are pure functions of the stored dates and the current time, with unit tests on both sides of the edge, and the feedback delete leaves an audit entry with a count and no content.
+</QA>
+
+<QA q="You need to delete a file and its database row, and you cannot do both in one transaction. Which first?">
+The file. If the second step fails I am left with a row whose file is gone: the next run finds the row again and finishes. The other order could leave a file with no row, which no job would ever find, quietly using storage. I pick the order whose failure state is visible and self-healing.
+</QA>
+
+<QA q="What stops a clean-up job from deleting something that is still needed?">
+Three guards. It refuses to act on incomplete information: if one table of texts cannot be read, the image prune deletes nothing. It allows a grace period, a day for a fresh upload that has not been saved into a text yet. And it has a dry-run mode that lists what would go. The deployment prune adds a fourth: it looks up which build is live and keeps that one whatever its age.
+</QA>
+
+## Read more
+
+<LinkCard title="Supabase Cron" description="Supabase's guide to pg_cron, the extension that runs the five-minute room clean-up inside the database." href="https://supabase.com/docs/guides/cron" />

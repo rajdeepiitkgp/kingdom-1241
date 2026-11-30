@@ -42,7 +42,7 @@ export const BACKUP_TABLES: readonly BackupTable[] = [
   { table: "guide_sections", primaryKey: "id", restore: "upsert" },
   { table: "alliances", primaryKey: "id", restore: "upsert" },
   { table: "gift_codes", primaryKey: "id", restore: "upsert" },
-  // Which images the editor uploaded (the files themselves stay in Storage, outside this backup).
+  // Which images the editor uploaded (the files themselves go into the backup's second file, src/lib/backup/images.ts).
   { table: "content_images", primaryKey: "path", restore: "upsert" },
   { table: "heroes", primaryKey: "id", restore: "upsert" },
   { table: "kvk_plans", primaryKey: "id", restore: "upsert", restoreWith: { active: false } },

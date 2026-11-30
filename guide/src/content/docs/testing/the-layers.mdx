@@ -1,0 +1,118 @@
+---
+title: The layers of checking
+description: Lint, typecheck, unit tests, architecture tests, browser tests, the live check and the manual list, what each one catches and why there are seven.
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../components/OneMinute.astro";
+import TryIt from "../../../components/TryIt.astro";
+import QA from "../../../components/QA.astro";
+import CodeLink from "../../../components/CodeLink.astro";
+
+<OneMinute>
+Seven layers check the site, from cheap and fast to slow and real. The linter and the type checker read the code without running it. Unit tests run the logic under the pages in a few seconds. Architecture tests check rules about the code itself. Browser tests drive a real build on three devices. A daily live check opens the deployed site, read-only. A short manual list covers what only a real phone or a real account can show. Five of them must pass before a pull request can be merged.
+</OneMinute>
+
+## From cheap to real
+
+```mermaid
+flowchart TB
+  L["Lint · the code's shape<br/><i>seconds, no code runs</i>"]
+  T["Typecheck · values fit their types<br/><i>seconds, no code runs</i>"]
+  U["Unit tests · the logic under the pages<br/><i>seconds, in Node</i>"]
+  A["Architecture tests · rules about the code itself<br/><i>run with the unit tests</i>"]
+  B["Browser tests · the built site on three devices<br/><i>minutes, real browsers</i>"]
+  V["Live check · the deployed site, read-only<br/><i>daily at 06:30 UTC</i>"]
+  M["Manual list · sound, wake lock, Discord sign-in<br/><i>a person with a phone</i>"]
+  L --> T --> U --> A --> B --> V --> M
+```
+
+The order matters. Each layer is slower and closer to what a player sees than the one above it, so a mistake should be caught by the highest layer that can catch it. A typing mistake caught in seconds by the type checker never needs a browser.
+
+## What each layer catches
+
+| Layer | Command | A mistake it catches |
+| --- | --- | --- |
+| **Lint** | `npm run lint` | A `setState` inside an effect, an unused variable, a Tailwind class that doesn't exist or isn't written in its standard form. |
+| **Typecheck** | `npm run typecheck` | Passing a text where a number is expected, forgetting that a value may be `null`, an interface string key that doesn't exist. |
+| **Unit tests** | `npm run test` | A rally start time one second off, a prep day that ends at the wrong hour, a form parser that accepts a bad value. |
+| **Architecture tests** | part of `npm run test` | Server-only code that became reachable from the browser, a page that would show a blank label, a spec without a test. |
+| **Browser tests** | `npm run e2e` | A page that crashes in Arabic, a button that sticks out on a phone, a second player who doesn't see the first one's change. |
+| **Live check** | the E2E live workflow | A deployment that broke Home, a database that stopped answering. |
+| **Manual list** | a person | Sounds that can't be heard with the game in front, a Discord sign-in that fails. |
+
+## The two that don't run your code
+
+**Lint** means a program reads the source and looks for known bad patterns. This project uses ESLint with the rules that come with Next.js (React's rules included) and one extra plugin for Tailwind classes. The script is `eslint --max-warnings 0`: a warning fails the run, so nothing piles up as "we'll fix it later".
+
+**Typecheck** means TypeScript proves that values fit the shapes the code promises. The script is `next typegen && tsc --noEmit`: Next.js first writes the types of the routes, then the TypeScript compiler checks everything and writes no output. `strict` is on in `tsconfig.json`, so a value that may be `null` must be handled.
+
+Both are **static analysis**: they find mistakes without running anything, which is why they are first.
+
+## The test pyramid
+
+The textbook picture for this is the **test pyramid**: many small fast tests at the bottom, few slow broad ones at the top. When this was written, the project had 957 unit tests in 138 files that ran in a few seconds, and 61 browser tests that each run on three devices and take minutes.
+
+The reason for the shape is cost. A unit test fails with the name of one function and the number it got wrong. A browser test fails with "the button wasn't visible", and someone has to work out why. So the rule is: logic goes into pure functions and is tested there; the browser suite checks that the pieces are wired together.
+
+<Aside type="note" title="Why the top isn't empty">
+Some bugs exist only in a browser: a date drawn in UTC on the server and in another time zone in the browser, a layout that overflows at 390 px, a tap that gets lost. No unit test finds those, so the pyramid needs its top.
+</Aside>
+
+## What runs when
+
+```mermaid
+flowchart TB
+  PR["Pull request or push to main"] --> J1["Job on Linux<br/>lint → typecheck →<br/>unit tests → build<br/>→ browser tests:<br/>laptop + Android"]
+  PR --> J2["Job on macOS<br/>build → browser tests:<br/>iPhone"]
+  J1 --> OK["Both green: merge allowed"]
+  J2 --> OK
+  CL["Every day 06:30 UTC"] --> LV["Live check on the deployed site"]
+  BD["Before a battle day"] --> MN["Manual list"]
+  OK ~~~ CL
+  LV ~~~ BD
+```
+
+Before pushing, the same five commands run locally: `npm run lint`, `npm run typecheck`, `npm run test`, `npm run build`, `npm run e2e`. GitHub Actions then runs them again on every pull request, and `main` only accepts a pull request whose run is green. The build is a check too: it is run without any keys, which proves the site still compiles and falls back to its bundled starter content.
+
+Each run also leaves a report: a table of every test on the run's summary page, a note on the failing line of a failing test, and for a failed browser test a screenshot and a trace that replays it step by step, kept for 14 days.
+
+## Why a manual list at all
+
+Three things can't be automated here. A test browser has no loudspeaker to listen to, so "the chime is heard with the game in front" needs ears. The council's sign-in goes through Discord, and the test server runs without any keys by design. And the admin forms write to a database the tests never touch. Those rules are written down with an ID like every other (`MAN-01` and so on) and run by a person before each battle day. Written down beats remembered.
+
+## Where to look in the code
+
+- <CodeLink path="package.json" />: the `lint`, `typecheck`, `test` and `e2e` scripts.
+- <CodeLink path="eslint.config.mjs" />: the linter's rules, with a comment on each rule that is switched off and why.
+- <CodeLink path="vitest.config.mts" />: the unit tests' settings, about twenty lines.
+- <CodeLink path="playwright.config.ts" />: the browser tests' settings: devices, time zones, the blanked keys.
+- <CodeLink path=".github/workflows/ci.yml" />: the two jobs that run on every pull request.
+- <CodeLink path="docs/QA.md" />: the same layers as a table, and every rule the tests promise.
+
+<TryIt>
+1. Open <CodeLink path=".github/workflows/ci.yml" /> and list the steps of the first job in order. Which step would fail first if you misspelt a variable name?
+2. Run `npx vitest run tests/lib/time.test.ts --reporter=verbose` from the repository root. Note how long it took. That speed is the whole argument for the bottom of the pyramid.
+3. In <CodeLink path="eslint.config.mjs" />, find the rule that is set to `"off"` with a comment starting "Too broad". What would it have rewritten?
+</TryIt>
+
+## Interview questions
+
+<QA q="How is your project tested?">
+In layers, cheapest first. ESLint and the TypeScript compiler check the code without running it. About 950 unit tests in Vitest cover the logic, which lives in pure functions: timings, calendars, form parsers. A few architecture tests check rules about the code itself, like no server module reachable from a client component. Playwright drives a production build on three devices, a laptop, an Android phone and an iPhone. A daily read-only check opens the live site, and a short written list covers what needs a real phone. All of it except the last two runs on every pull request, and the main branch only accepts a green run.
+</QA>
+
+<QA q="What is the test pyramid, and did you follow it?">
+Many fast, narrow tests at the bottom and few slow, broad ones at the top. Yes: roughly 950 unit tests that run in a few seconds, against 61 browser tests. I kept it that shape on purpose by putting logic into pure functions, so the browser suite only has to prove the wiring and the things that exist only in a browser, like hydration errors, overflow on a phone and two devices seeing each other's changes.
+</QA>
+
+<QA q="Why do warnings fail your lint run?">
+Because a warning nobody has to fix is noise, and noise hides the one warning that matters. With `--max-warnings 0` the list is always empty, so a new entry is always news. The rules I disagree with are switched off in the config with a comment that says why, which is more honest than ignoring their output.
+</QA>
+
+## Read more
+
+<LinkCard title="The practical test pyramid" description="Martin Fowler's site: the idea behind the layers, with examples." href="https://martinfowler.com/articles/practical-test-pyramid.html" />
+<LinkCard title="ESLint: core concepts" description="ESLint docs: what a rule, a plugin and a config are." href="https://eslint.org/docs/latest/use/core-concepts/" />

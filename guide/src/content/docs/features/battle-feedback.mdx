@@ -1,0 +1,160 @@
+---
+title: Battle feedback
+description: A feedback form with fixed questions, a Governor ID check that never blocks when the outside service is down, a cap the database enforces, answers that delete themselves, and an AI summary that is checked before it is stored.
+sidebar:
+  order: 11
+---
+
+import { LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../components/OneMinute.astro";
+import TryIt from "../../../components/TryIt.astro";
+import QA from "../../../components/QA.astro";
+import CodeLink from "../../../components/CodeLink.astro";
+
+<OneMinute>
+After a battle the council opens a feedback form at `/kvk/feedback`, behind the battle plan's cookie. Players give star ratings from 0 to 5 and up to three short texts. The questions are fixed in code; the council only chooses which are shown and required. A player's Governor ID is checked against MightPulse, but if MightPulse is down the form carries on without it. A successful check gives the form a signed token, so the final save needs no second call and can't be handed a different name. One answer per Governor ID, a cap kept by the database, deletion after a set number of days, names visible to the owner only, and an AI summary whose output is validated before anything is written.
+</OneMinute>
+
+## From typing an ID to a stored answer
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor P as Player
+  participant S as Site
+  participant MP as MightPulse
+  participant DB as Database
+  P->>S: types<br/>Governor ID
+  S->>MP: look up the ID
+  MP-->>S: name, alliance,<br/>kingdom
+  S-->>P: name +<br/>signed token
+  P->>S: Submit,<br/>with the token
+  S->>S: verify token,<br/>parse form
+  S->>DB: insert answer
+  DB-->>S: ok, or duplicate, or full
+  S-->>P: Thank you
+```
+
+Both steps are Server Actions (server functions the form calls directly). A Server Action can also be reached by a hand-made request, so every check lives in the action: the cookie, whether the form is open, the per-address budget, the ID, the field rules and the cap. The form in the browser repeats some of them only to be friendly.
+
+## Fixed questions, a small config
+
+There are eight rating questions and three text prompts, defined once in `questions.ts`. Their wording lives in the interface strings (`retro.q.*`, `retro.t.*`), so each is translated once and reviewed. Fixed questions also keep results comparable from one battle to the next.
+
+What the council sets per battle is a small JSON value on the retrospective row: for each question, `shown` and `required`. `parseConfig` reads it tolerantly: unknown keys are dropped, missing ones get their defaults, and a hidden question is never required, whatever the stored value says. By default four ratings are shown and required, and the three texts are shown but optional. The limits are constants in `config.ts`: texts up to 500 characters, 600 answers by default (2,000 at most), kept 30 days by default (7 to 365).
+
+## Fail-open verification
+
+**Fail-open** means: when the check itself breaks, let people through. Its opposite, fail-closed, blocks everyone. A login must fail closed. A feedback form whose ID check depends on somebody else's service should not, or one outage on a Saturday evening loses the kingdom's feedback.
+
+`lookupGovernor` in `mightpulse.ts` returns one of three answers and never throws:
+
+| Answer | When | What the form does |
+| --- | --- | --- |
+| `found` | MightPulse knows the player | Fills in name and alliance, locks them, keeps the token |
+| `unknown` | A clear 404 (the action also counts a player of another kingdom as unknown) | Blocks the submission |
+| `unavailable` | No key, a timeout, a rate limit, an error, an unexpected shape, "still fetching" | Says nothing; the player types name and alliance |
+
+Only a definite "no" blocks. Each stored answer carries a `verified` flag, so the council can see which names were checked.
+
+### The signed token
+
+The lookup happens while the player types; the submit comes minutes later. Calling MightPulse again at submit would double the calls and could fail at the worst moment. Trusting a name sent by the browser would let anyone edit it. The fix is a token the server signs (`signGovernor`).
+
+The payload is the profile as base64 JSON; the signature is an HMAC-SHA256 of that payload with a server secret. The browser can read the payload but can't change it: without the secret it can't produce a matching signature. On submit, `verifyGovernor` recomputes the signature, compares in constant time, and also checks three things: the token's scope is this retrospective, it is at most two hours old, and its Governor ID is the one in the form. If any fails, the action falls back to one fresh lookup, again fail-open. This is the same idea as a JWT: a signed claim the server can trust later without storing it. With a valid token, `parseRetroForm` ignores the name the form sent and uses the verified one.
+
+## Limits, and the one a race could break
+
+- **Honeypot**: a field hidden from people that bots tend to fill. A filled one gets a success message and no row, so the bot learns nothing.
+- **Per-address budget**: eight *failed* submissions an hour lock an address out for a while. A stored answer clears the count, because many players share one mobile-carrier address and must all be able to answer.
+- **One answer per Governor ID**: a unique constraint in the database on the pair (retrospective, Governor ID). The action reads Postgres's error code `23505` as "duplicate".
+- **The cap**: this is the interesting one.
+
+The action counts the answers and inserts if there is room. That is "check, then act", and between the check and the act another request can do the same. Two players on the last free place both read 599, both insert, and the form holds 601. This is a **race condition**. Application code can't close it, because the two requests may run on different servers.
+
+The database can. Migration 0023 adds a trigger that runs before every insert:
+
+```sql
+select max_responses into cap from public.kvk_retrospectives
+  where id = new.retrospective_id for update;
+select count(*) into taken from public.kvk_retro_responses
+  where retrospective_id = new.retrospective_id;
+if taken >= cap then
+  raise exception 'kvk_retro_full' using errcode = 'check_violation';
+end if;
+```
+
+`for update` locks the retrospective's row until the transaction ends. The second insert waits at that line, then counts 600 and is refused. The action recognises `kvk_retro_full` and answers "full". The count in the action stays, as the fast path with a clean message; the trigger is the guarantee.
+
+## Results: who sees what
+
+Moderators and administrators see the averages and every answer with its alliance, ratings and texts, never a name or Governor ID. The owner also sees name and Governor ID, with a "Hide names" switch.
+
+The switch is not CSS. `listResponses` picks the **columns** it asks the database for:
+
+```ts
+const identity = options.identity && access.isOwner;
+const columns = identity ? "*" : "id, retrospective_id, alliance_tag, verified, ratings, ...";
+```
+
+The page calls it with `identity: user.isOwner && !view.namesHidden`. A hidden name is never read, so it is in no HTML, no screenshot and no printout. The loader re-checks `isOwner` itself, so a caller can't ask for more than its role allows. The CSV export always passes `identity: false`.
+
+The view (page, 5, 15 or 25 answers per page, names hidden, paper colour) travels in the URL, parsed by the pure `parseResultsView`. A delete redirects back to the same view. The print page lays every answer out for paper, and the browser's own print dialog makes the PDF. Deleting one answer needs a moderator, deleting all an administrator, and every delete and export is written to the audit log.
+
+## Retention
+
+Feedback has a deletion date from the start: the battle time plus the retention days (`pruneAt` in `retention.ts`; without a battle time, from the form's creation). Counting from the battle means a form opened late still forgets on time. The daily prune job deletes the due answers, closes the form, and also clears the stored AI summary, because the summary quotes answers. It writes one audit entry with the count, never the content. The jobs are covered in [Cleaning up](/kingdom-1241/jobs/cleaning-up/).
+
+## The AI step
+
+Nothing here runs by itself. There are two buttons:
+
+- **Translate answers** (any moderator). Texts with no English version yet are sent in batches of 25, three batches at a time. Each result is stored as soon as it is back, so a run that stops halfway has made progress, and running again pays only for what is still missing. That property is called **idempotent**.
+- **Translate and analyse** (the owner only; the action re-checks). One request reads every answer and returns a mood on the 0 to 5 scale, a share of positive, neutral and negative per prompt, recurring themes with a quote, and suggested actions.
+
+Only alliance, ratings and texts go to the model: never a name or a Governor ID.
+
+A model's output is **untrusted input**, like a form. `parseAnalysis` treats it that way: the mood is clamped to 0–5, the sentiment shares are rescaled to percentages, a theme without a known prompt or a title is dropped, at most ten themes and five actions are kept, and every text is clipped. If there is no mood or no summary, it returns `null` and the action stores nothing. `parseTranslationBatch` does the same per answer: an unknown id or an empty translation of a non-empty text is dropped and retried on the next run, never stored wrong.
+
+`translateAndAnalyse` takes the model call as a parameter (`generate`), so the unit tests pass a fake that returns fixed JSON and test the batching, the validation and the "nothing stored on a bad reply" path for free. That is dependency injection in its plainest form.
+
+Both jobs default to Claude Haiku and every run is audited with its token counts; the cost story is in [The AI bill](/kingdom-1241/costs/the-ai-bill/).
+
+## Where to look in the code
+
+- <CodeLink path="src/lib/retro/actions.ts" />: the two Server Actions; read `submitRetro` top to bottom.
+- <CodeLink path="src/lib/retro/questions.ts" /> and <CodeLink path="src/lib/retro/config.ts" />: the catalogue, the limits, `parseConfig`.
+- <CodeLink path="src/lib/retro/mightpulse.ts" />: the fail-open lookup.
+- <CodeLink path="src/lib/retro/governor.ts" />: `signGovernor` and `verifyGovernor`.
+- <CodeLink path="supabase/migrations/0023_retro_response_cap.sql" />: the trigger, 34 lines with its comment.
+- <CodeLink path="src/lib/admin/retro-data.ts" />: `listResponses` and its column list; <CodeLink path="src/lib/retro/results-view.ts" /> is the view in the URL.
+- <CodeLink path="src/lib/retro/retention.ts" /> and <CodeLink path="src/lib/retro/prune.ts" />: when answers are due, and the job that deletes them.
+- <CodeLink path="src/lib/retro/analysis.ts" /> and <CodeLink path="src/lib/retro/analyse.ts" />: prompts and validation (pure), and the run.
+
+<TryIt>
+1. Run `npx vitest run tests/lib/retro/governor.test.ts --reporter=verbose`. One test rejects four kinds of bad token: name them.
+2. Run `npx vitest run tests/lib/retro/analysis.test.ts --reporter=verbose` and open the test "validates, clamps and sorts the model's reply". What does it feed in, and what comes out?
+3. In <CodeLink path="src/lib/retro/actions.ts" />, find the two places that can answer `full` and say which one is the guarantee.
+</TryIt>
+
+## Interview questions
+
+<QA q="Your form verifies a player through a third-party API. What happens when that API is down?">
+The form keeps working. The lookup function returns one of three values, found, unknown or unavailable, and never throws. Timeouts, rate limits, a missing key and unexpected responses all become unavailable, and then the player types their name and alliance. Only a clear 404, or a player from another kingdom, blocks. That's fail-open: right for feedback, wrong for a login. Each stored answer has a verified flag so the council knows which names were checked.
+</QA>
+
+<QA q="How do you trust at submit time something you verified earlier, without calling the API again?">
+With a signed token. After a successful lookup the server builds a payload with the ID, name, alliance, the form's id as scope and a timestamp, and appends an HMAC-SHA256 of it made with a server secret. The form sends it back on submit. The server recomputes the signature, compares in constant time, and checks the scope, an age limit of two hours and that the ID matches the form. The browser can read the token but can't alter the name without breaking the signature. It's stateless: nothing is stored on the server.
+</QA>
+
+<QA q="You cap a form at 600 answers. How do you stop two simultaneous submissions from both taking the last place?">
+Counting in application code and then inserting is check-then-act, which races. I moved the guarantee into the database: a before-insert trigger selects the form's row with FOR UPDATE, which serialises inserts for that form, counts the answers and raises an error at the cap. The second transaction waits on the lock, sees the full count and fails. The app maps that error to a friendly 'full' message. I kept the early count in the app as the cheap path.
+</QA>
+
+<QA q="How do you make sure AI output doesn't put garbage in your database?">
+I treat it like user input. I ask for JSON with a schema, then a pure function validates it anyway: numbers clamped to their range, unknown keys ignored, lists capped, strings clipped, and if the essential fields are missing it returns null and nothing is written. Translations are checked per answer, so one bad item is retried later while the good ones are saved. And because the model call is injected, the tests run the whole path with a fake model.
+</QA>
+
+## Read more
+
+<LinkCard title="Explicit locking" description="PostgreSQL docs, section “Row-Level Locks”: what FOR UPDATE does to a second transaction." href="https://www.postgresql.org/docs/current/explicit-locking.html" />

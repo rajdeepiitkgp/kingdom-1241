@@ -1,5 +1,5 @@
 ---
-title: Six hard problems
+title: Seven hard problems
 description: The problems that shaped the code most, how each was solved, and what each taught. The stories interviewers remember.
 sidebar:
   order: 4
@@ -12,7 +12,7 @@ import QA from "../../../components/QA.astro";
 import CodeLink from "../../../components/CodeLink.astro";
 
 <OneMinute>
-Six problems explain most of the code's shape: staying inside free plans, translating ten languages without a big AI bill, showing the right time to players in every time zone, landing many players' rallies in the same second, keeping secrets in public code, and never breaking a page because one browser lacks a feature. Each section is a short story: the problem, the fix, the lesson. Learn them as stories; that's how you'll tell them.
+Seven problems explain most of the code's shape: staying inside free plans, translating ten languages without a big AI bill, showing the right time to players in every time zone, landing many players' rallies in the same second, keeping secrets in public code, never breaking a page because one browser lacks a feature, and sharing out 48 appointments a day fairly. Each section is a short story: the problem, the fix, the lesson. Learn them as stories; that's how you'll tell them.
 </OneMinute>
 
 ```mermaid
@@ -24,6 +24,7 @@ flowchart LR
   P4["🎯 Same second"] --> S4["server clock offset · whole seconds<br/>sounds booked ahead"]
   P5["🔒 Public code, secret plans"] --> S5["server-only reads · signed cookies<br/>encrypted backups"]
   P6["📱 Every browser"] --> S6["detect features, hide what's missing<br/>a broken extra never breaks the page"]
+  P7["👑 48 appointments"] --> S7["rank by score, then match<br/>move a player, never drop one"]
 ```
 
 ## 1. Staying inside free plans
@@ -74,8 +75,16 @@ flowchart LR
 
 **The lesson.** An extra feature must never be able to break the main one. Isolate it, and decide in advance what failure looks like.
 
+## 7. Forty-eight appointments, shared out fairly
+
+**The problem.** In a KvK prep week each of the king's buff days has 48 half-hour appointments, one player each. Players sign up with what they will bring and the times they can be online. The council's rules: fill as many appointments as possible, only ever give a player a time they picked, one appointment per player and day, and when two players can't both get in, the higher score wins. The obvious way, "go down the ranking and give each player their first free time", wastes places: the top player takes the only time the second one could make, although the top player had picked three others.
+
+**The fix.** This is a textbook problem in disguise: **maximum bipartite matching**, players on one side, half-hours on the other, a line wherever a player picked a time. The code goes down the ranked list and, when a player's times are all taken, asks each holder in turn whether they could move to another time of their own, and so on down the chain (an **augmenting path**). A placed player is only ever moved, never dropped, so nobody loses their place to a lower score, and no other way of placing could fill more appointments. Players a moderator placed by hand, or who took a free time after the deadline, stay where they are and the run plans around them. The whole function is about twenty lines, pure, and tested with small cases you can follow on paper. [The assignment chapter](/kingdom-1241/features/ministry-assignment/) walks through one.
+
+**The lesson.** Before inventing an algorithm, ask whether the problem already has a name. Naming it gave the right method and a proof that it's fair.
+
 <Aside type="tip" title="Telling these stories">
-Use the same four beats every time: the situation, the problem (with a number if you have one), what you did, what you learned. Two minutes each. Interviewers remember a story with a number in it: 65 % in a week, about $50 in a few days, one crash on Android.
+Use the same four beats every time: the situation, the problem (with a number if you have one), what you did, what you learned. Two minutes each. Interviewers remember a story with a number in it: 65 % in a week, about $50 in a few days, one crash on Android, 48 appointments a day.
 </Aside>
 
 ## Where to look in the code
@@ -87,6 +96,7 @@ Use the same four beats every time: the situation, the problem (with a number if
 - <CodeLink path="src/lib/rally-sync/capacity.ts" />: the room limits and the 180-browser budget.
 - <CodeLink path="src/lib/kvk/access.ts" />: the battle pages' signed cookies.
 - <CodeLink path="src/components/tour/" />: the tours and their error boundary.
+- <CodeLink path="src/lib/ministry/assign.ts" />: the matching, in `assignSlots`.
 
 <TryIt>
 Open <CodeLink path="playwright.config.ts" /> and find the three test devices. Which time zone does each one run in, and why are they so far apart? Then open <CodeLink path="src/components/time/useNow.ts" /> and find what it returns before the page is running in the browser.
@@ -104,6 +114,10 @@ The time-zone hydration error is a good one, because it only happened in product
 
 <QA q="How do you keep secrets safe when the code is public?">
 Nothing secret is in the repository: keys are environment variables in Vercel and GitHub. Sensitive tables have no public read policy, so even the browser key can't read them; the server reads them after checking a signed cookie. Backups are encrypted before they're stored. And the site never links back to the repository or its owner.
+</QA>
+
+<QA q="Tell me about an algorithm you used in a real project.">
+Giving out appointments. Each buff day has 48 half-hour appointments, players pick the times they can make, and a score ranks them. Giving each player their first free time wastes places, so I treated it as bipartite matching: go down the ranking, and when a player's times are all taken, try to move a holder to another time they also picked (an augmenting path). A player who is placed is only moved, never dropped, so a higher score never loses to a lower one, and the result fills as many appointments as any placing could. With only 48 slots a day the work is small enough to run during a page visit, with no job queue.
 </QA>
 
 <QA q="What would you do differently next time?">

@@ -1,0 +1,135 @@
+---
+title: Expiring the cache
+description: How an edit throws the old copy away at once, with a tag per table, two functions for two callers, paths for two special routes, and a job for texts that run out by the clock.
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../components/OneMinute.astro";
+import TryIt from "../../../components/TryIt.astro";
+import QA from "../../../components/QA.astro";
+import CodeLink from "../../../components/CodeLink.astro";
+
+<OneMinute>
+Every cached answer carries tags, and expiring a tag throws away every copy that carries it. A moderator's save calls `updateTag` inside its Server Action, so the next page they see is already fresh. Changes that arrive from outside (the database webhook after a translation, the syncs, `/api/revalidate`) call `revalidateTag(tag, { expire: 0 })` in a route handler. One pure function maps each table to its tag. Guide and alliance pages are also expired by path. Texts that run out at a set time are expired by the hourly gift-code run.
+</OneMinute>
+
+## Who expires what
+
+```mermaid
+flowchart TB
+  subgraph WHO[" "]
+    direction TB
+    A["Moderator saves a form<br/>Server Action · updateTag"]
+    W["Database webhook<br/>POST /api/translate · revalidateTag, expire 0"]
+    J["Hourly gift-code run, alliance sync<br/>revalidateTag, expire 0"]
+    M["Maintenance task revalidate<br/>POST /api/revalidate · revalidateTag, expire 0"]
+    A ~~~ W ~~~ J ~~~ M
+  end
+  WHO --> T["Tag, for example content:events"]
+  T --> P["Every cached answer with that tag is gone.<br/>The next visit rebuilds the page."]
+```
+
+## A tag per table
+
+The loaders label their answers (see [What is cached](/kingdom-1241/caching/what-is-cached/)). The other half is knowing which label to expire when a table changes. That is `cacheTagForTable` in `cache-tags.ts`, a plain `switch`:
+
+| Table that changed | Tag expired |
+| --- | --- |
+| `events` | `content:events` |
+| `rule_topics`, `rules` | `content:rules` |
+| `guides`, `guide_sections` | `content:guides` |
+| `kvk_plans` and nine related battle-page tables | `content:kvk` |
+| `app_config` | `config:app_config` |
+| a table it doesn't know | none; the caller falls back to `content`, which is everything |
+
+The file is pure (no imports that touch the server), so routes, actions and tests can all use it. A unit test checks that every translatable table has a tag and a webhook trigger, so a new table can't be forgotten.
+
+## Two functions for two callers
+
+Next.js offers two ways to expire a tag, and the site uses each where it fits.
+
+| | `updateTag(tag)` | `revalidateTag(tag, { expire: 0 })` |
+| --- | --- | --- |
+| Allowed in | Server Actions only | Server Actions and route handlers |
+| Used by | Every admin save | The webhook, the syncs, `/api/revalidate` |
+| Effect | The copy is gone; the next request waits for fresh data | The same, because of `expire: 0` |
+
+`updateTag` exists for **read-your-own-writes**: the person who made the change must see it on the very next screen. A moderator who saves an event and still sees the old one would save again, or report a bug.
+
+`revalidateTag` takes a second argument that says how long an old copy may still be served while the rebuild runs. The framework recommends a long window for blogs. This site passes `{ expire: 0 }`: never serve the old copy. A corrected battle time should not be shown wrong to even one more visitor.
+
+```ts
+function eventsChanged(locale: string, path?: string) {
+  updateTag(CACHE_TAGS.events);
+  for (const route of routesForTag(CACHE_TAGS.events)) revalidatePath(route, "page");
+  revalidatePath(adminPath(locale, "/events"));
+  if (path) revalidatePath(adminPath(locale, path));
+}
+```
+
+<Aside type="note" title="Expiring does not rebuild">
+Expiring a tag only marks copies as gone. A page is rebuilt when somebody next asks for it, in the language they ask for. Pages nobody visits cost nothing.
+</Aside>
+
+## The webhook path
+
+An edit is expired twice, on purpose. The Server Action expires the tag so the English text shows at once. Then the database trigger calls `POST /api/translate`; the route answers immediately, translates in the background, and expires the same tag again when the other languages are stored.
+
+The route expires the tag in every branch, also when it does no translating: a deleted row, a table without translatable columns, translation switched off or paused, a row whose text didn't change. So even an edit made directly in the database's table editor reaches the site.
+
+One detail came from a costly mistake. The route used to expire `content`, the tag on everything, as well as the table's tag. A comment in the route records what that did: it "rebuilt the whole site in every language per translated row". Now only the table's tag goes.
+
+## Two routes expired by path
+
+Tags cover data. Two routes also need `revalidatePath`: the guide pages and the alliance pages, both dynamic addresses (`/guides/[slug]`, `/alliances/[tag]`).
+
+The story is in the comment above `routesForTag`: after a tag was expired, a guide page kept showing its previous render on the first visit, and a guide whose address didn't exist at the last deploy said "not found" once. Expiring the route pattern itself fixed both. `routesForTag` returns the patterns for a tag (guides and alliances for each other, guides for events, since a guide page shows its events), and every place that expires one of those tags loops over it.
+
+## Texts that expire by the clock
+
+An announcement or a gift code can carry an expiry time. No edit happens at that moment, so nothing expires the cache, and the copy is rebuilt only once a day. An announcement that ended at 11:00 could stay on Home until the next morning.
+
+The hourly gift-code run closes the gap. `expiredRecently` counts the announcements and gift codes whose `expires_at` falls inside a window, and expires their tag when the count is above zero. The window comes from the pure `expiryWindow`:
+
+- It starts where the previous look ended, stored in `app_config` as `last_expiry_check`.
+- It never reaches back more than a day; anything older is gone with the daily refresh anyway.
+- The note is saved only when both counts succeeded, so a failed look is repeated by the next run.
+
+A worked example. The last look ended at 09:23. GitHub then skips three hourly runs, and the next one starts at 13:23. The window is 09:23 to 13:23, so an announcement that ran out at 11:00 is found, and Home is refreshed once. A fixed "the last hour" window would have missed it. With no note at all, the window is the last 24 hours.
+
+## Where to look in the code
+
+- <CodeLink path="src/lib/data/cache-tags.ts" />: `CACHE_TAGS`, `cacheTagForTable` and `routesForTag`.
+- <CodeLink path="src/lib/admin/events-actions.ts" />: `eventsChanged`, the smallest example of an action expiring its tag.
+- <CodeLink path="src/app/api/translate/route.ts" />: the `revalidate` helper at the bottom, called from every branch.
+- <CodeLink path="src/app/api/revalidate/route.ts" />: the manual route, forty lines.
+- <CodeLink path="src/app/api/gift-codes/sync/route.ts" />: `expiredRecently`.
+- <CodeLink path="src/lib/content/expiry.ts" />: `expiryWindow`, the pure part.
+- <CodeLink path="tests/lib/translate/tables.test.ts" />: the test that ties tables, tags and webhook triggers together.
+
+<TryIt>
+1. Run `npx vitest run tests/lib/content/expiry.test.ts --reporter=verbose` and read the two test names. Then open <CodeLink path="src/lib/content/expiry.ts" /> and find the line that handles a note dated in the future.
+2. Open <CodeLink path="src/app/api/translate/route.ts" /> and count how many times `revalidate(tag, log)` is called. Each one is a way a change can arrive without a translation.
+3. Search the code for `updateTag(` and for `revalidateTag(`. Check the rule: the first only in files ending in `-actions.ts`, the second only under `src/app/api/`.
+</TryIt>
+
+## Interview questions
+
+<QA q="How do you invalidate your cache when content changes?">
+With tags. Each loader tags its result with a tag for its table, and one pure function maps a table name to its tag. An admin save calls `updateTag` in its Server Action, so the moderator reads their own write on the next screen. Changes from outside go through route handlers that call `revalidateTag` with `expire: 0`: the database webhook after translating, the hourly gift-code sync, and a manual revalidate route. Expiring only marks copies as gone; a page is rebuilt when someone next visits it.
+</QA>
+
+<QA q="Why two different functions, updateTag and revalidateTag?">
+They answer different needs. `updateTag` only works inside a Server Action and guarantees the next request waits for fresh data, which is what the person who made the edit needs. `revalidateTag` also works in route handlers and takes a window during which old content may still be served. I pass an expiry of zero, because for a battle time or a gift code I prefer one slower page load over one more visitor seeing the wrong thing.
+</QA>
+
+<QA q="A text should disappear at 11:00. Nobody edits it then. How does a cached page notice?">
+It doesn't by itself, and that was a real gap once the cache moved to a daily refresh. I reused the hourly gift-code job: it counts announcements and gift codes whose expiry falls between its previous look and now, and expires their tag if there are any. The window starts at the stored time of the previous look, not one hour ago, because GitHub's schedules can run hours late. It looks back a day at most, and only moves the stored time forward when the look succeeded, so a failure is retried.
+</QA>
+
+## Read more
+
+<LinkCard title="updateTag" description="Next.js API reference. Read “Differences from revalidateTag”." href="https://nextjs.org/docs/app/api-reference/functions/updateTag" />
+<LinkCard title="revalidateTag" description="Next.js API reference. Read “Revalidation Behavior”: what the second argument means, including expire 0." href="https://nextjs.org/docs/app/api-reference/functions/revalidateTag" />

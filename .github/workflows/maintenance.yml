@@ -1,5 +1,5 @@
 # Tasks you would otherwise run from a laptop with .env.local, the weekly
-# content backup, the daily feedback prune and the daily alliance sync.
+# content backup, the daily prune and the daily alliance sync.
 # Actions → Maintenance → Run workflow → pick a task; the schedules below run
 # `backup`, `prune` and `alliances` on their own.
 #
@@ -43,7 +43,8 @@ on:
     # Weekly content backup, Monday 04:17 UTC. GitHub stops the schedules of a
     # public repository after 60 days without a commit (SETUP.md § 10).
     - cron: "17 4 * * 1"
-    # Daily prune of battle feedback past its retention period (SETUP.md § 9).
+    # Daily prune: battle feedback past its retention period, closed Rally Sync rooms,
+    # unused editor images and ministry sign-ups of old rounds (scripts/prune.ts; SETUP.md § 9).
     - cron: "41 5 * * *"
     # Daily alliance sync from MightPulse (SETUP.md § 9c); keep DAILY_SYNC_UTC in src/lib/alliances/sync-plan.ts in step.
     - cron: "7 6 * * *"
@@ -136,14 +137,16 @@ jobs:
 
       # Battle feedback past its retention period (kvk_retrospectives.retention_days
       # after the battle) is deleted and the form closed; one audit_log entry per battle.
-      - name: Prune expired feedback
+      # The same run deletes closed Rally Sync rooms, editor images no text uses and the
+      # ministry sign-ups of prep rounds that ended two weeks ago (scripts/prune.ts).
+      - name: Prune what is due
         if: env.TASK == 'prune'
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
         run: npm run prune
 
-      - name: Prune expired feedback (dry run)
+      - name: Prune what is due (dry run)
         if: env.TASK == 'prune-dry-run'
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}

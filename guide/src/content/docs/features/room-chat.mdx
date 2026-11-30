@@ -1,0 +1,157 @@
+---
+title: Room chat
+description: "A plain-text chat in every Rally Sync room: one small table, a trigger that keeps the last 100 messages, a rate limit, one pin, and pings that carry no text."
+sidebar:
+  order: 16
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../components/OneMinute.astro";
+import TryIt from "../../../components/TryIt.astro";
+import QA from "../../../components/QA.astro";
+import CodeLink from "../../../components/CodeLink.astro";
+
+<OneMinute>
+Every Rally Sync room has a chat behind a floating button. It is plain text on purpose: no AI, no automatic translation, and messages die with the room. One table holds them; a database trigger keeps the last 100 per room; a browser may send 20 a minute; the coordinator can pin one message, and a partial unique index guarantees it is only one. Like the room itself, the chat never sends content over Realtime: a "chat" ping tells pages to fetch only the messages after the last id they have. A new message plays a short pop, except near a countdown, where it could be mistaken for a start signal.
+</OneMinute>
+
+```mermaid
+%%{init: {"sequence": {"width": 92, "actorMargin": 14}}}%%
+sequenceDiagram
+  autonumber
+  actor A as Sender
+  participant S as Site
+  participant DB as Database
+  participant RT as Realtime
+  actor B as Other<br/>page
+  A->>S: sendMessage
+  S->>S: cookie, rate<br/>limit, name
+  S->>DB: insert row
+  DB->>DB: trim trigger
+  DB->>RT: chat ping
+  RT-->>B: chat,<br/>no text
+  B->>S: GET chat?after=41
+  S-->>B: messages 42 and later
+```
+
+## Plain text by choice
+
+The owner's decision was "like Messenger": text only. The site translates everything else into ten languages, so leaving the chat alone is a real choice, and it holds up for three reasons. A message during a rally must arrive at once, not after a model call. Every AI call costs money. And the browser can already do it: messages are rendered as ordinary text, so Chrome's or Safari's own page translation picks them up, and the chat's hint tells players so.
+
+Plain text also means no HTML to sanitise. React escapes text by default, and the chat never uses anything else.
+
+## One table
+
+| Column | What |
+| --- | --- |
+| `id` | A growing number (`bigint generated always as identity`). Order and "what's new" both come from it. |
+| `room_id` | The room; `on delete cascade`, so messages go when the room goes. |
+| `instance_id` | The browser that sent it. Never sent to a page: the route turns it into `mine: true/false`. |
+| `author`, `tag` | The sender's label at the time: own name, else its leaders' names, else nothing, shown as "Watcher" + tag. |
+| `coordinator` | Sent with coordinator rights; the page draws a crown. |
+| `body` | 1 to 500 characters, checked by the parser and again by the table. |
+| `pinned` | The coordinator's pin. |
+
+The name is copied into the message when it is sent (`messageAuthor`). A later rename doesn't rewrite history, and a message survives its sender leaving.
+
+## The last 100, kept by a trigger
+
+A chat that only grows would eat the free database. The rule "a room keeps its last 100" lives in the database, so no code path can forget it:
+
+```sql
+if (select count(*) from public.rally_sync_messages m where m.room_id = new.room_id) > 120 then
+  delete from public.rally_sync_messages m
+    where m.room_id = new.room_id
+      and not m.pinned
+      and m.id < (select t.id from public.rally_sync_messages t
+                  where t.room_id = new.room_id order by t.id desc offset 99 limit 1);
+end if;
+```
+
+Two details. It waits until a room passes 120 and then cuts back to 100, so it deletes in batches of about twenty instead of one row per message. And `not m.pinned` spares the pinned message however old it is. The page keeps the same number: `mergeMessages` slices to the last `CHAT_KEEP` (100).
+
+## The rate limit
+
+A stuck key or a script must not flood a room. Each browser may send 20 messages a minute, then waits a minute:
+
+```ts
+export const CHAT_POLICY: LockoutPolicy = { window: MINUTE, maxFailures: CHAT_PER_MINUTE, firstLock: MINUTE, maxLock: MINUTE };
+```
+
+This reuses the wrong-password throttle of the [locked pages](/kingdom-1241/data-and-security/locked-pages/) with different numbers: "20 failures per minute, then locked for a minute" is the same machine as "20 messages per minute". The count is per room and per browser (`sync:chat:` plus room and instance), not per address, so players who share one mobile carrier's address don't share one budget.
+
+## One pin
+
+The coordinator can pin one message: "hit at :30", "castle only". It shows on top of the chat and as a slim gold line under the room's status line, in every room type. "Only one" is enforced by the database with a **partial unique index**, a unique index that covers only the rows matching a condition:
+
+```sql
+create unique index if not exists rally_sync_messages_pinned_idx
+  on public.rally_sync_messages (room_id) where pinned;
+```
+
+Among the pinned rows, `room_id` must be unique, so a room can have any number of unpinned messages and at most one pinned. The store unpins the old one, then pins the new.
+
+## Pings without text, fetch after an id
+
+The chat follows the room's [notify-then-pull](/kingdom-1241/features/rally-sync-live/) pattern, on the same topic with its own event name, `chat`. A trigger sends it after each new message, each pin or unpin, and once per delete statement. Pages react by asking for what they lack:
+
+`GET /api/rally-sync/[code]/chat?after=41`
+
+The answer has three parts, and each solves a problem:
+
+| Field | Problem it solves |
+| --- | --- |
+| `messages` | Only those with an id above `after`: a page with 99 messages downloads one, not 100. |
+| `oldest` | The lowest id the room still holds. The page drops anything below it, so a cleared or trimmed chat empties on every page. |
+| `pinned` | The pinned message, whole. A pin on an old message reaches pages that fetched it long ago. |
+
+Asking "everything after id N" is a **cursor**. It is also safe to repeat: fetching twice gives the same list, because `mergeMessages` keys by id and drops duplicates. A burst of pings becomes one fetch (the page waits 800 ms), and without Realtime the chat polls like the room does.
+
+<Aside type="note" title="Reading the chat doesn't keep a room open">
+Only the room's state route counts as "somebody is looking". The chat route's comment says so. And a browser with a cookie from before instances existed can read but not write: there is nothing to name it by.
+</Aside>
+
+## The sound rule
+
+With sound on, a new message from someone else plays three quick rising notes (`CuePlayer.pop`). Three guards keep it from doing harm:
+
+- **Not what was already there.** The page remembers the newest id at first load; only later ones pop.
+- **Not your own.** `lastOtherMessageId` ignores messages marked `mine`.
+- **Not near a countdown.** `chimeQuiet` is true when any of the device's cues (the chime, the beeps, GO, a garrison send) lies within the next minute or sounded in the last 5 seconds. A pop is then skipped, so it can never be taken for a start signal.
+
+Rally rooms already taught leaders to act on sound, so the chat's sound yields to it.
+
+## Where to look in the code
+
+- <CodeLink path="src/lib/rally-sync/room-chat.ts" />: every rule of this chapter as pure functions and constants.
+- <CodeLink path="supabase/migrations/0025_rally_sync_chat.sql" />: the table, the pin index, the trim trigger and the `chat` broadcast.
+- <CodeLink path="src/app/api/rally-sync/[code]/chat/route.ts" />: the fetch-after-id route.
+- <CodeLink path="src/lib/rally-sync/actions.ts" />: `sendMessage`, and `chatPin` / `chatClear` inside `coordinate`.
+- <CodeLink path="src/components/rally-sync/hooks.ts" />: `useRoomChat`.
+- <CodeLink path="src/components/rally-sync/RoomChat.tsx" />: the panel: a docked window on a laptop, a sheet on a phone.
+- <CodeLink path="src/lib/rally-sync/sound.ts" />: `pop()`.
+
+<TryIt>
+1. Run `npx vitest run tests/lib/rally-sync/room-chat.test.ts --reporter=verbose` and read the test names.
+2. Find the test "drops what the room no longer holds". What does `applyChatFetch` return when `oldest` is `null`, and what real event produces that?
+3. In <CodeLink path="supabase/migrations/0025_rally_sync_chat.sql" />, find the trigger for deletes. It is `for each statement`, not `for each row`. What would happen on "clear chat" with 100 messages if it were per row?
+</TryIt>
+
+## Interview questions
+
+<QA q="How would you build a chat on a free database tier?">
+Small and bounded. One table, an identity column for order, and a trigger that trims each room to its last 100 messages once it passes 120, so storage can't grow without limit. Realtime only carries a content-free ping; pages then fetch the messages after the last id they have through a route that checks the room cookie, so a new message costs one small request per page and access is decided in one place. A per-browser limit of 20 messages a minute stops floods. Messages are deleted with the room, by a cascade.
+</QA>
+
+<QA q="How do you guarantee only one pinned message per room?">
+With a partial unique index: unique on `room_id`, but only over rows where `pinned` is true. Unpinned rows aren't in the index at all. The application unpins the old message before pinning the new one, but the guarantee doesn't depend on the application getting that right: two coordinators pinning at once can't produce two pins.
+</QA>
+
+<QA q="Why didn't you translate the chat? The rest of your site is in ten languages.">
+Three reasons: speed, cost and need. A message during a rally has to arrive now, not after a model call; every call costs money on a free-tier project; and browsers already translate page text. I render messages as plain text nodes so the browser's translation works on them, and the chat tells players about it. Knowing when not to build something was the decision here.
+</QA>
+
+## Read more
+
+<LinkCard title="Partial indexes" description="PostgreSQL docs: see the example of a partial unique index." href="https://www.postgresql.org/docs/current/indexes-partial.html" />
+<LinkCard title="CREATE TRIGGER" description="PostgreSQL docs: row-level against statement-level triggers, and transition tables." href="https://www.postgresql.org/docs/current/sql-createtrigger.html" />

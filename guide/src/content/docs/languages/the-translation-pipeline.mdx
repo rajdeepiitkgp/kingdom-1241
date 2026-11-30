@@ -1,0 +1,158 @@
+---
+title: The translation pipeline
+description: From a saved English text to nine other languages, how only the changed column is sent to the model, and why a slow run can never undo a newer edit.
+sidebar:
+  order: 3
+---
+
+import { LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../components/OneMinute.astro";
+import TryIt from "../../../components/TryIt.astro";
+import QA from "../../../components/QA.astro";
+import CodeLink from "../../../components/CodeLink.astro";
+
+<OneMinute>
+A database trigger calls `POST /api/translate` whenever a content row changes. The route answers at once and translates afterwards. A hash of each column's English text, kept in the row's `source_hash`, tells the pipeline which columns changed, so only those go to the model. The request carries a glossary of game terms and a style rule per language. Failures are retried with growing pauses. Before writing, the pipeline reads the row again and steps aside if the English changed meanwhile. No page ever translates while it renders, and with no provider at all the site still works in English.
+</OneMinute>
+
+## The flow
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant DB as Database
+  participant R as /api/translate
+  participant P as Pipeline
+  participant AI as Model
+  DB->>R: row changed<br/>+ secret
+  R-->>DB: 202 scheduled
+  R->>P: after the reply
+  P->>P: which columns<br/>are stale?
+  P->>AI: those columns,<br/>per language
+  AI-->>P: JSON, one text<br/>per field
+  P->>DB: read the row again
+  P->>DB: write languages + hashes
+  DB->>R: row changed,<br/>again
+  R->>P: nothing stale,<br/>skip
+```
+
+Steps 9 and 10 are not a mistake. The pipeline's own write changes the row, so the trigger fires again. The second round finds every hash matching and every language present, and does nothing. An operation that can run twice with the same result as once is **idempotent**, and it is what keeps this loop from spinning.
+
+## The trigger and the route
+
+`supabase/webhooks.sql` creates one trigger per content table. Each sends the row to the site with the shared secret in the `Authorization` header. The route refuses anything without it (401).
+
+The route then looks for reasons **not** to translate. In each of these cases it only expires the page cache, so the edit still shows:
+
+| Case | Why |
+| --- | --- |
+| A delete, or a table with nothing to translate | Nothing to send. |
+| No provider configured (`off`) | The site must run without one. |
+| The owner paused translation | The brake on Admin → Settings. |
+| An update that touched no translatable column and not `source_hash` | For example a "published" switch. |
+
+Otherwise it replies `202` ("accepted, not done yet") and does the work inside `after()`, with up to 300 seconds. The database never waits for a model.
+
+## Change detection by hashing
+
+A **hash** is a short fingerprint of a text: the same text always gives the same fingerprint, and a changed text gives a different one. Here it is SHA-256, cut to 32 characters.
+
+`source_hash` holds one fingerprint per translatable column, as JSON. It means: "these are the English texts the stored translations were made from."
+
+A worked example. A guide has three translatable columns. After its last translation the row holds (fingerprints shortened):
+
+| Column | English now | Hash of English now | Stored in `source_hash` |
+| --- | --- | --- | --- |
+| `title` | Bear Hunt basics | `d07b…` | `d07b…` |
+| `summary` | How we run it | `41aa…` | `41aa…` |
+| `body` | (two screens of HTML) | `9c1e…` | `9c1e…` |
+
+A moderator fixes the title to "Bear Hunt: the basics". The trigger fires and `staleColumns` compares:
+
+| Column | Hash of English now | Stored | Stale? |
+| --- | --- | --- | --- |
+| `title` | `5e02…` | `d07b…` | **yes** |
+| `summary` | `41aa…` | `41aa…` | no |
+| `body` | `9c1e…` | `9c1e…` | no |
+
+Only the title is sent, in each language. The long body costs nothing. Afterwards the row stores `5e02…` for `title`, and the next comparison finds nothing to do.
+
+```ts
+export function staleColumns(source: Record<string, string>, stored: unknown): string[] {
+  const current = columnHashes(source);
+  const known = storedColumnHashes(stored, source);
+  return Object.keys(source).filter((column) => source[column].trim() !== "" && known[column] !== current[column]);
+}
+```
+
+A column is also sent when it isn't stale but a language is missing, for example after a new language was added. Then only the missing language is asked for and the stored hash stays.
+
+## What the model receives
+
+- **Fixed instructions**: translate naturally, keep numbers, times, alliance tags, URLs, emoji and placeholders in curly braces exactly as they are, and for HTML translate only the readable text.
+- **The glossary** (`glossary.ts`): the word for each game term in the target language, or "keep exactly as is" for names like KvK, so a term reads the same on every page.
+- **A style rule** where the language has one, from the registry: Japanese stays in the polite form.
+- **A line of context** per table, such as "A kingdom rule that every player must follow."
+- **The fields**, under opaque keys (`f0`, `f1`, …), so the model never sees a database id.
+
+The reply must be JSON with exactly those keys. The Anthropic provider asks for structured output with a JSON schema, and `parseTranslationJson` tolerates code fences and treats a missing key as "not translated".
+
+Rows that need the same language share one request, up to 9,000 characters of English or 40 rows, and three languages run at the same time. The provider sits behind one function, `translateFields`; Claude Haiku is the default and Gemini implements the same contract.
+
+## Images never reach the model
+
+A guide's HTML can contain images with long addresses. `shieldImages` swaps each `<img>` for a placeholder like `{{img:0}}` before sending, and `restoreImages` puts the original tag back. The answer is accepted only if every image came back once, in the same order and in the same block as in English. Otherwise the pipeline asks once more, and if that fails too, that language keeps the English text until the next run. A translation can be missing for a while; an image can never appear in the wrong place.
+
+## Retry with backoff
+
+`withRetry` makes up to four attempts. After a failure that looks temporary (status 408, 429 or 5xx, a rate limit, a timeout) it waits 2 s, then 4 s, then 8 s. Doubling the pause is **exponential backoff**: a busy service gets more room each time instead of being hammered. Other errors fail at once.
+
+If one language fails for good, the others are still written. For a stale column the failed language's old translation is dropped, so the page shows the new English there, not an outdated translation. The next run sees a missing language and asks for that one alone.
+
+## Re-read, then merge
+
+Translating takes seconds. In that time a moderator may save again. Writing back the row the run started with would undo their edit.
+
+So before each write the pipeline reads the row again and hashes its English:
+
+- **The English changed**: this run's work is stale. It writes nothing ("superseded by a newer edit"). The newer save fired its own trigger and that run owns the row.
+- **The English is the same**: it merges only the languages it produced into the current value, so a language a moderator corrected by hand in the meantime is kept.
+
+This is **optimistic concurrency**: take no lock, assume nobody interferes, and check that assumption right before writing. Here it is check-then-write: the read and the write are two separate database calls, so a save that lands in the instant between them is not caught. A single write that carries its own condition, "write only if the value is still what I read", is called **compare-and-swap**; the pipeline does not go that far.
+
+## Where to look in the code
+
+- <CodeLink path="supabase/webhooks.sql" />: the triggers, one loop over the table names.
+- <CodeLink path="src/app/api/translate/route.ts" />: the checks, the `202`, the work in `after()`.
+- <CodeLink path="src/lib/translate/translate-row.ts" />: `prepareRow`, the batches, the re-read and merge.
+- <CodeLink path="src/lib/translate/hash.ts" />: `columnHashes`, `staleColumns`.
+- <CodeLink path="src/lib/translate/provider.ts" />: provider choice, the prompt, `withRetry`.
+- <CodeLink path="src/lib/translate/glossary.ts" />: the game terms per language.
+- <CodeLink path="src/lib/translate/images.ts" />: `shieldImages`, `imagePlaces`, `restoreImages`.
+- <CodeLink path="src/lib/translate/tables.ts" />: which tables and columns are translated.
+- <CodeLink path="src/lib/translate/pause.ts" />: the owner's pause, parsed tolerantly.
+
+<TryIt>
+1. Run `npx vitest run tests/lib/translate/hash.test.ts tests/lib/translate/images.test.ts --reporter=verbose`. Find the test that proves "only the changed column".
+2. In <CodeLink path="src/lib/translate/translate-row.ts" />, find the comment that starts "Re-read before writing" and read to the end of that loop.
+3. In <CodeLink path="src/lib/translate/provider.ts" />, work out the pause before the fourth attempt from `baseDelayMs * 2 ** attempt`.
+</TryIt>
+
+## Interview questions
+
+<QA q="How do you avoid re-translating text that hasn't changed?">
+Each row stores a SHA-256 fingerprint of every translatable column's English text, next to the translations. When a row changes, I hash the current English per column and compare. Only columns whose hash differs, or that lack a language, go to the model. Editing a guide's title doesn't re-send its long body. The same check stops the loop: the pipeline's own write fires the trigger again, and the second pass finds nothing stale.
+</QA>
+
+<QA q="A translation takes seconds. What if the text is edited again during that time?">
+I re-read the row right before writing and compare the English hashes with the ones the run started from. If they differ, the run writes nothing, because the newer edit has triggered its own run. If they match, I merge only the languages this run produced into the current value, so a manual correction made meanwhile survives. That is optimistic concurrency: no lock, a check right before the write. The check and the write are two calls, not one atomic compare-and-swap, so it narrows the window to an instant and does not close it.
+</QA>
+
+<QA q="What happens when the AI service is down or rate-limited?">
+Each request is tried up to four times with pauses of 2, 4 and 8 seconds, and only for errors that look temporary. If a language still fails, the others are saved, and that language shows English until the next run picks up just the missing one. The site never depends on the provider: with none configured, or with the owner's pause on, the route only refreshes the cache.
+</QA>
+
+## Read more
+
+<LinkCard title="after()" description="Next.js docs: answering first and finishing the work afterwards." href="https://nextjs.org/docs/app/api-reference/functions/after" />
+<LinkCard title="Database Webhooks" description="Supabase docs: triggers that send a row change to an HTTP endpoint." href="https://supabase.com/docs/guides/database/webhooks" />

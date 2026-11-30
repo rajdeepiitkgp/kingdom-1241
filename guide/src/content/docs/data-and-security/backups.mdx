@@ -1,0 +1,144 @@
+---
+title: Backups
+description: The weekly encrypted copy of the tables and the images, how the encryption works, the rules a restore follows, and the test that stops a new table from being forgotten.
+sidebar:
+  order: 7
+---
+
+import { Aside, LinkCard, Steps } from "@astrojs/starlight/components";
+import OneMinute from "../../../components/OneMinute.astro";
+import TryIt from "../../../components/TryIt.astro";
+import QA from "../../../components/QA.astro";
+import CodeLink from "../../../components/CodeLink.astro";
+
+<OneMinute>
+Supabase's free plan keeps no backups, so the site makes its own. Every Monday at 04:17 UTC a GitHub workflow reads 32 tables into one JSON file and the content images into a second file, and stores both for 90 days. The repository is public and anyone with a GitHub account can download those files, so both are encrypted first with AES-256-GCM, under a key derived from a passphrase with scrypt. A restore is cautious by design: it shows what it would do before doing it, writes rows by primary key, never deletes, brings battle plans back inactive, and uploads only images that are missing. A test fails when a new table is in neither the backup list nor the "deliberately left out" list.
+</OneMinute>
+
+## From database to artifact
+
+```mermaid
+flowchart TB
+  DB[("Database<br/>32 tables")]
+  ST[("Storage<br/>content images")]
+  J["One JSON document<br/>format · version · time · source · tables"]
+  A["One archive<br/>manifest + the files' bytes"]
+  E1["Encrypt<br/>AES-256-GCM"]
+  E2["Encrypt<br/>AES-256-GCM"]
+  F1["…json.enc"]
+  F2["…images.enc"]
+  ART["GitHub artifact<br/>kept 90 days"]
+  DB --> J --> E1 --> F1 --> ART
+  ST --> A --> E2 --> F2 --> ART
+```
+
+The table dump is written to disk **before** the images are touched. If listing or downloading an image fails, the script fails afterwards, the run turns red, and the workflow still uploads the dump it has. An image problem never costs the tables.
+
+## What is in it, and what is not
+
+`BACKUP_TABLES` in `src/lib/backup/tables.ts` lists the 32 tables that are saved: all public content, the battle plans with their child tables, the feedback, the ministry sign-ups, the accounts, grants and change log, and the owner's settings.
+
+`NOT_BACKED_UP` lists the five that are skipped on purpose, each with its reason: the wrong-password counters (gone after two days anyway) and the four Rally Sync tables (a room lives a day at most).
+
+<Aside type="tip" title="The test that remembers for you">
+`tests/lib/backup/tables.test.ts` reads every migration file, collects every `create table`, and fails when a table is in neither list. A new feature's data cannot silently stay out of the backup: the pull request that adds the table has to decide.
+</Aside>
+
+## The encryption
+
+A backup holds everything secret at once, the battle-plan passwords included, and it sits on a page where any GitHub user can download it. So the file must be unreadable **and** tamper-proof without the passphrase. That combination is called **authenticated encryption**.
+
+| Piece | What it is | Why |
+| --- | --- | --- |
+| **AES-256-GCM** | A standard cipher (AES, 256-bit key) in GCM mode | GCM encrypts and also produces a 16-byte **tag**, a checksum that only matches when the key is right and no byte was changed |
+| **scrypt** | A key-derivation function: turns a passphrase into a 32-byte key, slowly and with a lot of memory on purpose | Each guess at the passphrase costs an attacker about a tenth of a second and 32 MiB, so guessing billions is hopeless |
+| **Salt** (16 random bytes) | Mixed into scrypt | The same passphrase gives a different key for every file |
+| **IV** (12 random bytes) | A starting value for the cipher | The same content never encrypts to the same bytes twice |
+
+Salt, IV and tag are not secret. They are written in front of the encrypted bytes, after a short marker that identifies the file type and a version number:
+
+```ts
+const cipher = createCipheriv("aes-256-gcm", deriveKey(passphrase, salt), iv, { authTagLength: TAG_LENGTH });
+const ciphertext = Buffer.concat([cipher.update(plaintext), cipher.final()]);
+return Buffer.concat([MAGIC, Buffer.from([VERSION]), salt, iv, cipher.getAuthTag(), ciphertext]);
+```
+
+Decrypting with a wrong passphrase, or a file with one changed byte, fails the tag check and the code answers "Wrong passphrase, or the backup file is damaged". It never returns half-right data. The passphrase must be at least 16 characters, lives in GitHub's encrypted secrets, and the owner keeps a copy outside GitHub: a backup that needs the thing it backs up is no backup.
+
+All of this is Node's built-in `crypto` module. A restore needs no extra tool, and nobody wrote their own cipher.
+
+## The images file
+
+Images are files in Supabase Storage, not rows, so they get their own archive: a small JSON manifest (each file's path and size) followed by the files' bytes, encrypted the same way. When unpacking, every path is checked against the one pattern the bucket allows (`content/<uuid>-<width>x<height>.webp` or `.jpg`). Even a manipulated archive could only ever write content images.
+
+## Restoring
+
+A restore runs on the owner's machine and is built so that a tired person can't make things worse.
+
+<Steps>
+
+1. **Look first.** Without `--yes` the script decrypts the file, prints which project it came from, which project it would write to, and the row count per table. It writes nothing.
+
+2. **Upsert by primary key, never delete.** Each row is written under its own id: a row that exists is set back to its backed-up state, a missing row is added, and rows created after the backup stay untouched. This makes a restore **idempotent**: running it twice changes nothing more.
+
+3. **Tables in dependency order.** `BACKUP_TABLES` is ordered so that parents come first: rule topics before rules, plans before formations. A restore into an empty database satisfies every foreign key. A test checks the order.
+
+4. **Special cases.** Three tables can't be plain upserts:
+
+   | Table | Rule | Why |
+   | --- | --- | --- |
+   | `kvk_plans` | Every plan comes back **inactive** | Only one plan may be active, and an old copy must never replace the live one by itself |
+   | `role_grants` | Only missing grants are added, and the backup's administrators and moderators become grants too | A fresh project has no accounts yet; they get their role back at their first sign-in |
+   | `audit_log` | Appended only into an empty table | Its ids are generated; merging two histories would duplicate lines |
+
+5. **Images only where missing.** A file is uploaded only if the bucket has none of that name. An existing image is never overwritten.
+
+</Steps>
+
+## What this protects against
+
+A weekly backup kept 90 days answers "a table was emptied by mistake" and "the Supabase project is gone". It does not give back Tuesday's edits after a Wednesday accident: up to a week can be lost. For a community site edited a few times a week that trade is fine, and the owner can run the same task by hand before a risky change.
+
+Like every schedule on GitHub, the Monday run can stop: GitHub pauses the schedules of a quiet public repository. The script therefore leaves a note with the time of the last successful backup, and the owner's Usage page judges it by age. [The usage page](/kingdom-1241/costs/the-usage-page/) explains that check.
+
+## Where to look in the code
+
+- <CodeLink path="src/lib/backup/crypto.ts" />: encryption and decryption, with the file layout in the top comment.
+- <CodeLink path="src/lib/backup/tables.ts" />: `BACKUP_TABLES`, `NOT_BACKED_UP`, the restore modes.
+- <CodeLink path="src/lib/backup/images.ts" />: `packImages`, `unpackImages` and the path check.
+- <CodeLink path="scripts/backup.ts" />: the script that reads, encrypts and restores. Read it, never run it: it uses the production keys.
+- <CodeLink path=".github/workflows/maintenance.yml" />: the Monday schedule and the step "Keep the backup for 90 days".
+- <CodeLink path="tests/lib/backup/tables.test.ts" />: every table covered, parents before children.
+- <CodeLink path="tests/lib/backup/crypto.test.ts" />: round trip, wrong passphrase, one changed byte.
+
+<TryIt>
+Run the three backup test files. They use made-up data and a test passphrase, touch no database, and take about a second (scrypt is slow on purpose: watch the crypto tests' timings).
+
+```sh
+npx vitest run tests/lib/backup/ --reporter=verbose
+```
+
+Then open <CodeLink path="tests/lib/backup/crypto.test.ts" /> and find the test named "rejects a wrong passphrase and a tampered file". How does it tamper with the file?
+</TryIt>
+
+## Interview questions
+
+<QA q="How do you back up the database, and where do backups live?">
+A scheduled GitHub Actions job runs every Monday. It reads 32 tables through the API into one JSON document and packs the uploaded images into a second archive, encrypts both, and uploads them as a workflow artifact kept for 90 days. Short-lived data like chat rooms and rate-limit counters is deliberately left out, and a test fails if a new table is in neither the backup list nor the excluded list.
+</QA>
+
+<QA q="Your repository is public. Isn't a backup artifact a leak?">
+It would be in clear text, which is why it's encrypted before it leaves the build machine. I use AES-256-GCM, which is authenticated encryption: it gives confidentiality and a tag that detects any change to the file. The key is derived from a passphrase with scrypt, a deliberately slow, memory-hard function, with a random salt and IV per file. The passphrase is in GitHub's encrypted secrets and in a password manager, nowhere in the code.
+</QA>
+
+<QA q="What makes your restore safe to run?">
+It's a dry run by default: it prints the source project, the target project and row counts, and writes only with an explicit flag. It upserts by primary key and never deletes, so it's idempotent and can't remove newer content. Tables are restored in foreign-key order. Battle plans come back inactive so an old plan can't replace the live one, the audit log is only appended into an empty table, and images are uploaded only where the file is missing.
+</QA>
+
+<QA q="What are the limits of this backup strategy?">
+The recovery point is up to a week: edits since the last Monday run can be lost, unless someone runs the job by hand first. It's a logical backup through the API, not a database snapshot, so restoring into an empty project needs the migrations applied first and accounts are recreated at sign-in through role grants. For a small community site on free plans that's a reasonable trade; with paying users I'd add daily runs or the provider's point-in-time recovery.
+</QA>
+
+## Read more
+
+<LinkCard title="Node.js crypto" description="Node docs. Read createCipheriv (the GCM examples) and scrypt." href="https://nodejs.org/api/crypto.html" />

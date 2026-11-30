@@ -1,0 +1,158 @@
+---
+title: "Rally Sync: live updates and limits"
+description: Pings that carry no data, a WebSocket client written by hand, polling as the fallback, the 180-browser budget and how rooms clean themselves up.
+sidebar:
+  order: 14
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../components/OneMinute.astro";
+import TryIt from "../../../components/TryIt.astro";
+import QA from "../../../components/QA.astro";
+import CodeLink from "../../../components/CodeLink.astro";
+
+<OneMinute>
+When something in a room changes, a database trigger broadcasts a tiny "changed" ping on the room's Realtime topic. The ping carries no data: every page that hears it fetches the room through the site's cookie-checked route. That pattern is called notify-then-pull. The browser listens with a small hand-written WebSocket client instead of the Supabase library, and polls every 30 seconds while the link is down. Supabase's free plan allows 200 live connections, so the owner's limits must add up to at most 180 browsers; the form refuses more and database triggers enforce it again. A room closes after 30 minutes without visitors or 24 hours in total, and three separate clean-ups delete it.
+</OneMinute>
+
+```mermaid
+%%{init: {"sequence": {"width": 92, "actorMargin": 14}}}%%
+sequenceDiagram
+  autonumber
+  actor C as Coordinator
+  participant S as Site
+  participant DB as Database
+  participant RT as Realtime
+  actor L as Leader's<br/>page
+  C->>S: Re-sync
+  S->>DB: update room
+  DB->>RT: trigger sends<br/>changed
+  RT-->>L: ping,<br/>no data
+  L->>S: GET room, with cookie
+  S-->>L: state + server clock
+```
+
+## Notify, then pull
+
+Realtime is a **publish/subscribe** service: pages subscribe to a topic, the database publishes to it. The obvious design would publish the new room state. This site publishes only the event name. The trigger's whole message:
+
+```sql
+perform realtime.send(
+  jsonb_build_object('at', floor(extract(epoch from now()) * 1000)),
+  event_name, 'rally:' || topic_key, false);
+```
+
+`event_name` is `changed` or `closed`, and the topic is `rally:` plus a random key per room. Three reasons the data stays out:
+
+1. **Secrecy.** The topic is public: anyone who knows its name can listen. The name is only sent to browsers that unlocked the room, but a ping that says nothing can't leak anything either way.
+2. **One source of truth.** Access is checked in exactly one place, the route `GET /api/rally-sync/[code]`. A browser the coordinator removed gets 403 there, however many pings it still hears.
+3. **No ordering problems.** Messages can arrive late, twice or not at all. A page that always fetches the current state can't apply an old update over a new one.
+
+The same fetch also returns the server's clock, which feeds the [offset calculation](/kingdom-1241/features/rally-sync-timing/).
+
+<Aside type="caution" title="A ping is a hint, not a command">
+Since the topic is public, anyone could send fake pings. The page therefore makes at most one ping-driven fetch per 1.5 seconds, and only the server's answer can close a room on a page. Real pings are also spread out: each page waits a random 150 to 900 ms before fetching, so a room of phones doesn't hit the site in the same instant.
+</Aside>
+
+The heartbeat does not ping. The trigger compares the old and new row without `last_seen_at` and `updated_at` and stays silent when nothing else changed. And a failed send never blocks the write: the trigger catches the error and only warns.
+
+## A WebSocket client by hand
+
+The Supabase JavaScript library can do all of this, but it would add weight to every room page, and the site keeps it on the server only (the `client-boundary` test enforces that). The page needs one thing, "tell me when my topic gets a broadcast", so `realtime.ts` speaks the protocol directly. Realtime uses Phoenix channels: JSON frames over a WebSocket.
+
+| The client does | With |
+| --- | --- |
+| Join the topic | one `phx_join` frame, broadcasts only |
+| Stay connected | a `heartbeat` frame every 25 s |
+| Notice a dead link | no frame at all for 65 s means close and reconnect |
+| Reconnect | after 1, 2, 5, 10, 20, then 30 s (backoff) |
+| Come back fast | the browser's `online` event reconnects at once |
+
+The parts that build and read frames are pure functions with tests; only `connectRoomChannel` touches a real socket.
+
+## When the link is down
+
+Live updates are an improvement, never a requirement. `useRoomSync` refetches the room:
+
+- after a ping,
+- when the tab becomes visible again or the network returns,
+- every 3 minutes as a heartbeat (this is what keeps the room open),
+- and every **30 seconds** while the link is not live (every 5 seconds in a local review without Realtime).
+
+A hidden tab doesn't fetch at all; it catches up when it comes back. The countdown itself needs no network: the hit time is already on the page.
+
+## The budget: 180 browsers
+
+Every browser with a room open holds one Realtime connection, and the free plan allows 200. The code keeps 20 spare (`BROWSER_BUDGET = 180`), because a room open in two tabs counts as one browser but connects twice. The owner sets three numbers per room type, and the rule is: rooms × browsers per room, added over the types, must not exceed 180. The defaults fill it exactly:
+
+| Type | Rooms | Browsers per room | Could hold |
+| --- | --- | --- | --- |
+| Rally | 5 | 12 | 60 |
+| Garrison | 5 | 22 | 110 |
+| Counter-rally | 1 | 10 | 10 |
+| **Total** | | | **180** |
+
+This is **back-pressure by budget**: refuse at the door instead of failing everyone when the provider's limit hits. A browser counts while it was seen in the last 10 minutes, so one that left frees its place. Lowering a limit never throws anyone out. The settings form is covered in [owner settings](/kingdom-1241/admin/owner-settings/).
+
+New browsers are budgeted per address as well: 30 into one room per 10 minutes (`JOIN_POLICY`). A leaked password can't fill a room, and with it the shared budget, by script.
+
+## The same limits, twice
+
+The actions check the limits first, to give a friendly message. But two requests can pass that check in the same instant. So database triggers check again on every insert, holding a lock (`pg_advisory_xact_lock`) so checks run one after another, and the instance trigger also refuses the 181st active browser across all rooms, whatever is stored in the settings.
+
+That means the numbers exist in two languages: TypeScript and SQL. Duplicated constants drift, so a unit test reads the newest migration that defines `rally_sync_capacity`, parses the defaults and bounds out of the SQL text, and compares them with `DEFAULT_CAPACITY` and `CAPACITY_BOUNDS`. Change one side only and the test fails.
+
+## Room lifetime and three clean-ups
+
+A room is open while someone looked at it in the last 30 minutes **and** it is less than 24 hours old. The rule is `isRoomOpen` in TypeScript and `rally_sync_is_open` in SQL. Rooms hold no history worth keeping, and are not backed up.
+
+```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 200}}}%%
+flowchart LR
+  O["Room closed by the rule<br/>idle 30 min, or 24 h old"] --> A["On access: the next request<br/>treats it as gone and deletes it"]
+  O --> B["Every 5 minutes: pg_cron<br/>deletes closed rooms"]
+  O --> C["Daily: the prune job<br/>the backstop without pg_cron"]
+```
+
+Three because each can fail alone: nobody may ever open the room again, pg_cron may be unavailable, and the daily job may be late. Deleting the room deletes its leaders, instances and messages with it (`on delete cascade`). More on deletion in [cleaning up](/kingdom-1241/jobs/cleaning-up/).
+
+## Where to look in the code
+
+- <CodeLink path="src/lib/rally-sync/realtime.ts" />: the whole Phoenix client.
+- <CodeLink path="src/components/rally-sync/hooks.ts" />: `useRoomSync`: pings, heartbeat, polling, the ping rate limit.
+- <CodeLink path="src/app/api/rally-sync/[code]/route.ts" />: the cookie-checked route; its comment lists the status codes.
+- <CodeLink path="supabase/migrations/0012_rally_sync.sql" />: the tables, `rally_sync_broadcast()` and the pg_cron job.
+- <CodeLink path="src/lib/rally-sync/capacity.ts" />: the budget, defaults, bounds and `capacityFixes`.
+- <CodeLink path="supabase/migrations/0016_owner_settings.sql" />: the limits as triggers; 0024 raises one bound.
+- <CodeLink path="src/lib/rally-sync/prune.ts" />: the daily backstop.
+- <CodeLink path="tests/lib/rally-sync/capacity.test.ts" />: includes the test that reads the SQL.
+
+<TryIt>
+1. Run `npx vitest run tests/lib/rally-sync/capacity.test.ts --reporter=verbose`. Find the test whose name starts with "are the same numbers the database enforces" and read how it pulls JSON out of a migration file.
+2. In <CodeLink path="src/lib/rally-sync/capacity.ts" />, change nothing, but work out on paper: the owner wants 8 garrison rooms of 22 browsers and keeps the other defaults. How far over the budget is that, and what would `capacityFixes` offer?
+3. Open <CodeLink path="src/lib/rally-sync/realtime.ts" /> and find `BACKOFF_MS`. Why does the delay grow instead of retrying every second?
+</TryIt>
+
+## Interview questions
+
+<QA q="Why don't you send the data over the WebSocket?">
+Because then I'd have two places that decide who may see it and two paths that can disagree. The socket carries a content-free ping; the page then pulls the state through one HTTP route that checks the room cookie. That is notify-then-pull. It makes access control single-sourced, a removed browser is cut off at the next fetch, late or duplicate messages are harmless because I always fetch the current state, and when the socket is down the same fetch simply runs on a 30-second poll.
+</QA>
+
+<QA q="How do you stay inside a connection limit of a free plan?">
+With a budget, enforced at three levels. The plan allows 200 Realtime connections; I budget 180 browsers. The owner's settings form refuses any combination where rooms times browsers per room, summed over the three room types, exceeds 180. The actions check before inserting, and database triggers check again under an advisory lock, including a hard stop at the 181st active browser overall. A browser stops counting ten minutes after it was last seen.
+</QA>
+
+<QA q="You have the same limits in TypeScript and in SQL. How do you keep them in sync?">
+A unit test reads the newest migration that defines the limit function, extracts the two JSON literals with a regular expression and compares them with the TypeScript constants. I'd rather have one source, but the database must enforce limits against races and the form must explain them, so I accept the duplication and let a test guard it.
+</QA>
+
+<QA q="Why three clean-ups for one kind of row?">
+Each covers another's failure. Any request for a closed room deletes it on the spot. pg_cron deletes closed rooms every five minutes inside the database. And the daily prune job does the same in case pg_cron isn't available. The rule itself, 30 minutes idle or 24 hours old, is written once in TypeScript and once in SQL, and pages treat a closed room as gone whether or not the row still exists.
+</QA>
+
+## Read more
+
+<LinkCard title="Broadcast" description="Supabase docs: Realtime Broadcast, including sending from the database." href="https://supabase.com/docs/guides/realtime/broadcast" />
+<LinkCard title="WebSocket" description="MDN: the browser API the hand-written client is built on." href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocket" />
+<LinkCard title="Advisory locks" description="PostgreSQL docs, section “Advisory Locks”: the lock the limit triggers take." href="https://www.postgresql.org/docs/current/explicit-locking.html#ADVISORY-LOCKS" />

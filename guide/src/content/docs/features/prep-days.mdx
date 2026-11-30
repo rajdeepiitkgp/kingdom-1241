@@ -1,0 +1,155 @@
+---
+title: The prep days
+description: A calendar worked out from one anchor date, one table that feeds every list on the page, and the council's buff days shown only to players who hold the battle plan's cookie.
+sidebar:
+  order: 7
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../components/OneMinute.astro";
+import TryIt from "../../../components/TryIt.astro";
+import QA from "../../../components/QA.astro";
+import CodeLink from "../../../components/CodeLink.astro";
+
+<OneMinute>
+The five days before a KvK battle are the prep days: each day the game scores different items, and the page at `/kvk/prep` tells players what to use today and what to keep. It has no database table. The whole calendar is arithmetic on one constant, the first round's Sunday, repeated every 28 days. One table of 19 items with a mark for each of the five days is the single source of every list on the page. The only secret part is which day the council picked for two of the king's buffs: that is stored as one setting and shown only to browsers that hold the battle plan's cookie.
+</OneMinute>
+
+## A week on one constant
+
+```mermaid
+flowchart TB
+  D0["Day 0 · Sunday<br/>get ready, nothing scores"]
+  D14["Days 1 to 4 · Monday to Thursday<br/>each 00:00 to 24:00"]
+  D5["Day 5 · Friday 00:00<br/>until Saturday 10:00"]
+  INV["Saturday 10:00 · invasion begins,<br/>shields go up"]
+  B["Saturday 12:00 to 17:00 · castle battle"]
+  SH["Saturday 22:00 · shields may come down,<br/>the round is over"]
+  D0 --> D14 --> D5 --> INV --> B --> SH
+  SH -->|"28 days after Day 0"| D0
+```
+
+Everything in that picture comes from two constants and four Saturday hours (`KVK_SATURDAY`: 10, 12, 17 and 22):
+
+```ts
+/** Day 0 (Sunday 00:00 UTC) of the first round shown on the site. */
+export const FIRST_PREP_ROUND = Date.UTC(2026, 10, 1);
+export const PREP_CYCLE_DAYS = 28;
+```
+
+(Month 10 is November: JavaScript counts months from 0.)
+
+A date in JavaScript is a number: the milliseconds since 1 January 1970, UTC. So "which round is it" is a division, and "when does Day 3 start" is an addition. No date library, no time zones, no daylight saving: the game runs on UTC and so does the maths.
+
+<Aside type="note" title="Why not a table the council edits">
+The schedule hardly ever changes, and a wrong edit would mislead every player for a week. So it lives in code, covered by tests, and a change is a pull request. A shifted round would be a new value for `FIRST_PREP_ROUND`.
+</Aside>
+
+## Worked example: which prep day is it
+
+Take **Wednesday 2 December 2026, 15:00**.
+
+1. **Days since the anchor.** November has 30 days, so 2 December 15:00 is 31.625 days after 1 November 00:00.
+2. **Round index.** `Math.floor(31.625 / 28)` = 1. Round 1 starts at the anchor plus 28 days: Sunday 29 November.
+3. **Is that round already over?** Its shields end on Saturday 5 December at 22:00 (start + 6 days + 22 hours). We are before that, so round 1 it is. `roundFor` does exactly this check.
+4. **Which day.** `prepPhase` walks Days 0 to 5 and returns the first whose end is still ahead. Day 0 ended on 30 November, Day 1 on 1 December, Day 2 on 2 December at 00:00. Day 3 ends on 3 December at 00:00: that one is ahead. **It is Day 3**, with nine hours left.
+
+Now move the clock to Saturday 5 December, 23:00. Step 2 still gives index 1, but step 3 fails: the shields ended an hour ago. `roundFor` returns round 2, which starts on 27 December, and the phase is `before`. The countdown then runs to Monday 28 December, because prep proper begins on Day 1 and the get-ready Sunday counts as part of the wait.
+
+`prepPhase` returns one of five shapes (`before`, `day`, `invasion`, `battle`, `afterBattle`), each with an `until` date. The status card on the page and the card on Home are that value plus a countdown.
+
+## One table, every list
+
+The council's advice is a grid: items down the side, Days 1 to 5 across, one of four marks in each cell.
+
+The marks are ✅ `best` (the best day to use it), 🆗 `ok` (it scores today), ⚠ `wait` (get ready for a later day) and 🚫 `no` (doesn't count today).
+
+In code that grid is `PREP_ITEMS`, one row per item:
+
+```ts
+{ id: "intel",     icon: "👀", marks: ["best", "wait", "best", "wait", "best"] },
+{ id: "gathering", icon: "🚜", marks: ["wait", "best", "wait", "best", "best"] },
+{ id: "gear",      icon: "👔", marks: ["no", "no", "no", "no", "best"] },
+```
+
+The page never stores a second copy of this knowledge. `dayPlan(day)` reads the grid column for one day and sorts the items into four lists, and for each item that isn't ✅ today it looks to the right for the next day that is. On Day 3 the gathering row says ⚠ and its next ✅ is Day 4, so the page can say "get ready for Day 4" without anyone having written that sentence. The full table lower on the page is the same array drawn whole.
+
+This is the **single source of truth** idea: a fact is written once and every view is computed from it. Changing one mark changes the day lists, the "better on Day N" hints and the table together, and they cannot disagree.
+
+Two more tables hang off the same item ids: `PREP_POINTS` (points per use, for example 30 per minute of speedup) and `OFFICIAL_DAYS` (the days the game itself scores each item, read from the in-game point sources). A unit test checks the council's grid against the game's: a ✅ or 🆗 may only sit on a day the game scores, and a ⚠ never does. The advice can be opinionated, but it can't be wrong about the rules.
+
+## The council's buff days
+
+Five items (Truegold, Tempered Truegold and construction speedups; Truegold Dust and research speedups) score the same on Days 1, 2 and 5. During the week the king hands out a construction buff and a research buff on one day each. Which of the three days gets which buff is the kingdom's strategy, and a rival kingdom reading the public page shouldn't learn it.
+
+```mermaid
+flowchart TB
+  V["Visitor opens /kvk/prep"] --> G["PrepGate, at request time:<br/>is the battle plan's cookie valid?"]
+  G -->|"no"| PUB["Public table: the five items<br/>are ✅ on Days 1, 2 and 5<br/>plus one slim 'unlock' row"]
+  G -->|"yes"| C["Read the stored buff days<br/>for this round"]
+  C --> M["marksFor: ✅ on the buff day,<br/>🆗 on the other two"]
+```
+
+So the public page tells the truth as the game defines it, and the unlocked page narrows it down. There is no new password: the gate reuses the cookie of the battle plan, the one every player of the kingdom already has (see [Locked pages](/kingdom-1241/data-and-security/locked-pages/)). The check happens on the server, in `PrepGate`, and the buff days are only put into the response when it passes. Hiding them with CSS or in client code would have sent them to everyone.
+
+`marksFor` is the whole override:
+
+```ts
+export function marksFor(item: PrepItem, schedule: PrepSchedule | null): Marks {
+  const ministry = schedule && ministryOf(item.id);
+  if (!ministry) return item.marks;
+  return SCORING_DAYS.map((day) => (day === schedule[ministry] ? "best" : isBuffDay(day) ? "ok" : "no"));
+}
+```
+
+With no schedule (locked), or for an item that follows no buff, the grid's own marks are returned. Otherwise the row is rebuilt from the council's day. Because `dayPlan` goes through `marksFor`, every list on the page follows.
+
+### Where the days are stored
+
+Moderators pick the days on `/admin/prep` for the current round and the next one. The value is one JSON setting, keyed by each round's Day 0 as a UTC date. A made-up example:
+
+```json
+{ "rounds": { "2026-11-29": { "construction": 5, "research": 1 } } }
+```
+
+A round with no entry follows `TEMPLATE_SCHEDULE`: construction on Day 1, research on Day 2. `parsePrepSchedules` reads the value tolerantly: a malformed key or a day that isn't 1, 2 or 5 is skipped, so a broken setting means the template, not a broken page. At each save, `withRound` drops rounds that are over, so the value never grows.
+
+The third buff, training, isn't the council's choice: the game scores trained troops on Day 4, so `TRAINING_DAY` is a constant. Players sign up for a time slot on these buff days; that is [Ministry sign-ups](/kingdom-1241/features/ministry-sign-ups/).
+
+## Same page for everyone, until the clock arrives
+
+`PrepBoard` is a Client Component, but the server still renders it once, and that HTML has no dates in it and no "today". `useNow()` returns `null` there. After hydration it returns the device's clock, `roundFor` and `prepPhase` run in the browser, and the page marks today's tab and starts the countdowns. The day panel stays invisible until then, so nobody sees Day 0 flash before today appears.
+
+## Where to look in the code
+
+- <CodeLink path="src/lib/kvk/prep.ts" />: the calendar, the grid, points, tips. Pure, no React, no database.
+- <CodeLink path="src/lib/kvk/prep-schedule.ts" />: the council's buff days: round keys, tolerant parser, the admin form's parser.
+- <CodeLink path="src/components/kvk/PrepGate.tsx" />: the cookie check that decides what the response contains.
+- <CodeLink path="src/components/kvk/PrepBoard.tsx" />: the page; <CodeLink path="src/components/kvk/PrepUnlock.tsx" /> is the unlock row, which opens the plan's password form in a `<dialog>`.
+- <CodeLink path="src/components/home/PrepCard.tsx" />: Home's card: the same `prepPhase`, in a few lines.
+- <CodeLink path="src/components/kvk/prep-labels.ts" />: which icon file and which string belongs to each item, day and tip.
+- <CodeLink path="tests/lib/kvk/prep.test.ts" />: the calendar and the grid, specified.
+
+<TryIt>
+1. Run `npx vitest run tests/lib/kvk/prep.test.ts --reporter=verbose`. Find the test that keeps every ✅ and 🆗 on a day the game scores.
+2. By hand, as in the worked example: which round and which day is Friday 1 January 2027 at 08:00? Check your answer against `roundFor` and `prepPhase` in <CodeLink path="src/lib/kvk/prep.ts" />. (Round 2 started on Sunday 27 December.)
+3. In `PREP_ITEMS`, read the `charms` row and write down what `dayPlan(2)` will say about charms, then find the line in `dayPlan` that produces it.
+</TryIt>
+
+## Interview questions
+
+<QA q="How does the site know which prep day it is without storing a calendar?">
+It's arithmetic on one anchor date. A constant holds the first round's Sunday at midnight UTC, and rounds repeat every 28 days. I subtract the anchor from now, divide by 28 days and floor it to get the round, then walk the six days and take the first one whose end is still ahead. One extra check moves to the next round once Saturday's shield window has ended at 22:00. It's all pure functions on millisecond timestamps in UTC, so there are no time-zone or daylight-saving cases, and the unit tests pin every boundary.
+</QA>
+
+<QA q="What does 'single source of truth' mean in this feature?">
+The advice for the week is one array: 19 items, each with five marks, one per scoring day. The list for a day, the hint that a later day is better, and the full table are all computed from that array by one function. Nothing is written twice, so views can't drift apart. When the council's buff days are known, a second function rewrites five of the rows and everything downstream follows, because every reader goes through it.
+</QA>
+
+<QA q="Part of a public page is secret. Where do you enforce that?">
+On the server, before the response is built. The prep page is public, but the council's buff days are only for the kingdom's players. A Server Component reads the battle plan's cookie at request time, inside a Suspense boundary so the rest of the page stays cached, and only loads the buff days when the cookie is valid. A locked visitor's response doesn't contain them at all. Hiding them in the browser would be no protection, since anyone can read what was sent.
+</QA>
+
+## Read more
+
+<LinkCard title="Date.UTC()" description="MDN: building a timestamp from UTC parts, and why months start at 0." href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/UTC" />

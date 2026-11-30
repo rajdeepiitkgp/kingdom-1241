@@ -9,8 +9,8 @@
 #    both) until it is removed (SETUP.md § 5, "Skipped builds").
 # 2. Otherwise only a change to what the site is made of builds: the files that
 #    changed since this branch's last successful deployment are compared with
-#    NOT_SITE below. A pull request's first preview compares with the commit it
-#    was branched from instead. A redeploy of an unchanged commit always builds.
+#    NOT_SITE below. A pull request's first preview compares with the newest
+#    merge into main it contains instead. A redeploy of an unchanged commit always builds.
 #
 # Plain git and bash only: it runs before `npm install`. Unit-tested by
 # tests/scripts/vercel-ignore-build.test.ts. Never reads or prints a secret.

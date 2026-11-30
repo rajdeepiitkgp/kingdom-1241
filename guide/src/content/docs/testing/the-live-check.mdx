@@ -1,0 +1,148 @@
+---
+title: The live check
+description: The daily read-only look at the deployed site, why it never types or submits, how it avoids spending ISR writes, and how it stays out of the visitor count.
+sidebar:
+  order: 6
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../components/OneMinute.astro";
+import TryIt from "../../../components/TryIt.astro";
+import QA from "../../../components/QA.astro";
+import CodeLink from "../../../components/CodeLink.astro";
+
+<OneMinute>
+Every test before this one runs against a copy of the site with no keys. None of them can tell whether the real site, with its real database, is up right now. So once a day at 06:30 UTC a GitHub workflow opens the deployed site in a browser and looks: Home in every language, the main pages, an alliance from the database, the not-found page. It is built to leave no trace: it never types a password or sends a form, it answers link prefetches itself so Vercel rebuilds nothing for it, and it opts out of the visitor count before any page loads.
+</OneMinute>
+
+## What it is
+
+```mermaid
+sequenceDiagram
+  participant G as GitHub,<br/>06:30 UTC
+  participant B as Test<br/>browser
+  participant S as Live site
+  G->>B: start, with the<br/>site's address
+  B->>B: set the analytics<br/>opt-out flag
+  B->>S: open Home,<br/>each language
+  S-->>B: 200, real data
+  B->>B: link prefetch?<br/>answer it here, empty
+  B->>S: main pages,<br/>one alliance,<br/>a bad address
+  S-->>B: 200 ... 404
+  B-->>G: four tests green,<br/>or red
+  Note over G: red: GitHub<br/>e-mails the owner
+```
+
+The textbook name is **synthetic monitoring**: a robot visitor that walks a fixed path on a schedule, so you learn about a broken site from a machine and not from a player. A test that only asks "does it load at all?" is called a **smoke test**, and the file is named `smoke.spec.ts`.
+
+## The four checks
+
+| ID | What it looks at | What a failure would mean |
+| --- | --- | --- |
+| LIVE-01 | Home opens in every language the site's own menu offers: answer 200, right language and direction, no error page, no sideways scroll. | A language is broken, or the last deploy broke the layout. |
+| LIVE-02 | Eight main pages open and each has a main heading. | A page crashes with real data. |
+| LIVE-03 | Home lists alliances, and the first one's page opens. | The database isn't answering, or the alliance data is gone. |
+| LIVE-04 | A made-up address answers 404 with a link home. | The not-found page itself is broken. |
+
+LIVE-01 doesn't carry a list of languages. It reads the options of the language menu on the live Home page and visits each. When the owner shows a new language, the check covers it the next morning with no code change.
+
+The check reuses the browser suite's helpers, `expectHealthyPage` and the console watcher, so an error in the browser console fails it too. The same Playwright config serves both: when the variable `E2E_BASE_URL` is set, only the `e2e/live` folder runs, against that address, with no local server.
+
+## Read-only by design
+
+The pull-request suite types passwords, opens rooms and submits forms, safely, because its server is a throwaway. On the live site each of those would do damage:
+
+| If the check did this | This would happen |
+| --- | --- |
+| Type a wrong password on a battle page | It would count towards the wrong-password limits, and enough of them alert the council on Discord. |
+| Open a Rally Sync room | It would hold one of the limited Realtime connections and need a real password in GitHub. |
+| Submit a form | Real rows in the database, every day. |
+
+So the rule is absolute: the live check never types a password, never opens a room and never sends a form. It needs one secret only, the site's address. What can't be checked without writing stays with the pull-request suite and the manual list.
+
+<Aside type="note" title="It leans on structure, not words">
+The live site's texts come from the database and may have been reworded since the code was bundled. So these tests look for a level-one heading, a link that starts with the alliances' path, a status code. Only LIVE-04 reads a label, the not-found page's "home" link.
+</Aside>
+
+## The prefetch problem
+
+Next.js **prefetches** links: when a link scrolls into view, the browser quietly fetches that page's data so a tap feels instant. For a visitor that is a kindness. For a robot it is waste: Home shows links to many pages, and each prefetch of a page whose cached copy has aged out makes Vercel rebuild it. A rebuild is an **ISR write**, and the free plan allows a limited number a month ([ISR writes](/kingdom-1241/caching/isr-writes/) has the numbers). Every day, in every language, for nobody.
+
+So the check intercepts its own browser's requests and answers prefetches itself, with an empty reply that never reaches Vercel:
+
+```ts
+const isLinkPrefetch = (request: Request, page: Page) => {
+  const headers = request.headers();
+  if (!("next-router-prefetch" in headers || "next-router-segment-prefetch" in headers)) return false;
+  if (headers["next-router-segment-prefetch"] === "/_full") return false;
+  return new URL(request.url()).pathname !== new URL(page.url()).pathname;
+};
+```
+
+Line by line: a request without Next's prefetch headers is let through. The last two lines are an exception, and they came from an incident.
+
+### The deploy-day failure
+
+LIVE-04 used to turn red on days with a deployment. An address Vercel hasn't rendered since the last deploy, like the made-up one, arrives as an empty shell that then fetches *its own* content, and that request carries the same prefetch headers. The stub answered it with nothing, and the page stayed blank.
+
+The cause was the stub being too broad, so the fix made it precise: a request for the whole page (`/_full`) at the page's own address is the page loading itself and goes through. A request for parts of *another* address is a link prefetch and is answered locally.
+
+It is the same lesson as the flaky browser tests. The tempting fix was to run the check later, or twice. The real one was to find out which request was which.
+
+## Staying out of the visitor count
+
+The live site counts visitors with Vercel Web Analytics. A daily robot would show up as a visitor every day and blur a small community's numbers. Vercel's script skips any browser with a `va-disable` flag in its localStorage, and the site's own filter respects the same flag. The check sets it through an init script, which runs before any page code:
+
+```ts
+await page.addInitScript((key) => {
+  try {
+    window.localStorage.setItem(key, "1");
+  } catch {
+    // Storage blocked: this browser would count once, like any such visitor.
+  }
+}, OPT_OUT_KEY);
+```
+
+The key is imported from the site's own analytics module, so the test and the site can't disagree on its name. The `try` is the project's usual guard: storage can be blocked, and a blocked write must not fail the check.
+
+## When it fails
+
+A red run e-mails the owner, like any failed workflow. The run keeps a report for 14 days with a screenshot and a trace of the failing step, so the first question, "what did the page look like?", is answered without reproducing anything. The workflow can also be started by hand, which is the quick way to confirm a fix or to look at the site after a deployment.
+
+<Aside type="tip" title="What a daily check can't do">
+It looks once a day, so the site could be down for hours before it notices. That is a deliberate trade for a hobby site on free plans: one run costs a few page views. A site with paying users would check every few minutes from several regions.
+</Aside>
+
+## Where to look in the code
+
+- <CodeLink path="e2e/live/smoke.spec.ts" />: the whole check, 84 lines, with the reasoning in its opening comment.
+- <CodeLink path=".github/workflows/e2e-live.yml" />: the schedule, the one secret, the report.
+- <CodeLink path="playwright.config.ts" />: the `liveUrl` branches that switch the suite to the live folder.
+- <CodeLink path="src/lib/analytics.ts" />: `OPT_OUT_KEY` and the filter that drops opted-out browsers' events.
+- <CodeLink path="e2e/support/site.ts" />: `expectHealthyPage`, shared with the pull-request suite.
+- <CodeLink path="docs/QA.md" />: the section "The live check" and the four `LIVE` rows.
+
+<TryIt>
+1. Open <CodeLink path="e2e/live/smoke.spec.ts" /> and read LIVE-01. Find the line that asks the page for its languages. What would this test do on the day a language is hidden?
+2. Search the file for anything that types or taps (`.fill(`, `.click(`, `.press(`). Count the results, and explain the number.
+3. Open <CodeLink path=".github/workflows/e2e-live.yml" /> and find the step that runs before the install. What does it protect against?
+</TryIt>
+
+## Interview questions
+
+<QA q="How do you know your site is up?">
+A scheduled job on GitHub opens the deployed site in a headless browser every morning: Home in every language the site offers, the main pages, a page that needs the database, and the 404 page. It reuses my end-to-end helpers, so a console error or a layout overflow fails it too. If it fails, I get an e-mail and a trace of the failing step. That's synthetic monitoring at the smallest useful scale. It runs once a day, which fits a hobby site; I'd say plainly that a business would check every few minutes.
+</QA>
+
+<QA q="Why is the production check read-only? Wouldn't testing a real login be more valuable?">
+It would test more and risk more. Typing a wrong password on purpose would count against the lockout limits and could alert the council. Opening a room uses a limited live connection. Submitting a form writes real rows daily. And each of those needs a real secret stored in CI. I split it: flows that write are tested on every pull request against a build with in-memory stores, and production gets a check that can't change anything. The only secret it holds is the site's address.
+</QA>
+
+<QA q="Your monitoring could itself cost money or skew numbers. How did you handle that?">
+Two ways. Next.js prefetches links in view, and on my host each prefetch of a stale page triggers a rebuild that counts against a monthly limit. The check intercepts those requests in its own browser and answers them empty, so they never leave the machine. I had to make that precise after it broke the 404 test on deploy days: a page loading its own content uses the same headers, so the stub now lets through requests for the page's own address. And for analytics, the check sets the provider's opt-out flag before any page script runs, so it never appears as a visitor.
+</QA>
+
+## Read more
+
+<LinkCard title="Playwright: network" description="Playwright docs. Read “Modify requests” and “Handle requests”: page.route, the tool behind the prefetch stub." href="https://playwright.dev/docs/network" />
+<LinkCard title="Link: prefetching" description="Next.js docs: what the Link component prefetches and when." href="https://nextjs.org/docs/app/api-reference/components/link" />

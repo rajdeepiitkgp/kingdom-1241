@@ -1,0 +1,127 @@
+---
+title: The AI bill
+description: The one part of the site that costs money per use, with which model does which job, where the tokens go, the rules that keep the volume small, the owner's pause switch, and how a larger model once ran up the bill.
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../components/OneMinute.astro";
+import TryIt from "../../../components/TryIt.astro";
+import QA from "../../../components/QA.astro";
+import CodeLink from "../../../components/CodeLink.astro";
+
+<OneMinute>
+An AI model is paid by the token: roughly a piece of a word, counted for what you send (input) and what comes back (output). The site has three AI jobs: translating content, translating feedback answers to English, and summarising a battle's feedback. All three default to the smallest Claude model, Haiku, and each can be moved to a larger one with an environment variable. The pipeline sends as few tokens as it can: only when English text changes, only the column that changed, several rows in one request. The owner can pause all of it with one switch. The defaults are pinned by a test, because the one time they pointed at a larger model, the bill showed it.
+</OneMinute>
+
+## Three jobs, one switch
+
+```mermaid
+flowchart TB
+  P{"Paused by the owner,<br/>or no provider key?"}
+  P -->|"yes"| N["No AI call.<br/>English shows as the fallback"]
+  P -->|"no"| J
+  subgraph J["The three jobs"]
+    direction TB
+    T["Content translation<br/>ANTHROPIC_MODEL<br/>runs on every English edit"]
+    F["Feedback answers to English<br/>RETRO_TRANSLATE_MODEL<br/>a moderator's button"]
+    S["Feedback summary<br/>RETRO_ANALYSIS_MODEL<br/>the owner's button"]
+    T ~~~ F ~~~ S
+  end
+```
+
+| Job | Variable | Default | Who starts it | Reasoning effort |
+| --- | --- | --- | --- | --- |
+| Translate content and interface strings | `ANTHROPIC_MODEL` | `claude-haiku-5-5` | The database webhook, or the Maintenance `translate` task | low |
+| Translate feedback texts to English | `RETRO_TRANSLATE_MODEL` | `claude-haiku-5-5` | Any moderator | low |
+| Summarise a battle's feedback | `RETRO_ANALYSIS_MODEL` | `claude-haiku-5-5` | The owner only | high |
+
+"Effort" is a request setting that tells the model how much reasoning to spend. Translating a short text with a glossary needs little; reading every answer of a battle and naming the themes needs more.
+
+## The provider switch
+
+`provider.ts` decides once per process which service translates: `TRANSLATION_PROVIDER` may say `anthropic`, `gemini` or `off`; unset, it picks Anthropic if its key is present, then Gemini, then off. Both providers get the same prompt and must return the same JSON shape, so switching changes nothing else. A new provider would implement one function, `translateFields`.
+
+`off` is a supported state, not an error. Pages show English where a translation is missing, and the webhook route only refreshes the cache.
+
+## Where the tokens go, and how few
+
+The translation pipeline is explained in [The translation pipeline](/kingdom-1241/languages/the-translation-pipeline/). Seen from the bill, four rules matter:
+
+1. **Never during a page view.** Translation runs when text is saved. A thousand visitors cost the same as none.
+2. **Only the column that changed.** Each row stores one hash per translatable column. Editing a plan's title doesn't send its long intro again.
+3. **Batched requests.** Rows that need the same language go into one request, up to 9,000 characters or 40 rows. The instructions and the glossary are paid once per request, not once per row.
+4. **A second round is free.** The pipeline's own write fires the webhook again; the hashes match, so nothing is sent.
+
+A worked example. A moderator fixes a typo in one announcement's title. One column changed, in one row. The pipeline makes one small request per enabled language other than English (nine with all ten languages shown), three running at a time. The announcement's body is not sent.
+
+The feedback jobs follow the same idea. Answers are translated in batches of 25, three batches at a time, and each batch is stored as soon as it returns, so a run that stops halfway has still made progress. Running it again pays only for answers that have no English yet. The summary is one request that reads every answer (up to 900,000 characters of input): the biggest single AI call on the site, which is why its button belongs to the owner and the action checks `isOwner` again on the server.
+
+<Aside type="note" title="Every run leaves its token count">
+Both feedback actions write an audit entry with the number of requests, input tokens and output tokens. The translation provider logs the same per batch. So the question "what did that cost" has an answer in the site's own records.
+</Aside>
+
+## Failing without paying twice
+
+`withRetry` tries a request up to four times, waiting 2, 4 and 8 seconds between tries. It retries only what can succeed later: rate limits, timeouts, overloaded servers. A request the model refuses, or one with a bad key, fails at once. Retrying an error that will never go away is a way to pay four times for nothing.
+
+## The pause switch
+
+The owner's settings have a brake: Machine translation, paused or running, stored in `app_config` under `translation`. While it is paused:
+
+- the webhook route still answers and still refreshes the cache, so edits show up, in English;
+- the `translate` script refuses to run;
+- both feedback AI buttons answer "Machine translation is paused".
+
+After resuming, one Maintenance `translate` run fills in what was edited meanwhile. The setting is read uncached, so the brake works on the next request. If it can't be read, it counts as running: a database problem must not silently stop translations.
+
+## The Opus story
+
+Early on, the Anthropic jobs ran on a larger model, Claude Opus. SETUP.md still records the scale: translating the whole site into four languages cost about a dollar on Claude Opus and cents on Haiku. A factor like that is invisible on one announcement and visible on a burst.
+
+The code records where bursts came from. Every interface string is a database row, and every row written fires the translation webhook. A sync that rewrote all of them made, in the words of the comment in `sync-ui.ts`, "hundreds of calls that changed nothing".
+
+The owner's decision in October 2026: every Anthropic job defaults to Haiku. Three things keep it that way:
+
+- **The defaults are in code**, and a variable moves one job to a larger model on purpose.
+- **A test pins them.** Its name says why: "uses Claude Haiku for every AI job unless a variable says otherwise (the owner's choice: the larger models ran up the bill)".
+- **The burst was fixed at its source**: the sync writes only rows that differ.
+
+<Aside type="tip" title="A cost guard on the provider's side too">
+The Usage tab links Anthropic's usage page with the advice to set a monthly limit there. A cap in the provider's console is the last line of defence when code has a bug.
+</Aside>
+
+## Where to look in the code
+
+- <CodeLink path="src/lib/translate/provider.ts" />: the provider switch, the shared prompt and `withRetry`.
+- <CodeLink path="src/lib/translate/anthropic.ts" />: `ANTHROPIC_MODEL`, low effort, the token counter.
+- <CodeLink path="src/lib/translate/translate-row.ts" />: per-column hashes and batching; read the header comment.
+- <CodeLink path="src/lib/translate/pause.ts" />: the pause setting, twenty lines.
+- <CodeLink path="src/lib/retro/ai.ts" />: the two feedback models.
+- <CodeLink path="src/lib/retro/analyse.ts" />: batches, then one summary.
+- <CodeLink path="tests/lib/translate/anthropic.test.ts" />: the test that pins the defaults.
+
+<TryIt>
+1. Run `npx vitest run tests/lib/translate/anthropic.test.ts --reporter=verbose` and read the first test's name aloud. That is the Opus story in one line.
+2. Run `npx vitest run tests/lib/translate/pause.test.ts --reporter=verbose`, then open <CodeLink path="src/lib/translate/pause.ts" />. What does `parseTranslationSettings` return for a value it doesn't understand?
+3. In <CodeLink path="src/lib/translate/provider.ts" />, find `withRetry` and list the errors it retries. Which common error is missing on purpose?
+</TryIt>
+
+## Interview questions
+
+<QA q="How do you keep the cost of an LLM feature under control?">
+Four layers. First, call it rarely: translation runs when text is saved, never when a page is viewed, and a hash per column means only changed text is sent. Second, call it cheaply: the smallest model by default, low reasoning effort for translation, rows batched so the prompt and glossary are paid once per request. Third, make the model a setting, with the default pinned by a unit test so nobody changes it by accident. Fourth, give the owner a brake: one switch pauses every AI job, and the site keeps working in English.
+</QA>
+
+<QA q="Have you ever been surprised by a cloud bill?">
+Yes, the AI one. The site first translated on a large model, which looked fine per text. Then a maintenance task rewrote every interface string, each write triggered a translation webhook, and the calls added up at the large model's price. I fixed it in two places: the task now writes only rows that changed, and every AI job defaults to the smallest model, with a test that fails if a default changes. The lesson I took is to price a feature per burst, not per call.
+</QA>
+
+<QA q="What happens to the site when the AI provider is down or switched off?">
+Nothing visible breaks. English is the source language and every text falls back to it, so a missing translation shows in English. A failed request is retried up to four times with growing pauses, but only for errors that can pass, like rate limits. If it still fails, the column counts as missing and the next run tries again. With the provider set to off, the webhook only refreshes the cache.
+</QA>
+
+## Read more
+
+<LinkCard title="Anthropic API documentation" description="The provider's own docs: models, tokens and pricing. Check current model names and prices here, not in this guide." href="https://docs.anthropic.com/" />

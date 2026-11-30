@@ -49,7 +49,7 @@ A battle plan has to stay away from enemy kingdoms, but an account for every pla
 | Commander checklist | The battle commander and the coordinators |
 | A Rally Sync room | The players in that room (or they get its invite link) |
 
-The right password sets a **signed cookie** in the browser, so the page stays open on that device. Change the password and every old cookie stops working: that's how a leaked password is shut off. Wrong guesses are slowed down per address ("try again in …"), and many wrong guesses on one plan alert the council on Discord. Part 8 shows how the cookie is made.
+The right password sets a **signed cookie** in the browser, so the page stays open on that device. Change the password and every old cookie stops working: that's how a leaked password is shut off. Wrong guesses are slowed down per address ("try again in …"), and many wrong guesses on one plan alert the council on Discord. [Locked pages](/kingdom-1241/data-and-security/locked-pages/) shows how the cookie is made.
 
 <Aside type="note" title="No two pages share a password">
 The editor refuses to give the leaders' plan or the checklist the same password as the battle plan, because then every player could open the leaders' pages.
@@ -64,10 +64,11 @@ Council members sign in with **Discord**. A first sign-in creates a profile with
 | Edit announcements, events, rules, guides, alliance pages | ✓ | ✓ | ✓ |
 | Edit battle plans, leaders' plans, checklists | ✓ | ✓ | ✓ |
 | Manage gift codes, open Rally Sync rooms | ✓ | ✓ | ✓ |
+| Set the prep week's buff days; open ministry rounds, place players, publish the roster | ✓ | ✓ | ✓ |
 | Read, print and export feedback; delete one answer | ✓ | ✓ | ✓ |
 | Appoint moderators, remove accounts | | ✓ | ✓ |
 | Edit the transfer page and the Discord links | | ✓ | ✓ |
-| Delete a whole plan, or all of a battle's feedback | | ✓ | ✓ |
+| Delete a whole plan, all of a battle's feedback, or all sign-ups of a ministry round | | ✓ | ✓ |
 | See who wrote which feedback; run the AI summary | | | ✓ |
 | Appoint or remove administrators | | | ✓ |
 | Open Settings: usage, Rally Sync limits, alliances, languages | | | ✓ |
@@ -82,7 +83,7 @@ The owner isn't a row in the database. The site's settings on Vercel name one Di
 - changing the owner needs access to Vercel's settings, not to the site.
 
 <Aside type="caution" title="Checked twice, on purpose">
-A role is checked when an admin page is drawn **and again** inside every action that changes something. Hiding a button isn't security: a request can be sent without the button. Part 8 covers why the page check alone isn't enough in Next.js.
+A role is checked when an admin page is drawn **and again** inside every action that changes something. Hiding a button isn't security: a request can be sent without the button. [The council's sign-in](/kingdom-1241/data-and-security/council-sign-in/) covers why the page check alone isn't enough in Next.js.
 </Aside>
 
 ## Where to look in the code
