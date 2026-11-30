@@ -45,15 +45,15 @@ flowchart TB
   <TabItem label="Interview tomorrow">
     <Steps>
     1. Read [the project in one minute](/kingdom-1241/start-here/the-project/) twice, until you can say it without looking.
-    2. Read [six hard problems](/kingdom-1241/big-picture/hard-problems/). These are the stories interviewers remember.
-    3. Go through the interview questions of every finished chapter, answer out loud, then check.
+    2. Read [seven hard problems](/kingdom-1241/big-picture/hard-problems/). These are the stories interviewers remember.
+    3. Go through the interview questions of the chapters you've read, answer out loud, then check.
     </Steps>
   </TabItem>
   <TabItem label="I want to change something">
     <Steps>
     1. Read [the pieces and how they talk](/kingdom-1241/big-picture/the-pieces/), so you know which service is involved.
-    2. Read the chapter of the feature you're changing (Part 10, once it's written).
-    3. Read "How a change ships" (Part 13) before you open a pull request.
+    2. Read the chapter of the feature you're changing in [Part 10](/kingdom-1241/features/home-and-events/).
+    3. Read [from a branch to production](/kingdom-1241/shipping/branch-to-production/) before you open a pull request.
     </Steps>
   </TabItem>
   <TabItem label="I want it all">
@@ -65,7 +65,7 @@ flowchart TB
 
 - **Times are in UTC** unless a chapter says otherwise. The game runs on UTC, and so do the site's servers.
 - **Diagrams keep their size.** On a phone, a wide one scrolls sideways inside its box.
-- **"The owner"** is the person who set the site up and holds its keys: you. It is also a role in the code, with powers no one else has (Part 2 explains the roles).
+- **"The owner"** is the person who set the site up and holds its keys: you. It is also a role in the code, with powers no one else has ([who uses the site](/kingdom-1241/big-picture/who-uses-it/) explains the roles).
 - **File paths** start at the top of the repository, like <CodeLink path="src/proxy.ts" />.
 - **Dates matter.** The guide describes the code as it is in the commit you're reading. When the code changes, the chapter that explains it changes in the same pull request, by rule.
 
@@ -81,9 +81,9 @@ Never run the scripts in `scripts/` (like `npm run translate`, `npm run backup` 
 ## Interview questions
 
 <QA q="Tell me about a project you're proud of.">
-Keep it to three parts. **What:** a live website for the players of one kingdom of a mobile strategy game, in ten languages, with password-locked battle plans and a tool that makes many players' attacks land in the same second. **How:** Next.js on Vercel and a Postgres database on Supabase, designed to fit free plans, with AI translation that runs only when text changes. **Proof it works:** about 750 unit tests and 144 browser tests on three devices run on every change. Then stop and let them pick what to dig into. The [next chapter](/kingdom-1241/start-here/the-project/) has the details.
+Keep it to three parts. **What:** a live website for the players of one kingdom of a mobile strategy game, in ten languages, with password-locked battle plans and a tool that makes many players' attacks land in the same second. **How:** Next.js on Vercel and a Postgres database on Supabase, designed to fit free plans, with AI translation that runs only when text changes. **Proof it works:** about 950 unit tests and 61 browser tests on three devices run on every change. Then stop and let them pick what to dig into. The [next chapter](/kingdom-1241/start-here/the-project/) has the details.
 </QA>
 
 <QA q="How do you get to know a codebase you didn't write line by line?">
-Start from the outside: what does it do for its users, which services does it talk to, where do requests enter. Then follow one request all the way through (for this site: a visitor opening a page, Part 5). Then read the rules the project sets for itself (here CLAUDE.md) and the tests, which say what the code must do. Only then read individual files, starting from the ones the tests point at.
+Start from the outside: what does it do for its users, which services does it talk to, where do requests enter. Then follow one request all the way through (for this site: a visitor opening a page, [Part 5](/kingdom-1241/one-request/the-proxy/)). Then read the rules the project sets for itself (here CLAUDE.md) and the tests, which say what the code must do. Only then read individual files, starting from the ones the tests point at.
 </QA>

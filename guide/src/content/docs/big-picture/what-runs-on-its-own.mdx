@@ -29,7 +29,7 @@ flowchart TB
     a["03:17 · the database trims its own job history"]
     b["03:29 · old Vercel builds deleted"]
     c["04:17 · Mondays only: encrypted backup"]
-    d["05:41 · expired feedback, closed rooms,<br/>unused images deleted"]
+    d["05:41 · expired feedback, closed rooms,<br/>old sign-ups, unused images deleted"]
     e["06:07 · alliances synced from MightPulse"]
     f["06:30 · read-only check of the live site"]
     a --> b --> c --> d --> e --> f
@@ -44,13 +44,15 @@ flowchart TB
 | 03:17 daily | Delete the database's job history older than three days | The database (pg_cron) |
 | 03:29 daily, and after every deployment | Delete old Vercel builds, keeping the live one and the one before it | **Prune deployments** workflow → Vercel |
 | 04:17 Mondays | Encrypted backup of every table and of the content images, kept 90 days | **Maintenance** workflow |
-| 05:41 daily | Delete feedback past its retention, closed rooms, images no text uses | **Maintenance** workflow |
+| 05:41 daily | Delete feedback past its retention, closed rooms, ministry sign-ups two weeks after their week, images no text uses | **Maintenance** workflow |
 | 06:07 daily | Sync the alliances' names, power, leaders and members from MightPulse | **Maintenance** workflow → the site |
 | 06:30 daily | Open the live site in a browser: Home in every language, the main pages, the alliances, the not-found page | **E2E live** workflow |
 | Mondays | Propose package updates | Dependabot |
 
 <Aside type="note" title="What isn't on the list">
-The page cache has no job. A cached page is kept for up to a day; the first visit after that triggers a rebuild in the background. Part 7 explains why "once a day, on demand" is cheaper than a timer.
+The page cache has no job. A cached page is kept for up to a day; the first visit after that triggers a rebuild in the background. [Part 7](/kingdom-1241/caching/what-is-cached/) explains why "once a day, on demand" is cheaper than a timer.
+
+The ministry appointments have no job either. They are worked out at each buff day's deadline, but no clock starts that: the first visit after the deadline finds the day not yet done and runs the assignment once. [The assignment chapter](/kingdom-1241/features/ministry-assignment/) explains why that is safer than a schedule here.
 </Aside>
 
 ## Because something happened
