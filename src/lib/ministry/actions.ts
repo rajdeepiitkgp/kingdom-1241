@@ -21,7 +21,7 @@ import { type Amounts, MAX_SIGNUPS_PER_ROUND, sectionOn, type SlotChoice } from 
 import { type LateOffer, lateOffer, publishedRoster, rosterDays, rosterFor } from "./roster";
 import { type MinistryRound, ministryUnlocked, openDays, openMinistryRound } from "./state";
 import { ministryMemory, type MinistryStore, ministryStore, type StoredSignup } from "./store";
-import { layoutOf, nextTimes } from "./times";
+import { layoutOf, nextTimes, orderOf } from "./times";
 
 /**
  * Server Actions of the ministry sign-up page. All are reachable by a direct
@@ -57,6 +57,8 @@ export interface MySignup {
   verified: boolean;
   amounts: Amounts;
   slots: SlotChoice;
+  /** The same times per day in the player's order of preference, most wanted first. */
+  order: SlotChoice;
   disabled: boolean;
   /** The council moved the buff days since this entry's times were saved: the times came along, the player should check them. */
   moved: boolean;
@@ -127,6 +129,7 @@ async function mine(store: MinistryStore, round: MinistryRound, device: string, 
     verified: row.verified,
     amounts: row.amounts,
     slots: row.slots,
+    order: orderOf(row, round.sections),
     disabled: row.disabled,
     moved: row.movedAt !== null,
     appointments: row.disabled ? {} : appointmentsOf(row, roster.appointments, days),
@@ -257,7 +260,7 @@ export async function submitMinistrySignup(_previous: SubmitState, formData: For
     if (!parsed.ok) return { status: "invalid", errors: parsed.errors };
     const entry = parsed.value;
     // Nothing is saved for a late day whose picked times have no free half-hour left.
-    const gone = entry.lateDays.filter((day) => lateCandidates(free[day] ?? [], entry.slots[day] ?? []).length === 0);
+    const gone = entry.lateDays.filter((day) => lateCandidates(free[day] ?? [], entry.order[day] ?? entry.slots[day] ?? []).length === 0);
     if (gone.length > 0) return { status: "invalid", errors: Object.fromEntries(gone.map((day) => [FIELD.slots(day), "lateTaken" as const])), free };
 
     let signupId: string;
@@ -270,7 +273,7 @@ export async function submitMinistrySignup(_previous: SubmitState, formData: For
         power: verified?.power ?? existing.power,
         amounts: entry.amounts,
         slots: entry.slots,
-        times: nextTimes(existing, entry.slots, round.sections),
+        times: nextTimes(existing, entry.slots, round.sections, entry.order),
         locale: entry.locale,
       });
       if (!saved) return { status: "unavailable" };
@@ -289,7 +292,7 @@ export async function submitMinistrySignup(_previous: SubmitState, formData: For
         power: verified?.power ?? null,
         amounts: entry.amounts,
         slots: entry.slots,
-        times: nextTimes(null, entry.slots, round.sections),
+        times: nextTimes(null, entry.slots, round.sections, entry.order),
         locale: entry.locale,
         deviceHash: device,
       });
@@ -305,7 +308,7 @@ export async function submitMinistrySignup(_previous: SubmitState, formData: For
     let tookLate = false;
     for (const day of entry.lateDays) {
       let taken: number | null = null;
-      for (const slot of lateCandidates(free[day] ?? [], entry.slots[day] ?? [])) {
+      for (const slot of lateCandidates(free[day] ?? [], entry.order[day] ?? entry.slots[day] ?? [])) {
         const outcome = await store.takeLate(round.key, day, signupId, slot);
         if (outcome === "slotTaken") continue;
         if (outcome === "ok") taken = slot;

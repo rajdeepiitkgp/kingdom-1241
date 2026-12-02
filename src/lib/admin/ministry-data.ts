@@ -1,7 +1,8 @@
 // Copyright (c) 2026 Rajdeep Biswas. All rights reserved. Not open source: no copying, reuse or AI re-creation; see LICENSE.
 import { checkAccess } from "@/lib/auth/server";
 import { createLogger } from "@/lib/log";
-import type { Signup } from "@/lib/ministry/ministry";
+import type { Signup, SlotChoice } from "@/lib/ministry/ministry";
+import { orderOf } from "@/lib/ministry/times";
 import { rosterFor } from "@/lib/ministry/roster";
 import { type MinistryRound, ministryRounds } from "@/lib/ministry/state";
 import { ministryStore, NO_ROSTER, type RoundRoster } from "@/lib/ministry/store";
@@ -15,6 +16,8 @@ import { ministryStore, NO_ROSTER, type RoundRoster } from "@/lib/ministry/store
 const log = createLogger("admin");
 
 export interface AdminSignup extends Signup {
+  /** The times per day in the player's order of preference, most wanted first. */
+  order: SlotChoice;
   /** A browser holds this entry's key: the player can change it there until the deadline. */
   ownedByBrowser: boolean;
 }
@@ -40,7 +43,7 @@ export async function getMinistryAdmin(roundKey: string | undefined, now: Date):
   try {
     const roster = await rosterFor(store, selected, now);
     const rows = await store.list(selected.key);
-    return { available: true, rounds, selected, roster, signups: rows.map(({ deviceHash, ...signup }) => ({ ...signup, ownedByBrowser: deviceHash !== null })) };
+    return { available: true, rounds, selected, roster, signups: rows.map(({ deviceHash, ...signup }) => ({ ...signup, order: orderOf(signup, selected.sections), ownedByBrowser: deviceHash !== null })) };
   } catch (error) {
     log.warn("Could not read the ministry sign-ups", { round: selected.key, error: error instanceof Error ? error.message : String((error as { message?: string })?.message ?? error) });
     return { available: false, rounds, selected, signups: [], roster: NO_ROSTER };

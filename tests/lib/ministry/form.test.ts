@@ -27,10 +27,17 @@ describe("parseSignupForm", () => {
         allianceTag: "NAM",
         amounts: { ...NO_AMOUNTS, truegold: 1200, temperedTruegold: 30, constructionMinutes: 4 * 1440 + 360, trainingMinutes: 14_400 },
         slots: { 1: [0, 1, 2, 3, 20, 21, 22, 23], 4: [8, 9] },
+        order: { 1: [0, 1, 2, 3, 20, 21, 22, 23], 4: [8, 9] },
         locale: "de",
         lateDays: [],
       },
     });
+  });
+
+  it("keeps the order the times were posted in as the player's order of preference, next to the sorted times", () => {
+    const result = parse({ "join.1": "on", truegold: "5", "slots.1": "40,3,41,3,99,x,12" });
+    expect(result.ok && result.value.slots).toEqual({ 1: [3, 12, 40, 41] });
+    expect(result.ok && result.value.order).toEqual({ 1: [40, 3, 41, 12] });
   });
 
   it("ignores what is typed for a day the player sits out", () => {

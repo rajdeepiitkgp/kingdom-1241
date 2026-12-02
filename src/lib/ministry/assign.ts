@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Rajdeep Biswas. All rights reserved. Not open source: no copying, reuse or AI re-creation; see LICENSE.
 import type { ScoringDay } from "@/lib/kvk/prep";
 import { type RankedSignup, type Signup, slotLabel, SLOTS_PER_DAY } from "./ministry";
+import { inOrder } from "./times";
 
 /**
  * Who gets which appointment on a buff day (pure, unit-tested).
@@ -17,6 +18,16 @@ import { type RankedSignup, type Signup, slotLabel, SLOTS_PER_DAY } from "./mini
  * makes room (an augmenting path, as in bipartite matching). A player who was
  * placed is never dropped again, only moved, so nobody loses their place to a
  * lower score, and no other way of placing could fill more appointments.
+ *
+ * **Then the times players want most.** A player lists their times in order
+ * of preference. Who gets an appointment is settled by the first pass alone,
+ * preferences play no part in it. The second pass goes down the same ranked
+ * list once more and gives each placed player the most wanted of their times
+ * that still leaves every placed player with an appointment: a free time is
+ * taken at once; a time someone lower holds is taken when that player (and
+ * whoever they push in turn) can move to another time of their own. Players
+ * higher on the list are settled and never move again. So a preference can
+ * cost a lower player their own favourite, never their place.
  */
 
 /** `auto`: placed by the assignment. `moderator`: placed by hand. `late`: took a free appointment after the deadline. */
@@ -37,18 +48,22 @@ export const isFixed = (appointment: Pick<Appointment, "source">): boolean => ap
 
 export interface Candidate {
   id: string;
-  /** The slots the player can take. */
+  /** The slots the player can take, most wanted first. */
   slots: readonly number[];
 }
 
 /**
- * A slot for as many candidates as possible, the earlier in the list the surer.
+ * A slot for as many candidates as possible, the earlier in the list the surer; then, in the same order, each one's
+ * most wanted slot that keeps everyone placed.
  * `taken` are slots that are not to be given out; candidates listed in `placed` already have theirs.
  */
 export function assignSlots(ranked: readonly Candidate[], taken: ReadonlySet<number> = new Set(), placed: ReadonlySet<string> = new Set()): Map<string, number> {
   const owner = new Map<number, Candidate>();
-  const usable = (candidate: Candidate) => [...new Set(candidate.slots)].filter((slot) => Number.isInteger(slot) && slot >= 0 && slot < SLOTS_PER_DAY && !taken.has(slot)).sort((a, b) => a - b);
+  /** In the candidate's own order. */
+  const wanted = (candidate: Candidate) => [...new Set(candidate.slots)].filter((slot) => Number.isInteger(slot) && slot >= 0 && slot < SLOTS_PER_DAY && !taken.has(slot));
+  /** Per candidate, the same slots in clock order: which of them a player is moved to while places are found is not a preference. */
   const options = new Map<string, number[]>();
+  const order = new Map<string, number[]>();
 
   const place = (candidate: Candidate, seen: Set<number>): boolean => {
     for (const slot of options.get(candidate.id) ?? []) {
@@ -65,8 +80,34 @@ export function assignSlots(ranked: readonly Candidate[], taken: ReadonlySet<num
 
   for (const candidate of ranked) {
     if (placed.has(candidate.id) || options.has(candidate.id)) continue;
-    options.set(candidate.id, usable(candidate));
+    const own = wanted(candidate);
+    order.set(candidate.id, own);
+    options.set(candidate.id, [...own].sort((a, b) => a - b));
     place(candidate, new Set());
+  }
+
+  // The second pass. `settled` are the slots of the players gone through already: nobody is moved out of one again.
+  const settled = new Set<number>();
+  for (const [id, own] of order) {
+    const held = [...owner].find(([, holder]) => holder.id === id);
+    if (!held) continue;
+    const [current, candidate] = held;
+    let final = current;
+    for (const slot of own) {
+      if (slot === current) break;
+      if (settled.has(slot)) continue;
+      const holder = owner.get(slot);
+      owner.delete(current);
+      owner.set(slot, candidate);
+      if (!holder || place(holder, new Set([...settled, slot]))) {
+        final = slot;
+        break;
+      }
+      // The holder has nowhere else to go: back as it was (a search that fails changes nothing).
+      owner.set(slot, holder);
+      owner.set(current, candidate);
+    }
+    settled.add(final);
   }
   return new Map([...owner].map(([slot, candidate]) => [candidate.id, slot]));
 }
@@ -82,8 +123,9 @@ export interface DayAssignment {
  * A buff day's assignment. `ranked` is the day's list (`rankSection`: highest score first, nobody set aside);
  * `current` are the day's appointments so far, of which only the fixed ones of players still on the list are kept.
  * A score of 0 stays on the list without an appointment (`unplaced`).
+ * `wanted` gives a player's times of the day in their order of preference (`orderOf`); without it they count in clock order.
  */
-export function assignDay<T extends Signup>(day: ScoringDay, ranked: readonly RankedSignup<T>[], current: readonly Appointment[] = []): DayAssignment {
+export function assignDay<T extends Signup>(day: ScoringDay, ranked: readonly RankedSignup<T>[], current: readonly Appointment[] = [], wanted?: (signup: T) => readonly number[] | undefined): DayAssignment {
   const onList = new Set(ranked.map(({ signup }) => signup.id));
   const kept: Appointment[] = [];
   const takenSlots = new Set<number>();
@@ -99,7 +141,7 @@ export function assignDay<T extends Signup>(day: ScoringDay, ranked: readonly Ra
   // amount, so this is an entry whose buffs the council split onto two days): everyone who brings something goes
   // first, and a moderator can still place the player by hand.
   const given = assignSlots(
-    ranked.filter(({ score }) => score > 0).map(({ signup }) => ({ id: signup.id, slots: signup.slots[day] ?? [] })),
+    ranked.filter(({ score }) => score > 0).map(({ signup }) => ({ id: signup.id, slots: inOrder(signup.slots[day] ?? [], wanted?.(signup)) })),
     takenSlots,
     placedIds,
   );
@@ -138,10 +180,10 @@ export function draftChanges(working: readonly Pick<Appointment, "day" | "slot" 
   return now.flatMap((held, slot) => ((held?.signupId ?? null) === (live[slot]?.signupId ?? null) ? [] : [slot]));
 }
 
-/** The earliest free slot among a player's own times, or null: where someone who joins a day after its appointments were given out goes, without anyone else moving. */
+/** The most wanted free slot among a player's own times (`own`, most wanted first), or null: where someone who joins a day after its appointments were given out goes, without anyone else moving. */
 export function firstFreeOwn(appointments: readonly Pick<Appointment, "day" | "slot">[], day: ScoringDay, own: readonly number[]): number | null {
   const free = new Set(freeSlots(appointments, day));
-  return [...own].sort((a, b) => a - b).find((slot) => free.has(slot)) ?? null;
+  return own.find((slot) => free.has(slot)) ?? null;
 }
 
 /**
@@ -159,10 +201,10 @@ export function lateSlots(
   return freeSlots(working, day, upcoming).filter((slot) => live.has(slot));
 }
 
-/** The free half-hours inside the times a late player picked, earliest first: the first one is theirs, the next ones are tried when someone was quicker. */
+/** The free half-hours inside the times a late player picked (`picked`, most wanted first), in that order: the first one is theirs, the next ones are tried when someone was quicker. */
 export function lateCandidates(free: readonly number[], picked: readonly number[]): number[] {
-  const own = new Set(picked);
-  return free.filter((slot) => own.has(slot)).sort((a, b) => a - b);
+  const open = new Set(free);
+  return [...new Set(picked)].filter((slot) => open.has(slot));
 }
 
 /** The player holds an appointment on the day, in the working roster or in the one players see: no free time for them to take. */

@@ -9,6 +9,7 @@ import { format, type Dictionary } from "@/lib/i18n/dictionary";
 import type { Buff, ScoringDay } from "@/lib/kvk/prep";
 import { lookupMinistryGovernor, myMinistrySignups, submitMinistrySignup, withdrawMinistrySignup, type LookupState, type MySignup, type SubmitState } from "@/lib/ministry/actions";
 import { FIELD, type SignupErrorCode } from "@/lib/ministry/form";
+import { deviceUses12Hours, localSlotRange } from "@/lib/ministry/local-time";
 import { layoutOf } from "@/lib/ministry/times";
 import type { LateOffer } from "@/lib/ministry/roster";
 import { type Amounts, BUFF_FIELDS, NO_AMOUNTS, type ResourceField, scoredInPoints, sectionScore, SLOT_MINUTES, slotLabel, slotRuns, speedupMinutes, splitSpeedup } from "@/lib/ministry/ministry";
@@ -366,8 +367,9 @@ function Appointment({
   let local: string | null = null;
   if (now) {
     try {
-      const time = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", hourCycle: "h23", numberingSystem: "latn" });
-      local = `${new Intl.DateTimeFormat(locale, { weekday: "short" }).format(new Date(from))} \u2066${time.format(new Date(from))}\u2060–\u2060${time.format(new Date(to))}\u2069`;
+      // Written the way the device writes times: "5:00 – 5:30 PM" on a twelve-hour device.
+      const range = localSlotRange(dayStart, slot, 1, locale, deviceUses12Hours());
+      local = range ? `${new Intl.DateTimeFormat(locale, { weekday: "short" }).format(new Date(from))} \u2066${range.replace("–", "\u2060–\u2060")}\u2069` : null;
     } catch {
       local = null;
     }
@@ -540,7 +542,7 @@ function SignupForm({
     () => new Set(round.sections.filter((section) => openDays.includes(section.day) && (entry?.slots[section.day]?.length ?? 0) > 0).map((section) => section.day)),
   );
   const [slots, setSlots] = useState<Partial<Record<ScoringDay, ReadonlySet<number>>>>(() =>
-    Object.fromEntries(round.sections.map((section) => [section.day, new Set(openDays.includes(section.day) ? (entry?.slots[section.day] ?? []) : [])])),
+    Object.fromEntries(round.sections.map((section) => [section.day, new Set(openDays.includes(section.day) ? (entry?.order[section.day] ?? entry?.slots[section.day] ?? []) : [])])),
   );
   const amounts: Amounts = {
     ...NO_AMOUNTS,
@@ -797,7 +799,8 @@ function SignupForm({
             {open && on && (
               <>
                 <input type="hidden" name={FIELD.join(section.day)} value="on" />
-                {picked.size > 0 && <input type="hidden" name={FIELD.slots(section.day)} value={[...picked].sort((a, b) => a - b).join(",")} />}
+                {/* In the order they were picked: the first is the time the player wants most. */}
+                {picked.size > 0 && <input type="hidden" name={FIELD.slots(section.day)} value={[...picked].join(",")} />}
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   {section.buffs.flatMap((buff) => [
                     ...BUFF_FIELDS[buff].resources.map((resource) => (
@@ -829,7 +832,7 @@ function SignupForm({
                     </fieldset>,
                   ])}
                 </div>
-                <p className="text-xs font-semibold text-ink-faint">{dict["ministry.speedups.hint"]}</p>
+                <p className="text-xs font-semibold wrap-break-word text-ink-muted">{dict["ministry.speedups.hint"]}</p>
                 <p className={clsx("rounded-2xl px-4 py-3 text-sm font-extrabold", joinError ? "bg-danger-soft text-danger" : "bg-gold-soft text-gold-ink")} role={joinError ? "alert" : undefined}>
                   {joinError ??
                     (scoredInPoints(section)
@@ -848,12 +851,22 @@ function SignupForm({
                   labels={{
                     title: dict["ministry.slots.title"],
                     hint: late ? dict["ministry.late.hint"] : dict["ministry.slots.hint"],
+                    more: late ? dict["ministry.late.more"] : dict["ministry.slots.more"],
+                    picked: dict["ministry.slots.picked"],
+                    showAll: dict["ministry.slots.order.all"],
+                    showFewer: dict["ministry.slots.order.fewer"],
                     utc: dict["ministry.slots.utc"],
                     local: dict["ministry.slots.local"],
                     all: dict["ministry.slots.all"],
                     clear: dict["ministry.slots.clear"],
+                    order: dict["ministry.slots.order"],
+                    orderHint: dict["ministry.slots.order.hint"],
+                    up: dict["ministry.slots.order.up"],
+                    down: dict["ministry.slots.order.down"],
+                    remove: dict["ministry.slots.order.remove"],
                   }}
                   locale={locale}
+                  startIn="local"
                   tour="ministry-slots"
                 />
               </>
@@ -867,6 +880,9 @@ function SignupForm({
           {notice}
         </p>
       )}
+
+      {/* Before the first save: the sign-up can be changed later, and where that works. */}
+      {!entry && <p className="text-sm font-semibold wrap-break-word text-ink-muted" data-tour="ministry-change-note">{dict["ministry.submit.hint"]}</p>}
 
       {confirming && !pending && (
         <p role="alert" className="rounded-2xl bg-gold-soft px-4 py-3 text-sm font-bold text-gold-ink" data-late-confirm>

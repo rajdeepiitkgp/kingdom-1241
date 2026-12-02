@@ -1,6 +1,6 @@
 ---
 title: Ministry sign-ups
-description: How players sign up for the king's buff days without an account, how a browser owns its entry, and how a player's times follow their buff when the council moves the days.
+description: How players sign up for the king's buff days without an account, how they rank their times by tapping them, how a browser owns its entry, and how a player's times follow their buff when the council moves the days.
 sidebar:
   order: 8
 ---
@@ -47,7 +47,39 @@ A **section** is one buff day. Construction and research fall on the days the co
 
 The amounts are self-declared and trusted. They become a score with the prep page's own points table (`sectionScore`), and the score ranks the day's list. That ranking feeds the next chapter, [the assignment](/kingdom-1241/features/ministry-assignment/).
 
-The picker shows two-hour buttons (`PICK_MINUTES = 120`), but a button stands for its four half-hour slots, and only slots are stored. Changing the button length later is a one-constant change with no data change.
+The picker shows one button per half-hour (`PICK_MINUTES = 30`). It showed two-hour buttons until December 2026; because only slots were ever stored, the switch was a one-constant change with no data change.
+
+## The order of tapping is the order of preference
+
+Players complained that they got a time they could make but didn't want. So the order in which a player taps their times now means something: the first tap is the time they want most. Three things make that visible:
+
+- A gold box above the buttons states the rule and counts the times picked so far ("Times picked: 3").
+- Every picked button carries its number.
+- From two picks on, "Your order" sits open under the buttons, with ▲ ▼ and a remove button per time.
+
+The picker holds the picked slots in a JavaScript `Set`. A Set remembers the order its values were added in, so "the order of tapping" needs no second data structure: adding a slot puts it last, and the ▲ ▼ arrows build a new Set in the new order. The form posts the slots in that order.
+
+**Where the order is stored.** Not in a new column. An entry already kept its times twice: `slots` per day (a sorted set, what the ranking reads) and `times` per buff (so the times follow a buff the council moves, see below). The order lives in `times`: each buff's list is simply written most wanted first instead of sorted. `orderOf` reads it back per day. Three consequences come for free:
+
+| Case | What happens |
+| --- | --- |
+| The council moves a buff to another day | The order moves with the buff, like the times |
+| An entry saved before the change | Its list is in clock order, so the earliest time counts as most wanted: the old behaviour |
+| The previous deploy's code reads the row | It sorts the list and loses nothing but the order |
+
+That last row is why no migration was needed: old code and new code can both read both kinds of row.
+
+## Times on the player's own clock
+
+The picker opens in "My time", and writes times the way the visitor's device does: "5:00 – 5:30 PM" on a twelve-hour device, "17:00–17:30" on a 24-hour one. The reason is a real mistake: a North American player read "05:00–07:00" as five in the evening, signed up for five in the morning, and would have slept through the appointment.
+
+`deviceUses12Hours` asks the browser (`Intl.DateTimeFormat().resolvedOptions().hour12`), and `localSlotRange` formats a half-hour with `formatRange`, which writes the AM or PM once when both ends share it. Three details:
+
+- **Before the page runs in the browser, the buttons have no times.** The server doesn't know the visitor's zone. Showing UTC first and swapping it a moment later would move times under a finger, so the labels stay blank until hydration.
+- **A UTC day crosses the visitor's midnight.** Each of their calendar days gets its own heading, and the one half-hour that spans midnight is written as two plain times, because `formatRange` would add both dates.
+- **UTC is always 24-hour**, like the game's own clock, and is named once above the buttons, not on each of the 48.
+
+The same rule now holds for every visitor-local time on the site (the battle countdown, event cards, deadlines): `deviceClock()` in `src/lib/time.ts` adds the device's style to the formatter's options. Before, the style came from the page's language, so an English page showed "01:00 AM" to a player in Warsaw.
 
 The Governor ID is checked against MightPulse the same fail-open way as the feedback form: an unknown ID blocks, an unreachable service does not. [Battle feedback](/kingdom-1241/features/battle-feedback/) explains that pattern.
 
@@ -110,7 +142,9 @@ A moved entry is marked (`days_moved_at`) and the player's card asks them to che
 - <CodeLink path="src/lib/ministry/form.ts" />: `parseSignupForm` and `isDeviceKey`.
 - <CodeLink path="src/lib/ministry/actions.ts" />: the players' Server Actions, with every check.
 - <CodeLink path="src/components/ministry/device-key.ts" />: the browser's key, about sixty lines.
-- <CodeLink path="src/lib/ministry/times.ts" />: times per buff and `planMove`.
+- <CodeLink path="src/lib/ministry/times.ts" />: times per buff, the order of preference (`orderOf`, `nextTimes`) and `planMove`.
+- <CodeLink path="src/components/ministry/SlotPicker.tsx" />: the picker, its numbers and the order list.
+- <CodeLink path="src/lib/ministry/local-time.ts" />: a half-hour on the visitor's clock, in the device's style.
 - <CodeLink path="src/lib/admin/prep-actions.ts" />: the confirm-and-token save.
 - <CodeLink path="supabase/migrations/0030_ministry_times_follow_buff.sql" />: `ministry_move_days`.
 - <CodeLink path="src/lib/ministry/memory-store.ts" />: the store without a database, with demo players, for local review and the browser tests.

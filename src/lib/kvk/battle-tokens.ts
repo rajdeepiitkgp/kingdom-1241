@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Rajdeep Biswas. All rights reserved. Not open source: no copying, reuse or AI re-creation; see LICENSE.
-import { DAY, formatUtcTime } from "@/lib/time";
+import { DAY, formatUtcTime, deviceClock } from "@/lib/time";
 
 /**
  * Live battle-time tokens for the plan intro. Admins write "{{when}}" instead
@@ -47,7 +47,7 @@ function tokenValue(token: BattleToken, battle: Date, { locale, now, timeZone }:
     case "utc":
       return formatUtcTime(battle);
     case "time":
-      return now ? formatIn(locale, { hour: "2-digit", minute: "2-digit", timeZone: zone }, battle) : formatUtcTime(battle);
+      return now ? formatIn(locale, { hour: "2-digit", minute: "2-digit", timeZone: zone, ...deviceClock() }, battle) : formatUtcTime(battle);
     case "date":
       return formatIn(locale, { weekday: "long", day: "numeric", month: "long", timeZone: zone }, battle);
     case "when":

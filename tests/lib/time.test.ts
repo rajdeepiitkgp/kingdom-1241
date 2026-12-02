@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { DAY, formatLocalTime, formatUtcClock, formatUtcDate, formatUtcRange, formatUtcTime, HOUR, localTimeZone, MINUTE, nextDailyReset, pad2, splitDuration } from "@/lib/time";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { DAY, deviceClock, deviceUses12Hours, formatLocalDateTime, formatLocalTime, formatUtcClock, formatUtcDate, formatUtcRange, formatUtcTime, HOUR, localTimeZone, MINUTE, nextDailyReset, pad2, splitDuration } from "@/lib/time";
 
 describe("nextDailyReset", () => {
   it("is the next 00:00 UTC, never the current moment", () => {
@@ -45,5 +45,42 @@ describe("UTC formatters", () => {
   it("always returns a time zone name", () => {
     expect(typeof localTimeZone()).toBe("string");
     expect(localTimeZone().length).toBeGreaterThan(0);
+  });
+});
+
+describe("the device's clock style", () => {
+  const realFormat = Intl.DateTimeFormat;
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    Intl.DateTimeFormat = realFormat;
+  });
+  /** A browser whose own locale is `tag` (the server has no window, and no visitor). */
+  const browser = (tag: string) => {
+    vi.stubGlobal("window", {});
+    Intl.DateTimeFormat = function (locales?: string | string[], options?: Intl.DateTimeFormatOptions) {
+      return new realFormat(locales ?? tag, options);
+    } as unknown as typeof Intl.DateTimeFormat;
+  };
+  const at = new Date(2026, 11, 28, 14, 5);
+
+  it("is unknown on the server, so a local time keeps the language's own style there", () => {
+    expect(deviceUses12Hours()).toBeUndefined();
+    expect(deviceClock()).toEqual({});
+  });
+
+  it("is twelve hours on a North American device, whatever language the page is in", () => {
+    browser("en-US");
+    expect(deviceUses12Hours()).toBe(true);
+    expect(formatLocalTime(at, "de").replace(/[\u202f\u00a0]/g, " ")).toBe("02:05 PM");
+    expect(formatLocalDateTime(at, "en")).toMatch(/02:05\sPM$/);
+  });
+
+  it("is twenty-four hours on a European device, also on an English page", () => {
+    browser("pl-PL");
+    expect(deviceUses12Hours()).toBe(false);
+    expect(formatLocalTime(at, "en")).toBe("14:05");
+    expect(formatLocalDateTime(at, "en")).toMatch(/14:05$/);
+    // Midnight is 00:00, never 24:00.
+    expect(formatLocalTime(new Date(2026, 11, 28, 0, 0), "en")).toBe("00:00");
   });
 });

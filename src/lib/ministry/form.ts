@@ -3,7 +3,7 @@ import { isLocaleCode } from "@/lib/i18n/languages";
 import type { Buff, ScoringDay } from "@/lib/kvk/prep";
 import { GAME_NAME_MAX } from "@/lib/retro/config";
 import { isGovernorId, NO_ALLIANCE, normalizeGovernorId } from "@/lib/retro/form";
-import { AMOUNT_MAX, type Amounts, BUFF_FIELDS, cleanSlots, NO_AMOUNTS, type ResourceField, type Section, sectionScore, type SlotChoice, SPEEDUP_DAYS_MAX, speedupMinutes } from "./ministry";
+import { AMOUNT_MAX, type Amounts, BUFF_FIELDS, cleanSlots, NO_AMOUNTS, rankedSlots, type ResourceField, type Section, sectionScore, type SlotChoice, SPEEDUP_DAYS_MAX, speedupMinutes } from "./ministry";
 
 /**
  * Parsing of a ministry sign-up (pure, unit-tested): the player's form and
@@ -31,7 +31,7 @@ export const FIELD = {
   honeypot: "website",
   /** "on" when the player takes part in the section of that day. */
   join: (day: ScoringDay) => `join.${day}`,
-  /** One value per ticked button of the picker: its half-hour slots, comma-separated. */
+  /** The half-hour slots picked, comma-separated, in the player's order of preference (most wanted first). */
   slots: (day: ScoringDay) => `slots.${day}`,
   days: (buff: Buff) => `${buff}.days`,
   hours: (buff: Buff) => `${buff}.hours`,
@@ -46,6 +46,8 @@ export interface SignupSubmission {
   allianceTag: string | null;
   amounts: Amounts;
   slots: SlotChoice;
+  /** The same times per day in the player's order of preference; only the days the form was read for. */
+  order: SlotChoice;
   locale: string;
   /** The days past their deadline the player joins now, for one of the free appointments. */
   lateDays: ScoringDay[];
@@ -74,10 +76,15 @@ function count(form: Form, name: string, max: number, errors: SignupErrors): num
   return n;
 }
 
-/** The slots ticked for a day: every value is a comma-separated list of half-hour slots. */
-export function postedSlots(form: Form, day: ScoringDay): number[] {
+/** The slots picked for a day as posted, most wanted first: every value is a comma-separated list of half-hour slots. */
+export function postedOrder(form: Form, day: ScoringDay): number[] {
   const values = form.getAll(FIELD.slots(day)).flatMap((value) => (typeof value === "string" ? value.split(",") : []));
-  return cleanSlots(values.filter((value) => /^\d{1,2}$/.test(value.trim())).map((value) => Number(value)));
+  return rankedSlots(values.filter((value) => /^\d{1,2}$/.test(value.trim())).map((value) => Number(value)));
+}
+
+/** The slots picked for a day, in clock order. */
+export function postedSlots(form: Form, day: ScoringDay): number[] {
+  return cleanSlots(postedOrder(form, day));
 }
 
 export interface ParseSignupOptions {
@@ -124,6 +131,7 @@ export function parseSignupForm(form: Form, allianceTags: readonly string[], opt
 
   const amounts: Amounts = { ...NO_AMOUNTS };
   const slots: SlotChoice = {};
+  const order: SlotChoice = {};
   const lateDays: ScoringDay[] = [];
   for (const section of options.sections) {
     const fields = section.buffs.flatMap((buff) => [...BUFF_FIELDS[buff].resources, BUFF_FIELDS[buff].speedups]);
@@ -144,7 +152,10 @@ export function parseSignupForm(form: Form, allianceTags: readonly string[], opt
     }
     const picked = postedSlots(form, section.day);
     if (picked.length === 0) errors[FIELD.slots(section.day)] = "noSlots";
-    else slots[section.day] = picked;
+    else {
+      slots[section.day] = picked;
+      order[section.day] = postedOrder(form, section.day);
+    }
     if (late) lateDays.push(section.day);
     const fieldError = fields.some((field) => field in errors) || section.buffs.some((buff) => FIELD.days(buff) in errors || FIELD.hours(buff) in errors);
     if (!fieldError && sectionScore(section, amounts) === 0) errors[FIELD.join(section.day)] = "noAmount";
@@ -153,7 +164,7 @@ export function parseSignupForm(form: Form, allianceTags: readonly string[], opt
 
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   const locale = text(form, FIELD.locale);
-  return { ok: true, value: { governorId, gameName, allianceTag, amounts, slots, locale: isLocaleCode(locale) ? locale : "en", lateDays } };
+  return { ok: true, value: { governorId, gameName, allianceTag, amounts, slots, order, locale: isLocaleCode(locale) ? locale : "en", lateDays } };
 }
 
 /** A device key as the form sends it: 32 to 64 hex characters, made by the browser. */

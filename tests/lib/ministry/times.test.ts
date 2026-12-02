@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import type { PrepSchedule } from "@/lib/kvk/prep";
 import { sectionsFor, type SlotChoice } from "@/lib/ministry/ministry";
-import { type BuffTimes, changedDays, moveToken, nextTimes, parseBuffTimes, planMove, slotsFromTimes, timesFromSlots, timesOf } from "@/lib/ministry/times";
+import { type BuffTimes, changedDays, inOrder, moveToken, nextTimes, orderFromTimes, orderOf, parseBuffTimes, planMove, slotsFromTimes, timesFromSlots, timesOf } from "@/lib/ministry/times";
 
 const SPLIT: PrepSchedule = { construction: 1, research: 2 };
 const SWAPPED: PrepSchedule = { construction: 2, research: 1 };
@@ -19,7 +19,7 @@ describe("times per buff", () => {
   it("reads a stored value tolerantly", () => {
     expect(parseBuffTimes(null)).toBeNull();
     expect(parseBuffTimes([1])).toBeNull();
-    expect(parseBuffTimes({ construction: [3, 3, 2, 99], research: "x", nonsense: [1], training: [] })).toEqual({ construction: [2, 3] });
+    expect(parseBuffTimes({ construction: [3, 3, 2, 99], research: "x", nonsense: [1], training: [] })).toEqual({ construction: [3, 2] });
   });
 
   it("gives every buff of a day that day's times, and a shared day both buffs' times together", () => {
@@ -119,5 +119,57 @@ describe("the council moves the buff days", () => {
     const sections = sectionsFor(SPLIT);
     const entry = { slots: both.slots, times: nextTimes(null, both.slots, sections) };
     expect(nextTimes(entry, { 1: [4, 5] }, sections)).toEqual({ construction: [4, 5] });
+  });
+});
+
+describe("the order of preference", () => {
+  const split = sectionsFor(SPLIT);
+  const merged = sectionsFor(MERGED);
+
+  it("is the order of a buff's stored times, and the day's times stay a sorted set", () => {
+    const times: BuffTimes = { construction: [40, 3, 12], research: [9, 8] };
+    expect(slotsFromTimes(times, split)).toEqual({ 1: [3, 12, 40], 2: [8, 9] });
+    expect(orderFromTimes(times, split)).toEqual({ 1: [40, 3, 12], 2: [9, 8] });
+  });
+
+  it("on a shared day lists the first buff's order, then what the second adds", () => {
+    expect(orderFromTimes({ construction: [40, 3], research: [9, 40, 8] }, merged)).toEqual({ 1: [40, 3, 9, 8] });
+  });
+
+  it("an entry from before the order was kept counts in clock order", () => {
+    expect(orderOf({ times: null, slots: { 1: [3, 12, 40] } }, split)).toEqual({ 1: [3, 12, 40] });
+    // Stored times that no longer give the entry's slots (an older deploy saved since) are read from the slots.
+    expect(orderOf({ times: { construction: [40, 3] }, slots: { 1: [3, 12, 40] } }, split)).toEqual({ 1: [3, 12, 40] });
+  });
+
+  it("a save stores each buff's times in the order the form posted", () => {
+    expect(nextTimes(null, { 1: [3, 12, 40] }, split, { 1: [40, 3, 12] })).toEqual({ construction: [40, 3, 12] });
+    // A time the posted order leaves out goes last; one that isn't among the day's times is ignored.
+    expect(nextTimes(null, { 1: [3, 12, 40] }, split, { 1: [40, 7] })).toEqual({ construction: [40, 3, 12] });
+  });
+
+  it("a new order of the same times is saved; a save without an order keeps the one stored", () => {
+    const entry = { slots: { 1: [3, 12, 40] }, times: { construction: [40, 3, 12] } as BuffTimes };
+    expect(nextTimes(entry, entry.slots, split, { 1: [12, 40, 3] })).toEqual({ construction: [12, 40, 3] });
+    expect(nextTimes(entry, entry.slots, split)).toEqual({ construction: [40, 3, 12] });
+    expect(nextTimes(entry, entry.slots, split, { 1: [40, 3, 12] })).toEqual({ construction: [40, 3, 12] });
+  });
+
+  it("on a shared day an unchanged save keeps each buff's own times and order", () => {
+    const entry = { slots: { 1: [3, 8, 9, 40] }, times: { construction: [40, 3], research: [9, 8] } as BuffTimes };
+    expect(nextTimes(entry, entry.slots, merged, { 1: [40, 3, 9, 8] })).toEqual(entry.times);
+    // Re-ranked on the shared day: one order, which then counts for both buffs.
+    expect(nextTimes(entry, entry.slots, merged, { 1: [9, 40, 3, 8] })).toEqual({ construction: [9, 40, 3, 8], research: [9, 40, 3, 8] });
+  });
+
+  it("follows the buff when the council moves the buff days", () => {
+    const { entries } = move([{ id: "a", slots: { 1: [3, 40], 2: [8, 9] }, times: { construction: [40, 3], research: [9, 8] } }], SPLIT, SWAPPED);
+    expect(entries[0].slots).toEqual({ 1: [8, 9], 2: [3, 40] });
+    expect(orderOf(entries[0], sectionsFor(SWAPPED))).toEqual({ 1: [9, 8], 2: [40, 3] });
+  });
+
+  it("inOrder puts a day's times into a wanted order", () => {
+    expect(inOrder([3, 12, 40], [40, 12])).toEqual([40, 12, 3]);
+    expect(inOrder([3, 12, 40], undefined)).toEqual([3, 12, 40]);
   });
 });
