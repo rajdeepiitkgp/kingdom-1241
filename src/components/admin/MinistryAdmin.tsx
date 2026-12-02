@@ -10,7 +10,7 @@ import { useSubmitInTransition } from "@/components/ui/useSubmitInTransition";
 import { type ActionState, IDLE_STATE } from "@/lib/admin/action-state";
 import { assignMinistryDay, type EntryLookup, lookupMinistryEntryGovernor, placeMinistryEntry, publishMinistryDay, shiftMinistryEntry, removeAllMinistryEntries, removeMinistryEntry, saveMinistryEntry, saveMinistryRound, setMinistryEntryDisabled } from "@/lib/admin/ministry-actions";
 import type { AdminSignup } from "@/lib/admin/ministry-data";
-import { BUFF_NAME, RESOURCE_NAME, sectionName } from "@/lib/admin/ministry-labels";
+import { BUFF_NAME, RESOURCE_NAME, sectionName, wantsLine } from "@/lib/admin/ministry-labels";
 import type { ScoringDay } from "@/lib/kvk/prep";
 import type { AppointmentSource } from "@/lib/ministry/assign";
 import { FIELD } from "@/lib/ministry/form";
@@ -317,6 +317,8 @@ function SignupRow({
               .join(", ")}{" "}
             UTC
           </span>
+          {/* Only when the player's order says more than the clock does. */}
+          {wantsLine(signup.order[entry.day] ?? []) && <span className="block tabular">{wantsLine(signup.order[entry.day] ?? [])}</span>}
         </p>
       ))}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-3" data-tour="ministry-admin-actions">
@@ -397,16 +399,34 @@ function MoveForm({ placement, players, locale }: { placement: Placement; player
           {/* Keyed on the player and their stored time: the dropdown opens on where they are now. */}
           <select key={`${id}:${held?.slot ?? "none"}`} id="move-slot" name="slot" className="input select-chevron tabular" defaultValue={held ? String(held.slot) : ""} disabled={!player}>
             <option value="">No appointment</option>
-            {Array.from({ length: SLOTS_PER_DAY }, (_, slot) => {
-              const holder = placement.takenBy[slot];
-              const taken = holder !== undefined && held?.slot !== slot;
-              return (
-                <option key={slot} value={slot} disabled={taken}>
-                  {slotLabel(slot)}
-                  {taken ? ` · ${holder}` : own.has(slot) ? " · picked by the player" : ""}
-                </option>
-              );
-            })}
+            {/* The player's own times first, in the order they want them: a move by hand can still honour it. */}
+            {player && player.own.length > 0 && (
+              <optgroup label="The player's times, most wanted first">
+                {player.own.map((slot, index) => {
+                  const holder = placement.takenBy[slot];
+                  const taken = holder !== undefined && held?.slot !== slot;
+                  return (
+                    <option key={slot} value={slot} disabled={taken}>
+                      {slotLabel(slot)} · {choiceLabel(index + 1)}
+                      {taken ? ` · ${holder}` : ""}
+                    </option>
+                  );
+                })}
+              </optgroup>
+            )}
+            <optgroup label={player && player.own.length > 0 ? "Other times" : "Times"}>
+              {Array.from({ length: SLOTS_PER_DAY }, (_, slot) => {
+                if (own.has(slot)) return null;
+                const holder = placement.takenBy[slot];
+                const taken = holder !== undefined && held?.slot !== slot;
+                return (
+                  <option key={slot} value={slot} disabled={taken}>
+                    {slotLabel(slot)}
+                    {taken ? ` · ${holder}` : ""}
+                  </option>
+                );
+              })}
+            </optgroup>
           </select>
         </Field>
       </div>
@@ -426,7 +446,7 @@ export interface RosterPlayer {
   id: string;
   /** `[TAG] Name`. */
   name: string;
-  /** The slots the player picked. */
+  /** The slots the player picked, most wanted first. */
   own: number[];
 }
 

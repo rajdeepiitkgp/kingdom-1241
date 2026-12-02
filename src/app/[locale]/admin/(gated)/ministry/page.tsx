@@ -95,7 +95,7 @@ async function Ministry({ locale, searchParams }: { locale: string; searchParams
     return { governorId: row.signup.governorId, choice: wanted.length > 1 ? wanted.indexOf(slot) + 1 : undefined, brings: parts.join(" · "), score: inPoints ? `${number.format(row.score)} points` : speedupLabel(row.signup.amounts.trainingMinutes) };
   };
   const cells: Array<RosterCell | null> = rosterOf(plan, section.day).map((held) => (held ? { name: names.get(held.signupId) ?? "", source: held.source, id: held.signupId, ...brings(held.signupId, held.slot) } : null));
-  const players: RosterPlayer[] = ranked.map(({ signup }) => ({ id: signup.id, name: fullName(signup), own: signup.slots[section.day] ?? [] }));
+  const players: RosterPlayer[] = ranked.map(({ signup }) => ({ id: signup.id, name: fullName(signup), own: signup.order[section.day] ?? signup.slots[section.day] ?? [] }));
   const placedIds = new Set(plan.map((held) => held.signupId));
   const unplaced = mode === "waiting" ? [] : ranked.filter(({ signup }) => !placedIds.has(signup.id)).map(({ signup }) => fullName(signup));
   const placement: Placement | undefined =
