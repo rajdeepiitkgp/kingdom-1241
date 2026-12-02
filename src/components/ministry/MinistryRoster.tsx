@@ -7,6 +7,7 @@ import { useState, useTransition } from "react";
 import { format, type Dictionary } from "@/lib/i18n/dictionary";
 import type { Buff, ScoringDay } from "@/lib/kvk/prep";
 import { findMinistryAppointments, type FindState } from "@/lib/ministry/actions";
+import { deviceUses12Hours, localSlotRange } from "@/lib/ministry/local-time";
 import { SLOT_MINUTES, slotLabel } from "@/lib/ministry/ministry";
 import { isGovernorId, normalizeGovernorId } from "@/lib/retro/form";
 import { MINUTE } from "@/lib/time";
@@ -31,13 +32,16 @@ export interface RosterDay {
   cells: Array<string | null>;
 }
 
-/** A half-hour in the visitor's own time ("10:30–11:00", with the weekday when it is another day there than in UTC), or null where the browser can't say. */
-function localRange(dayStart: number, slot: number, locale: string): string | null {
+/**
+ * A half-hour in the visitor's own time, written the way their device writes times ("10:30–11:00", or
+ * "10:30 – 11:00 AM" on a twelve-hour device), with the weekday when it is another day there than in UTC;
+ * null where the browser can't say.
+ */
+function localRange(dayStart: number, slot: number, locale: string, hour12: boolean): string | null {
   try {
     const from = new Date(dayStart + slot * SLOT_MINUTES * MINUTE);
-    const to = new Date(from.getTime() + SLOT_MINUTES * MINUTE);
-    const time = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", hourCycle: "h23", numberingSystem: "latn" });
-    const range = `${time.format(from)}–${time.format(to)}`;
+    const range = localSlotRange(dayStart, slot, 1, locale, hour12);
+    if (!range) return null;
     return from.getDay() === from.getUTCDay() ? range : `${new Intl.DateTimeFormat(locale, { weekday: "short" }).format(from)} ${range}`;
   } catch {
     return null;
@@ -62,6 +66,9 @@ export function MinistryRoster({
   dict: Dictionary;
   locale: string;
 }) {
+  const hour12 = hydrated && deviceUses12Hours();
+  // Times with AM and PM are about half as long again: their own column needs a wider table.
+  const wide = hour12;
   const [chosen, setChosen] = useState<ScoringDay | null>(null);
   const [query, setQuery] = useState("");
   const [onlyFree, setOnlyFree] = useState(false);
@@ -178,7 +185,7 @@ export function MinistryRoster({
                 {dict["ministry.roster.col.utc"]}
               </th>
               {hydrated && (
-                <th scope="col" className="hidden py-2 pe-3 text-start @[17rem]:table-cell">
+                <th scope="col" className={clsx("hidden py-2 pe-3 text-start", wide ? "@[26rem]:table-cell" : "@[17rem]:table-cell")}>
                   {dict["ministry.roster.col.local"]}
                 </th>
               )}
@@ -189,22 +196,25 @@ export function MinistryRoster({
           </thead>
           <tbody>
             {rows.map(({ name, slot }) => {
-              const local = hydrated ? localRange(shown.start, slot, locale) : null;
+              const local = hydrated ? localRange(shown.start, slot, locale, hour12) : null;
               const marked = name !== null && (mine.has(slot) || matches(name, slot));
               return (
                 <tr key={slot} className={clsx("border-b border-line/60", name === null ? "bg-danger-soft" : marked && "bg-primary-soft")}>
                   {/* The direction sits on the text, not the cell: a cell's own direction would put its end padding on the wrong side in Arabic. */}
                   <td className="py-2 ps-2 pe-3 font-black whitespace-nowrap text-ink tabular">
                     <span dir="ltr">{slotLabel(slot)}</span>
-                    {/* Where three columns don't fit (a phone at the largest text size) the visitor's time sits under the UTC time, with its name: a bare time there would read as the end. */}
+                    {/* Where three columns don't fit (a phone at the largest text size, or any phone with AM and PM times) the visitor's time sits under the UTC time, with its name: a bare time there would read as the end. */}
                     {local && (
-                      <span className="block text-xs font-semibold text-ink-muted @[17rem]:hidden">
-                        {dict["ministry.roster.col.local"]} <span dir="ltr">{local}</span>
+                      <span className={clsx("block text-xs font-semibold text-ink-muted", wide ? "@[26rem]:hidden" : "@[17rem]:hidden")}>
+                        {dict["ministry.roster.col.local"]}{" "}
+                        <span dir="ltr" className={wide ? "block" : undefined}>
+                          {local}
+                        </span>
                       </span>
                     )}
                   </td>
                   {hydrated && (
-                    <td className="hidden py-2 pe-3 font-semibold whitespace-nowrap text-ink-muted tabular @[17rem]:table-cell">
+                    <td className={clsx("hidden py-2 pe-3 font-semibold whitespace-nowrap text-ink-muted tabular", wide ? "@[26rem]:table-cell" : "@[17rem]:table-cell")}>
                       <span dir="ltr">{local ?? "—"}</span>
                     </td>
                   )}

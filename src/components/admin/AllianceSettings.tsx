@@ -10,6 +10,7 @@ import { nextAllianceColor, POWER_HINT } from "@/lib/alliances/forms";
 import type { MightPulseAlliance } from "@/lib/alliances/mightpulse-data";
 import { BATTLE_ALLIANCE_TAGS, DAILY_SYNC_UTC, heldForReview, homeRanking, TOP_ALLIANCES } from "@/lib/alliances/sync-plan";
 import { useSubmitInTransition } from "@/components/ui/useSubmitInTransition";
+import { useConfirmedSubmit } from "./ConfirmDialog";
 import { Field, Notice } from "./ui";
 
 /** The owner's alliances: synced from MightPulse every day, typed by hand while it is down. */
@@ -95,6 +96,7 @@ function sourceLine(alliance: OwnerAlliance): string {
 }
 
 function AllianceRow({ alliance, ranking, locale }: { alliance: OwnerAlliance; ranking: MightPulseAlliance[]; locale: string }) {
+  const { guard, element: confirmElement } = useConfirmedSubmit();
   const [editing, setEditing] = useState(false);
   const [showState, showAction, showing] = useActionState<ActionState, FormData>(setAllianceShown, IDLE_STATE);
   const [removeState, removeAction, removing] = useActionState<ActionState, FormData>(removeAlliance, IDLE_STATE);
@@ -135,9 +137,7 @@ function AllianceRow({ alliance, ranking, locale }: { alliance: OwnerAlliance; r
         </form>
         <form
           action={removeAction}
-          onSubmit={(event) => {
-            if (!window.confirm(`Remove [${alliance.tag}] ${alliance.name} from the list and from Home?`)) event.preventDefault();
-          }}
+          onSubmit={(event) => guard(event, `Remove [${alliance.tag}] ${alliance.name}?`, "Remove", "It leaves the alliance list and Home.")}
         >
           <input type="hidden" name="locale" value={locale} />
           <input type="hidden" name="id" value={alliance.id} />
@@ -145,6 +145,7 @@ function AllianceRow({ alliance, ranking, locale }: { alliance: OwnerAlliance; r
             Remove
           </button>
         </form>
+        {confirmElement}
       </div>
       <Notice state={showState} className="ms-7" />
       <Notice state={removeState} className="ms-7" />

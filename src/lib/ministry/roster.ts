@@ -6,6 +6,7 @@ import { dayStart } from "@/lib/kvk/prep";
 import { assignDay, lateSlots } from "./assign";
 import { rankSection, sectionOn, sectionState } from "./ministry";
 import type { MinistryRound } from "./state";
+import { orderOf } from "./times";
 import { type AssignOutcome, type MinistryStore, ministryMemory, NO_ROSTER, type RoundRoster } from "./store";
 
 export { publishedRoster } from "./store";
@@ -47,7 +48,7 @@ export async function runAssignment(store: MinistryStore, round: MinistryRound, 
   if (!section) return { outcome: "unavailable", placed: 0, unplaced: 0 };
   const [signups, roster] = await Promise.all([store.list(round.key), store.roster(round.key)]);
   if (!roster.available) return { outcome: "unavailable", placed: 0, unplaced: 0 };
-  const plan = assignDay(day, rankSection(signups, section), roster.appointments);
+  const plan = assignDay(day, rankSection(signups, section), roster.appointments, (signup) => orderOf(signup, round.sections)[day]);
   const rows = plan.appointments.filter((held) => held.source === "auto").map(({ signupId, slot }) => ({ signupId, slot }));
   const outcome = await store.assign(round.key, day, rows, first);
   return { outcome, placed: rows.length, unplaced: plan.unplaced.length };

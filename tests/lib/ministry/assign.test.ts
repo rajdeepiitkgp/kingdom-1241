@@ -91,6 +91,98 @@ describe("assignSlots", () => {
   });
 });
 
+/**
+ * The best placing for the top of the list, by trying every one: the players in `ids` (who all get a slot), each with
+ * the most wanted slot that still leaves room for everyone after them. Null when they can't all be placed.
+ */
+function bestByPreference(candidates: readonly Candidate[], ids: ReadonlySet<string>, used = new Set<number>(), from = 0): number[] | null {
+  if (from === candidates.length) return [];
+  const candidate = candidates[from];
+  if (!ids.has(candidate.id)) return bestByPreference(candidates, ids, used, from + 1);
+  for (const slot of candidate.slots) {
+    if (used.has(slot)) continue;
+    used.add(slot);
+    const rest = bestByPreference(candidates, ids, used, from + 1);
+    used.delete(slot);
+    if (rest) return [slot, ...rest];
+  }
+  return null;
+}
+
+describe("assignSlots: the times players want most", () => {
+  it("gives a player their most wanted time, not their earliest", () => {
+    expect(assignSlots([c("a", 30, 4, 10)]).get("a")).toBe(30);
+  });
+
+  it("the higher score gets the time both want most; the lower one their next choice", () => {
+    const given = assignSlots([c("high", 20, 21), c("low", 20, 22)]);
+    expect(given.get("high")).toBe(20);
+    expect(given.get("low")).toBe(22);
+  });
+
+  it("a favourite never costs a lower player their place", () => {
+    // high wants 20 most, but low can only come at 20: high takes the second choice.
+    const given = assignSlots([c("high", 20, 21), c("low", 20)]);
+    expect(given.get("high")).toBe(21);
+    expect(given.get("low")).toBe(20);
+  });
+
+  it("moves a chain of lower players to make room for a favourite, when each has another time", () => {
+    // a wants 2 most. b holds it after the first pass and can go to 3 only if c moves on to 4.
+    const given = assignSlots([c("a", 2, 1), c("b", 2, 3), c("c", 3, 4)]);
+    expect([...given].sort()).toEqual([
+      ["a", 2],
+      ["b", 3],
+      ["c", 4],
+    ]);
+  });
+
+  it("a settled higher player is never moved for a lower player's favourite", () => {
+    const given = assignSlots([c("a", 5, 6), c("b", 5, 6), c("d", 6, 5, 7)]);
+    expect(given.get("a")).toBe(5);
+    expect(given.get("b")).toBe(6);
+    expect(given.get("d")).toBe(7);
+  });
+
+  it("times in clock order count earliest first, as before preferences existed", () => {
+    const given = assignSlots([c("a", 3, 8, 9), c("b", 3, 4)]);
+    expect(given.get("a")).toBe(3);
+    expect(given.get("b")).toBe(4);
+  });
+
+  it("places the same players as without preferences, and each the best the list above them allows, on many small days", () => {
+    let seed = 11;
+    const random = () => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed / 2147483648;
+    };
+    for (let round = 0; round < 300; round++) {
+      const candidates = Array.from({ length: 1 + Math.floor(random() * 6) }, (_, index) => {
+        const slots = [0, 1, 2, 3, 4].filter(() => random() < 0.5);
+        // A random order of preference.
+        for (let i = slots.length - 1; i > 0; i--) {
+          const j = Math.floor(random() * (i + 1));
+          [slots[i], slots[j]] = [slots[j], slots[i]];
+        }
+        return c(`p${index}`, ...slots);
+      });
+      const given = assignSlots(candidates);
+      const sorted = candidates.map((candidate) => c(candidate.id, ...[...candidate.slots].sort((a, b) => a - b)));
+      // Who gets in doesn't depend on anyone's order.
+      expect([...given.keys()].sort()).toEqual([...assignSlots(sorted).keys()].sort());
+      expect(given.size).toBe(mostFilled(candidates));
+      const placed = candidates.filter((candidate) => given.has(candidate.id));
+      expect(placed.map((candidate) => given.get(candidate.id))).toEqual(bestByPreference(candidates, new Set(given.keys())));
+    }
+  });
+
+  it("leaves taken slots alone in the second pass too", () => {
+    const given = assignSlots([c("a", 0, 1), c("b", 1, 2)], new Set([0]));
+    expect(given.get("a")).toBe(1);
+    expect(given.get("b")).toBe(2);
+  });
+});
+
 const CONSTRUCTION: Section = { day: 1, buffs: ["construction"] };
 
 function signup(id: string, truegold: number, slots: number[], extra: Partial<Signup> = {}): Signup {
@@ -214,13 +306,14 @@ describe("the roster", () => {
 });
 
 describe("firstFreeOwn", () => {
-  it("gives the earliest free time among the player's own, or null", () => {
+  it("gives the most wanted free time among the player's own (the list is in their order), or null", () => {
     const held = [
       { day: 2 as const, slot: 8 },
       { day: 2 as const, slot: 9 },
       { day: 1 as const, slot: 10 },
     ];
-    expect(firstFreeOwn(held, 2, [24, 9, 10, 8])).toBe(10);
+    expect(firstFreeOwn(held, 2, [24, 9, 10, 8])).toBe(24);
+    expect(firstFreeOwn(held, 2, [8, 9, 10, 24])).toBe(10);
     expect(firstFreeOwn(held, 2, [8, 9])).toBeNull();
     expect(firstFreeOwn(held, 2, [])).toBeNull();
     expect(firstFreeOwn(held, 1, [8])).toBe(8);
@@ -260,9 +353,9 @@ describe("late sign-ups", () => {
     expect(lateSlots(published, published, 1, early)).toHaveLength(46);
   });
 
-  it("tries the free half-hours inside the times picked, earliest first", () => {
-    // A two-hour block 00:00–02:00 (slots 0–3) with one half-hour left, and a later block.
-    expect(lateCandidates([3, 5, 6, 7, 8], [8, 9, 10, 11, 0, 1, 2, 3])).toEqual([3, 8]);
+  it("tries the free half-hours inside the times picked, in the player's order", () => {
+    expect(lateCandidates([3, 5, 6, 7, 8], [8, 9, 10, 11, 0, 1, 2, 3])).toEqual([8, 3]);
+    expect(lateCandidates([3, 5, 6, 7, 8], [0, 1, 2, 3, 8, 9, 10, 11])).toEqual([3, 8]);
     expect(lateCandidates([3, 5], [0, 1, 2])).toEqual([]);
     // One button per half-hour: the pick is the appointment.
     expect(lateCandidates([3, 5, 6], [5])).toEqual([5]);

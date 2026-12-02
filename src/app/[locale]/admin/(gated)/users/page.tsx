@@ -90,7 +90,8 @@ async function Users({ locale, searchParams }: { locale: string; searchParams: P
                     <DeleteForm
                       action={removeAccount}
                       hidden={{ locale, id: profile.id }}
-                      confirmText={`Remove the account of ${formatGameName(profile.gameName, profile.allianceTag) ?? profile.displayName}? They can sign in again later, but with no access.`}
+                      confirmText={`Remove the account of ${formatGameName(profile.gameName, profile.allianceTag) ?? profile.displayName}?`}
+                      confirmDetail="Their role is gone at once. They can sign in again later, but without access."
                       label="Remove"
                     />
                   )}
@@ -120,7 +121,8 @@ async function Users({ locale, searchParams }: { locale: string; searchParams: P
                   <DeleteForm
                     action={deleteGrant}
                     hidden={{ locale, id: grant.id }}
-                    confirmText="Remove this pre-authorisation? Accounts that already have the role keep it."
+                    confirmText={`Remove the pre-authorisation for ${grant.discordUsername ? `@${grant.discordUsername}` : grant.email}?`}
+                      confirmDetail={`They will no longer get the role “${ROLE_LABELS[grant.role]}” when they sign in. If they have signed in already, they keep it: change it under Accounts above.`}
                     label="Remove"
                   />
                 ) : (

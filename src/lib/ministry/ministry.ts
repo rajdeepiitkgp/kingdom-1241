@@ -23,7 +23,7 @@ export const SLOTS_PER_DAY = (24 * 60) / SLOT_MINUTES;
  * stored per half-hour slot whatever this says, so changing it to 30 (one
  * button per appointment) or 60 needs no data change.
  */
-export const PICK_MINUTES: 30 | 60 | 120 = 120;
+export const PICK_MINUTES: 30 | 60 | 120 = 30;
 
 /** The picker's buttons: each the half-hour slots it stands for, in day order. */
 export function pickBlocks(pickMinutes: number = PICK_MINUTES): number[][] {
@@ -40,6 +40,11 @@ export const isSlot = (value: unknown): value is number => Number.isInteger(valu
 /** Sorted, without doubles or anything that isn't a slot. */
 export function cleanSlots(values: Iterable<unknown>): number[] {
   return [...new Set([...values].filter(isSlot))].sort((a, b) => a - b);
+}
+
+/** The same without sorting: a player's times in the order they want them, most wanted first. */
+export function rankedSlots(values: Iterable<unknown>): number[] {
+  return [...new Set([...values].filter(isSlot))];
 }
 
 /** `"05:00"` for slot 10; slot 48 is `"24:00"`, the end of the last one. */

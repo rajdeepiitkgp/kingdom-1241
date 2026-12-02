@@ -233,7 +233,8 @@ async function Results({ locale, params, searchParams }: { locale: string; param
           <DeleteForm
             action={deleteAllResponses}
             hidden={{ locale, planId: retro.planId }}
-            confirmText={`Delete all ${responses.length} responses for "${title}"? Export them first if you want to keep them. This cannot be undone.`}
+            confirmText={`Delete all ${responses.length} responses for “${title}”?`}
+                      confirmDetail="Export them first if you want to keep them. This can't be undone."
             label={`Delete all ${responses.length} responses`}
           />
         </AdminSection>
@@ -378,7 +379,7 @@ function ResponseCard({
         <DeleteForm
           action={deleteResponse}
           hidden={{ locale, planId, id: r.id, page: String(view.page), size: String(view.size), names: view.namesHidden ? "hidden" : "" }}
-          confirmText="Delete this response? This cannot be undone."
+          confirmText="Delete this response?"
         />
       </div>
     </li>

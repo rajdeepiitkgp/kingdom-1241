@@ -7,14 +7,14 @@ import { checkAccess, type CurrentUser } from "@/lib/auth/server";
 import { getAlliances, getSettings } from "@/lib/data";
 import { FIELD, parseSignupForm, type SignupErrorCode } from "@/lib/ministry/form";
 import { draftChanges, firstFreeOwn, placementProblem } from "@/lib/ministry/assign";
-import { CLOSED_ROUND, deadlineFor, isScoringDay, joined, MAX_SIGNUPS_PER_ROUND, parseRoundSettingsForm, roundsClosedBy, sectionOn, slotLabel, SLOTS_PER_DAY, withRoundSettings } from "@/lib/ministry/ministry";
+import { CLOSED_ROUND, deadlineFor, isScoringDay, joined, MAX_SIGNUPS_PER_ROUND, parseRoundSettingsForm, roundsClosedBy, sectionOn, slotLabel, type SlotChoice, SLOTS_PER_DAY, withRoundSettings } from "@/lib/ministry/ministry";
 import { closedDays, runAssignment } from "@/lib/ministry/roster";
 import { ministryRounds } from "@/lib/ministry/state";
 import { isGovernorId, normalizeGovernorId } from "@/lib/retro/form";
 import type { GovernorProfile } from "@/lib/retro/governor";
 import { lookupGovernor, mightPulseConfigured } from "@/lib/retro/mightpulse";
 import { ministryMemory, type MinistryStore, ministryStore, type StoredSignup } from "@/lib/ministry/store";
-import { nextTimes } from "@/lib/ministry/times";
+import { nextTimes, orderOf } from "@/lib/ministry/times";
 import { actionLogger, denied, failed, invalid } from "./action-helpers";
 import type { ActionState } from "./action-state";
 import { audit } from "./audit";
@@ -126,7 +126,7 @@ export async function lookupMinistryEntryGovernor(rawId: string): Promise<EntryL
 
 /**
  * An entry a moderator added, changed or put back after a day's appointments were given out: on every such day the
- * player takes part in and holds no appointment, they get the earliest free time among their own. Nobody else moves
+ * player takes part in and holds no appointment, they get the free time they want most among their own. Nobody else moves
  * (the roster is out), so a day without a free time of theirs is named for the moderator to settle by hand.
  * Returns the sentence for the notice ("" when no day is given out yet). Never throws.
  */
@@ -134,16 +134,19 @@ async function placeAfterwards(store: MinistryStore, signup: StoredSignup, days:
   try {
     if (signup.disabled) return "";
     const roster = await store.roster(signup.round);
+    const { rounds } = await ministryRounds(new Date(), store);
+    const sections = rounds.find((round) => round.key === signup.round)?.sections;
+    const order: SlotChoice = sections ? orderOf(signup, sections) : {};
     const placed: string[] = [];
     const none: number[] = [];
     for (const day of days) {
       if (!isScoringDay(day) || !roster.assignedAt[day] || (signup.slots[day]?.length ?? 0) === 0) continue;
       if (roster.appointments.some((held) => held.day === day && held.signupId === signup.id)) continue;
-      const slot = firstFreeOwn(roster.appointments, day, signup.slots[day] ?? []);
+      const slot = firstFreeOwn(roster.appointments, day, order[day] ?? signup.slots[day] ?? []);
       if (slot !== null && (await store.place(signup.round, day, signup.id, slot, "auto")) === "ok") placed.push(`Day ${day} ${slotLabel(slot)} UTC`);
       else none.push(day);
     }
-    return `${placed.length > 0 ? ` The appointments of ${placed.length === 1 ? "that day are" : "those days are"} given out already, so the player got the earliest free time among their own: ${placed.join(", ")}.` : ""}${none.length > 0 ? ` On Day ${none.join(" and Day ")} none of their times is free: move them by hand in that day's table.` : ""}`;
+    return `${placed.length > 0 ? ` The appointments of ${placed.length === 1 ? "that day are" : "those days are"} given out already, so the player got the free time they want most among their own: ${placed.join(", ")}.` : ""}${none.length > 0 ? ` On Day ${none.join(" and Day ")} none of their times is free: move them by hand in that day's table.` : ""}`;
   } catch {
     return " Their appointment could not be set; use Assign again on the day's tab.";
   }
@@ -174,7 +177,7 @@ export async function saveMinistryEntry(_previous: ActionState, formData: FormDa
 
     if (existing) {
       const nameChanged = entry.gameName !== existing.gameName || entry.allianceTag !== existing.allianceTag;
-      await store.update(existing.id, { gameName: entry.gameName, allianceTag: entry.allianceTag, verified: existing.verified && !nameChanged, amounts: entry.amounts, slots: entry.slots, times: nextTimes(existing, entry.slots, round.sections) });
+      await store.update(existing.id, { gameName: entry.gameName, allianceTag: entry.allianceTag, verified: existing.verified && !nameChanged, amounts: entry.amounts, slots: entry.slots, times: nextTimes(existing, entry.slots, round.sections, entry.order) });
       // A day the player no longer takes part in gives its appointment back.
       await store.unplace(existing.id, round.sections.map((section) => section.day).filter((day) => (entry.slots[day]?.length ?? 0) === 0));
       await record(access.user, "ministry.signup_edit", existing.id, { round: round.key, name: entry.gameName, before: { amounts: existing.amounts, slots: existing.slots }, after: { amounts: entry.amounts, slots: entry.slots } });
@@ -196,7 +199,7 @@ export async function saveMinistryEntry(_previous: ActionState, formData: FormDa
       power: confirmed ? (profile.power ?? null) : null,
       amounts: entry.amounts,
       slots: entry.slots,
-      times: nextTimes(null, entry.slots, round.sections),
+      times: nextTimes(null, entry.slots, round.sections, entry.order),
       locale: "en",
       deviceHash: null,
     });

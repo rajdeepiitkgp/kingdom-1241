@@ -95,7 +95,8 @@ async function Rules({ locale, searchParams }: { locale: string; searchParams: L
                 <DeleteForm
                   action={deleteRuleTopic}
                   hidden={{ locale, id: topic.id }}
-                  confirmText={`Delete the topic “${pick(topic.title, "en")}” and its ${topic.rules.length} rules in every language? This can't be undone.`}
+                  confirmText={`Delete the topic “${pick(topic.title, "en")}”?`}
+                      confirmDetail={`Its ${topic.rules.length} rules are deleted with it, in every language. This can't be undone.`}
                 />
               </div>
             </div>
@@ -124,7 +125,7 @@ async function Rules({ locale, searchParams }: { locale: string; searchParams: L
                       <Link href={adminPath(locale, `/rules/${rule.id}`)} className="btn-ghost btn-sm">
                         Edit
                       </Link>
-                      <DeleteForm action={deleteRule} hidden={{ locale, id: rule.id }} confirmText={`Delete the rule “${pick(rule.title, "en")}” in every language? This can't be undone.`} />
+                      <DeleteForm action={deleteRule} hidden={{ locale, id: rule.id }} confirmText={`Delete the rule “${pick(rule.title, "en")}”?`} confirmDetail="It is removed in every language. This can't be undone." />
                     </div>
                   </li>
                 ))}

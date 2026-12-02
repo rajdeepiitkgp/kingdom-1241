@@ -102,7 +102,8 @@ async function PlanList({ locale, searchParams }: { locale: string; searchParams
                     <DeleteForm
                       action={deletePlan}
                       hidden={{ locale, id: plan.id }}
-                      confirmText={`Delete "${title}" with all its instructions, coordinators, formations, rally leaders, checklist and player feedback? This cannot be undone.`}
+                      confirmText={`Delete the battle plan “${title}”?`}
+                      confirmDetail="Its instructions, coordinators, formations, rally leaders, checklist and player feedback are deleted with it. This can't be undone."
                     />
                   )}
                 </div>

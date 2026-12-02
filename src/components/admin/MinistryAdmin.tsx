@@ -10,12 +10,13 @@ import { useSubmitInTransition } from "@/components/ui/useSubmitInTransition";
 import { type ActionState, IDLE_STATE } from "@/lib/admin/action-state";
 import { assignMinistryDay, type EntryLookup, lookupMinistryEntryGovernor, placeMinistryEntry, publishMinistryDay, shiftMinistryEntry, removeAllMinistryEntries, removeMinistryEntry, saveMinistryEntry, saveMinistryRound, setMinistryEntryDisabled } from "@/lib/admin/ministry-actions";
 import type { AdminSignup } from "@/lib/admin/ministry-data";
-import { BUFF_NAME, RESOURCE_NAME, sectionName } from "@/lib/admin/ministry-labels";
+import { BUFF_NAME, RESOURCE_NAME, sectionName, wantsLine } from "@/lib/admin/ministry-labels";
 import type { ScoringDay } from "@/lib/kvk/prep";
 import type { AppointmentSource } from "@/lib/ministry/assign";
 import { FIELD } from "@/lib/ministry/form";
 import { type Amounts, BUFF_FIELDS, NO_AMOUNTS, parseAmounts, scoredInPoints, type Section, sectionScore, slotLabel, slotRuns, SLOTS_PER_DAY, speedupLabel, speedupMinutes, splitSpeedup } from "@/lib/ministry/ministry";
 import { isGovernorId, NO_ALLIANCE, normalizeGovernorId } from "@/lib/retro/form";
+import { useConfirm } from "./ConfirmDialog";
 import { DateTimeField } from "./DateTimeField";
 import { SubmitButton } from "./SubmitButton";
 import { EmptyRow, Field, Notice } from "./ui";
@@ -24,7 +25,16 @@ import { EmptyRow, Field, Notice } from "./ui";
 
 const PICKER: SlotPickerLabels = {
   title: "Times the player can take",
-  hint: "UTC. The appointment is assigned inside one of them.",
+  hint: "Tap the times in the player's order of preference: the first tap is the time they want most.",
+  more: "Every half-hour the player can take. They only get one of these, the best in their order that is possible.",
+  picked: "Times picked: {n}",
+  showAll: "Show all {count}",
+  showFewer: "Show fewer",
+  order: "Their order",
+  orderHint: "The first is the time the player wants most. The arrows change the order.",
+  up: "Move up",
+  down: "Move down",
+  remove: "Remove this time",
   utc: "UTC",
   local: "My time",
   all: "All day",
@@ -251,6 +261,7 @@ function SignupRow({
     () => rowNotice,
     () => null,
   );
+  const confirmRemove = useConfirm();
   const run = (action: (state: ActionState, data: FormData) => Promise<ActionState>, form: HTMLFormElement) => {
     const data = new FormData(form);
     startWork(async () => setRowNotice({ id: signup.id, view, state: await action(IDLE_STATE, data) }));
@@ -306,6 +317,8 @@ function SignupRow({
               .join(", ")}{" "}
             UTC
           </span>
+          {/* Only when the player's order says more than the clock does. */}
+          {wantsLine(signup.order[entry.day] ?? []) && <span className="block tabular">{wantsLine(signup.order[entry.day] ?? [])}</span>}
         </p>
       ))}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-3" data-tour="ministry-admin-actions">
@@ -328,7 +341,8 @@ function SignupRow({
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            if (window.confirm(`Remove the sign-up of ${signup.gameName}?`)) run(removeMinistryEntry, event.currentTarget);
+            const form = event.currentTarget;
+            confirmRemove.ask(`Remove the sign-up of ${signup.gameName}?`, "Remove", () => run(removeMinistryEntry, form), "An appointment they hold becomes free. This can't be undone.");
           }}
         >
           <input type="hidden" name="locale" value={locale} />
@@ -337,6 +351,7 @@ function SignupRow({
             Remove
           </button>
         </form>
+        {confirmRemove.element}
       </div>
       {notice?.id === signup.id && notice.view === view && <Notice state={notice.state} />}
       {editing && (
@@ -384,16 +399,34 @@ function MoveForm({ placement, players, locale }: { placement: Placement; player
           {/* Keyed on the player and their stored time: the dropdown opens on where they are now. */}
           <select key={`${id}:${held?.slot ?? "none"}`} id="move-slot" name="slot" className="input select-chevron tabular" defaultValue={held ? String(held.slot) : ""} disabled={!player}>
             <option value="">No appointment</option>
-            {Array.from({ length: SLOTS_PER_DAY }, (_, slot) => {
-              const holder = placement.takenBy[slot];
-              const taken = holder !== undefined && held?.slot !== slot;
-              return (
-                <option key={slot} value={slot} disabled={taken}>
-                  {slotLabel(slot)}
-                  {taken ? ` · ${holder}` : own.has(slot) ? " · picked by the player" : ""}
-                </option>
-              );
-            })}
+            {/* The player's own times first, in the order they want them: a move by hand can still honour it. */}
+            {player && player.own.length > 0 && (
+              <optgroup label="The player's times, most wanted first">
+                {player.own.map((slot, index) => {
+                  const holder = placement.takenBy[slot];
+                  const taken = holder !== undefined && held?.slot !== slot;
+                  return (
+                    <option key={slot} value={slot} disabled={taken}>
+                      {slotLabel(slot)} · {choiceLabel(index + 1)}
+                      {taken ? ` · ${holder}` : ""}
+                    </option>
+                  );
+                })}
+              </optgroup>
+            )}
+            <optgroup label={player && player.own.length > 0 ? "Other times" : "Times"}>
+              {Array.from({ length: SLOTS_PER_DAY }, (_, slot) => {
+                if (own.has(slot)) return null;
+                const holder = placement.takenBy[slot];
+                const taken = holder !== undefined && held?.slot !== slot;
+                return (
+                  <option key={slot} value={slot} disabled={taken}>
+                    {slotLabel(slot)}
+                    {taken ? ` · ${holder}` : ""}
+                  </option>
+                );
+              })}
+            </optgroup>
           </select>
         </Field>
       </div>
@@ -413,7 +446,7 @@ export interface RosterPlayer {
   id: string;
   /** `[TAG] Name`. */
   name: string;
-  /** The slots the player picked. */
+  /** The slots the player picked, most wanted first. */
   own: number[];
 }
 
@@ -426,9 +459,16 @@ export interface RosterCell {
   score: string;
   /** The player's Governor ID: names change in the game, the ID doesn't, so moderators match on it. */
   governorId: string;
+  /** Which of the player's times this is, in their order of preference: 1 = the one they want most, 0 = none of their own (placed by hand); left out when they picked a single time. */
+  choice?: number;
   /** The sign-up, for the arrows (only with the stored roster). */
   id?: string;
 }
+
+const ORDINALS = new Intl.PluralRules("en-GB", { type: "ordinal" });
+const ORDINAL_ENDING: Record<string, string> = { one: "st", two: "nd", few: "rd", other: "th" };
+/** "1st choice", "12th choice"; "not among their times" for 0. */
+const choiceLabel = (choice: number): string => (choice > 0 ? `${choice}${ORDINAL_ENDING[ORDINALS.select(choice)] ?? "th"} choice` : "not among their times");
 
 /**
  * A buff day's roster for moderators. `preview`: sign-ups are still open, so this is how the appointments would be
@@ -554,6 +594,8 @@ export function RosterPanel({
                         {cell.governorId && (
                           <span className="block text-xs text-ink-muted tabular">
                             ID <span dir="ltr">{cell.governorId}</span>
+                            {/* Which of their times they got: the assignment gives the most wanted one that keeps everyone placed. */}
+                            {cell.choice !== undefined && <span className={cell.choice === 1 ? "text-success" : undefined}> · {choiceLabel(cell.choice)}</span>}
                           </span>
                         )}
                         <span className="block text-xs text-ink-muted md:hidden">{cell.score}</span>
@@ -767,7 +809,7 @@ export function EntryForm({ roundKey, sections, alliances, locale, entry, contro
   const submit = useSubmitInTransition(formAction);
   const hydrated = useNow(60_000) !== null;
   const [joined, setJoined] = useState<ReadonlySet<ScoringDay>>(() => new Set(sections.filter((section) => (entry?.slots[section.day]?.length ?? 0) > 0).map((section) => section.day)));
-  const [slots, setSlots] = useState<Partial<Record<ScoringDay, ReadonlySet<number>>>>(() => Object.fromEntries(sections.map((section) => [section.day, new Set(entry?.slots[section.day] ?? [])])));
+  const [slots, setSlots] = useState<Partial<Record<ScoringDay, ReadonlySet<number>>>>(() => Object.fromEntries(sections.map((section) => [section.day, new Set(entry?.order[section.day] ?? entry?.slots[section.day] ?? [])])));
   // What is typed right now, so each day shows its score before the save (the server works it out again from the form).
   const [amounts, setAmounts] = useState<Amounts>(entry?.amounts ?? NO_AMOUNTS);
   const readAmounts = (form: HTMLFormElement) => {
@@ -876,7 +918,8 @@ export function EntryForm({ roundKey, sections, alliances, locale, entry, contro
             {errors[FIELD.join(section.day)] && <p className="text-xs font-bold text-danger">{errors[FIELD.join(section.day)]}</p>}
             {on && (
               <>
-                {picked.size > 0 && <input type="hidden" name={FIELD.slots(section.day)} value={[...picked].sort((a, b) => a - b).join(",")} />}
+                {/* In the order they were picked: the first is the time the player wants most. */}
+                {picked.size > 0 && <input type="hidden" name={FIELD.slots(section.day)} value={[...picked].join(",")} />}
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                   {section.buffs.flatMap((buff) => {
                     const speedup = splitSpeedup(entry?.amounts[BUFF_FIELDS[buff].speedups] ?? 0);

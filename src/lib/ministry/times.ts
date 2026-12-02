@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Rajdeep Biswas. All rights reserved. Not open source: no copying, reuse or AI re-creation; see LICENSE.
 import { type Buff, BUFFS, type ScoringDay } from "@/lib/kvk/prep";
-import { cleanSlots, type Section, type SlotChoice } from "./ministry";
+import { cleanSlots, rankedSlots, type Section, type SlotChoice } from "./ministry";
 
 /**
  * A player's times per buff (pure, unit-tested): the safeguard for a council
@@ -22,17 +22,24 @@ import { cleanSlots, type Section, type SlotChoice } from "./ministry";
  *
  * The half-hours themselves never change: 20:00 on Monday becomes 20:00 on
  * the new day, and the player changes them or asks a moderator.
+ *
+ * **The order of a buff's times is the player's order of preference**, most
+ * wanted first (the order they tapped them in, or arranged them afterwards).
+ * `slots` stays a sorted set per day; the order lives here alone, so it
+ * follows the buff like the times do (`orderOf`). An entry saved before the
+ * order was kept has its times in clock order: its earliest time counts as
+ * the most wanted, which is how appointments were given before.
  */
 
 export type BuffTimes = Partial<Record<Buff, number[]>>;
 
-/** The stored value as the site reads it: known buffs only, clean slot lists, empty ones left out; null when there is none. */
+/** The stored value as the site reads it: known buffs only, slot lists without doubles in their stored order, empty ones left out; null when there is none. */
 export function parseBuffTimes(value: unknown): BuffTimes | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
   const stored = value as Record<string, unknown>;
   const times: BuffTimes = {};
   for (const buff of BUFFS) {
-    const slots = Array.isArray(stored[buff]) ? cleanSlots(stored[buff] as unknown[]) : [];
+    const slots = Array.isArray(stored[buff]) ? rankedSlots(stored[buff] as unknown[]) : [];
     if (slots.length > 0) times[buff] = slots;
   }
   return times;
@@ -59,6 +66,25 @@ export function slotsFromTimes(times: BuffTimes, sections: readonly Section[]): 
   return slots;
 }
 
+/**
+ * A day's times in the player's order of preference: a shared day lists its first buff's order, then what the second
+ * buff adds. Always the same half-hours as `slotsFromTimes` gives that day.
+ */
+export function orderFromTimes(times: BuffTimes, sections: readonly Section[]): SlotChoice {
+  const order: SlotChoice = {};
+  for (const section of sections) {
+    const together = rankedSlots(section.buffs.flatMap((buff) => times[buff] ?? []));
+    if (together.length > 0) order[section.day] = together;
+  }
+  return order;
+}
+
+/** `picked` (a day's sorted times) in the order `wanted` names them; a time `wanted` leaves out goes last, in clock order. */
+export function inOrder(picked: readonly number[], wanted: readonly number[] | undefined): number[] {
+  const own = new Set(picked);
+  return rankedSlots([...(wanted ?? []).filter((slot) => own.has(slot)), ...picked]);
+}
+
 /** The times per buff a choice per day stands for: every buff of a day gets that day's times. */
 export function timesFromSlots(slots: SlotChoice, sections: readonly Section[]): BuffTimes {
   const times: BuffTimes = {};
@@ -81,21 +107,30 @@ export function timesOf(entry: { times: BuffTimes | null; slots: SlotChoice }, s
   return timesFromSlots(entry.slots, sections);
 }
 
+/** An entry's times per day in the player's order of preference (`orderFromTimes` of its times). */
+export function orderOf(entry: { times: BuffTimes | null; slots: SlotChoice }, sections: readonly Section[]): SlotChoice {
+  return orderFromTimes(timesOf(entry, sections), sections);
+}
+
 /**
- * The times per buff to store with a save. A day whose times the save left
- * as they were keeps what each of its buffs had (so on a shared day the two
+ * The times per buff to store with a save, each buff's in the player's order
+ * of preference (`order`: per day, as the form posted them; a day it leaves
+ * out keeps the order it had). A day whose times and order the save left as
+ * they were keeps what each of its buffs had (so on a shared day the two
  * buffs keep their own times through a save that only changed a number); a
- * day with new times gives them to each of its buffs.
+ * day with new times, or a new order, gives them to each of its buffs.
  */
-export function nextTimes(previous: { times: BuffTimes | null; slots: SlotChoice } | null, slots: SlotChoice, sections: readonly Section[]): BuffTimes {
-  if (!previous) return timesFromSlots(slots, sections);
-  const before = timesOf(previous, sections);
+export function nextTimes(previous: { times: BuffTimes | null; slots: SlotChoice } | null, slots: SlotChoice, sections: readonly Section[], order: SlotChoice = {}): BuffTimes {
+  const before = previous ? timesOf(previous, sections) : {};
+  const orderBefore = orderFromTimes(before, sections);
   const times: BuffTimes = {};
   for (const section of sections) {
     const picked = slots[section.day] ?? [];
-    const kept = sameSlots(picked, previous.slots[section.day]);
+    const sameTimes = previous !== null && sameSlots(picked, previous.slots[section.day]);
+    const wanted = inOrder(picked, order[section.day] ?? (sameTimes ? orderBefore[section.day] : undefined));
+    const kept = sameTimes && sameSlots(wanted, orderBefore[section.day]);
     for (const buff of section.buffs) {
-      const own = kept ? (before[buff] ?? []) : picked;
+      const own = kept ? (before[buff] ?? []) : wanted;
       if (own.length > 0) times[buff] = [...own];
     }
   }

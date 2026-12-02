@@ -179,7 +179,8 @@ function AllianceSections({ guide, alliances, locale, lang }: { guide: AdminGuid
                     <DeleteForm
                       action={deleteGuideSection}
                       hidden={{ locale, guideId: guide.id, id: section.id }}
-                      confirmText={`Delete the [${section.allianceTag}] section of this guide in every language? This can't be undone.`}
+                      confirmText={`Delete the [${section.allianceTag}] section of this guide?`}
+                      confirmDetail="It is removed in every language. This can't be undone."
                     />
                   </div>
                 </li>

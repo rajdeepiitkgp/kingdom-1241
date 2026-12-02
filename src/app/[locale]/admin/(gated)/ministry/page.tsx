@@ -79,22 +79,23 @@ async function Ministry({ locale, searchParams }: { locale: string; searchParams
   const assigned = Boolean(data.roster.assignedAt[section.day]);
   const mode = !dayClosed ? "preview" : assigned ? "assigned" : "waiting";
   const stored = data.roster.appointments.filter((held) => held.day === section.day && names.has(held.signupId));
-  const plan = mode === "preview" ? assignDay(section.day, ranked).appointments : stored;
+  const plan = mode === "preview" ? assignDay(section.day, ranked, [], (signup) => signup.order[section.day]).appointments : stored;
   const number = new Intl.NumberFormat("en-GB");
   const byId = new Map(ranked.map((row) => [row.signup.id, row]));
   const inPoints = scoredInPoints(section);
   // What a player brings on this day, as the moderators' table shows it next to their time.
-  const brings = (id: string): Pick<RosterCell, "brings" | "score" | "governorId"> => {
+  const brings = (id: string, slot: number): Pick<RosterCell, "brings" | "score" | "governorId" | "choice"> => {
     const row = byId.get(id);
     if (!row) return { brings: "", score: "", governorId: "" };
+    const wanted = row.signup.order[section.day] ?? [];
     const parts = section.buffs.flatMap((buff) => [
       ...BUFF_FIELDS[buff].resources.map((resource) => `${RESOURCE_NAME[resource]} ${number.format(row.signup.amounts[resource])}`),
       `${BUFF_NAME[buff]} speedups ${speedupLabel(row.signup.amounts[BUFF_FIELDS[buff].speedups])}`,
     ]);
-    return { governorId: row.signup.governorId, brings: parts.join(" · "), score: inPoints ? `${number.format(row.score)} points` : speedupLabel(row.signup.amounts.trainingMinutes) };
+    return { governorId: row.signup.governorId, choice: wanted.length > 1 ? wanted.indexOf(slot) + 1 : undefined, brings: parts.join(" · "), score: inPoints ? `${number.format(row.score)} points` : speedupLabel(row.signup.amounts.trainingMinutes) };
   };
-  const cells: Array<RosterCell | null> = rosterOf(plan, section.day).map((held) => (held ? { name: names.get(held.signupId) ?? "", source: held.source, id: held.signupId, ...brings(held.signupId) } : null));
-  const players: RosterPlayer[] = ranked.map(({ signup }) => ({ id: signup.id, name: fullName(signup), own: signup.slots[section.day] ?? [] }));
+  const cells: Array<RosterCell | null> = rosterOf(plan, section.day).map((held) => (held ? { name: names.get(held.signupId) ?? "", source: held.source, id: held.signupId, ...brings(held.signupId, held.slot) } : null));
+  const players: RosterPlayer[] = ranked.map(({ signup }) => ({ id: signup.id, name: fullName(signup), own: signup.order[section.day] ?? signup.slots[section.day] ?? [] }));
   const placedIds = new Set(plan.map((held) => held.signupId));
   const unplaced = mode === "waiting" ? [] : ranked.filter(({ signup }) => !placedIds.has(signup.id)).map(({ signup }) => fullName(signup));
   const placement: Placement | undefined =

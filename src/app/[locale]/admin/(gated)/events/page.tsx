@@ -94,7 +94,8 @@ async function Events({ locale, searchParams }: { locale: string; searchParams: 
                   <DeleteForm
                     action={deleteEvent}
                     hidden={{ locale, id: event.id }}
-                    confirmText={`Delete the event “${pick(event.name, "en")}” in every language? This can't be undone.`}
+                    confirmText={`Delete the event “${pick(event.name, "en")}”?`}
+                      confirmDetail="It is removed in every language. This can't be undone."
                   />
                 </div>
               </li>

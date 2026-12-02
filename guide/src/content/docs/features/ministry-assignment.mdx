@@ -1,6 +1,6 @@
 ---
 title: "Ministry: the matching algorithm"
-description: How 48 half-hour appointments are given to ranked players with augmenting paths (maximum bipartite matching), a worked example, and why the run happens on the first read after the deadline.
+description: How 48 half-hour appointments are given to ranked players with augmenting paths (maximum bipartite matching), a worked example, the second pass that gives players the times they want most, and why the run happens on the first read after the deadline.
 sidebar:
   order: 9
 ---
@@ -12,7 +12,7 @@ import QA from "../../../components/QA.astro";
 import CodeLink from "../../../components/CodeLink.astro";
 
 <OneMinute>
-Each buff day has 48 half-hour appointments. Every player picked some times and has a score. `assignSlots` goes down the list from the highest score and finds each player one of their times. When all of a player's times are held, it asks the holders to move to another of their own times, and so on down a chain: an augmenting path. A placed player is only ever moved, never dropped, so the day fills as many appointments as any placing could and nobody loses their place to a lower score. Textbooks call this maximum bipartite matching, solved here with Kuhn's algorithm in about twenty lines. Nothing schedules the run: the first read after the deadline does it, once, guarded by the database.
+Each buff day has 48 half-hour appointments. Every player picked some times, in the order they want them, and has a score. `assignSlots` goes down the list from the highest score and finds each player one of their times. When all of a player's times are held, it asks the holders to move to another of their own times, and so on down a chain: an augmenting path. A placed player is only ever moved, never dropped, so the day fills as many appointments as any placing could and nobody loses their place to a lower score. Textbooks call this maximum bipartite matching, solved here with Kuhn's algorithm in about twenty lines. A second pass then gives each placed player the time they want most that still leaves everyone placed. Nothing schedules the run: the first read after the deadline does it, once, guarded by the database.
 </OneMinute>
 
 ## The problem
@@ -60,7 +60,7 @@ const place = (candidate: Candidate, seen: Set<number>): boolean => {
 };
 ```
 
-`owner` remembers who holds each slot. `place` tries the candidate's times, earliest first. A free slot is taken at once. A held slot leads to the key line: `place(holder, seen)` asks the holder to find **another** of their own times. That call is recursive, so the holder may in turn ask a third player to move. If the chain ends at a free slot, everyone on it shifts one step and the newcomer is in. That chain is an **augmenting path**: it grows the matching by exactly one.
+`owner` remembers who holds each slot. `place` tries the candidate's times in clock order (which of their times a player holds at this stage doesn't matter yet; the second pass decides that). A free slot is taken at once. A held slot leads to the key line: `place(holder, seen)` asks the holder to find **another** of their own times. That call is recursive, so the holder may in turn ask a third player to move. If the chain ends at a free slot, everyone on it shifts one step and the newcomer is in. That chain is an **augmenting path**: it grows the matching by exactly one.
 
 `seen` lists the slots already looked at during this one search, so the search never walks in circles, and a holder is never asked for the slot they are being moved out of. The outer loop calls `place` once per player, in rank order, with a fresh `seen`.
 
@@ -96,9 +96,54 @@ Greedy would also have filled three slots here, but with C at 00:30 and B left o
 | As many slots filled as any placing could | A matching is maximum exactly when no augmenting path is left (Berge's theorem). A test compares 200 random small days against a brute-force search of every placing. |
 | Nobody dropped for a lower score | `place` only ever moves a holder to another slot. Once in, always in. A player is left out only when the players above them need every slot that player could take. |
 | One slot per player, one player per slot | `owner` is a map from slot to player, and a moved player gives up the old slot. The database repeats both rules as unique constraints. |
-| Only a time the player picked | `usable` keeps the player's own slots, 0 to 47, without doubles. |
+| Only a time the player picked | `wanted` keeps the player's own slots, 0 to 47, without doubles. |
+| A preference never costs a place | The second pass only makes a move when the `place` search finds everyone it displaces another time; otherwise it puts both players back. |
+| The best times for the top of the list | The second pass goes in rank order and marks each player's slot settled before the next player chooses. |
 
-Which of their own times a player ends up in is not ranked: half-hours are equal. Times are tried earliest first.
+## The second pass: the times players want most
+
+The first pass decides **who** gets an appointment. It ignores the order in which players want their times, on purpose: a preference must never cost anybody a place. The second pass decides **which** time each placed player gets.
+
+```ts
+const settled = new Set<number>();
+for (const [id, own] of order) {
+  const held = [...owner].find(([, holder]) => holder.id === id);
+  if (!held) continue;
+  const [current, candidate] = held;
+  let final = current;
+  for (const slot of own) {
+    if (slot === current) break;
+    if (settled.has(slot)) continue;
+    const holder = owner.get(slot);
+    owner.delete(current);
+    owner.set(slot, candidate);
+    if (!holder || place(holder, new Set([...settled, slot]))) {
+      final = slot;
+      break;
+    }
+    owner.set(slot, holder);
+    owner.set(current, candidate);
+  }
+  settled.add(final);
+}
+```
+
+It goes down the same ranked list. `own` is the player's times, most wanted first. For each one, in that order:
+
+- It is the time the player already holds: nothing better is possible, stop.
+- It is **settled**, held by a player higher on the list: skip it. Higher players never move again.
+- It is free: take it.
+- A lower player holds it: take it for a moment and ask that player to find another of their own times, with the same `place` search as before. The search may push a third player on, and so on. If it succeeds, everyone still has an appointment. If it fails, both go back to where they were.
+
+Then the player's final slot is marked settled.
+
+A small example (a unit test): A wants 02:00, then 01:00. B wants 02:00 or 03:00. C wants 03:00 or 04:00. After the first pass A holds 01:00, B 02:00, C 03:00. In the second pass A asks for 02:00; B moves to 03:00, which pushes C to 04:00. All three keep an appointment and A has the favourite.
+
+And the case that shows the limit: "high" wants 20:00, then 21:00; "low" can only come at 20:00. High asks for 20:00, low has nowhere else to go, the search fails, and high keeps 21:00. A favourite can cost a lower player **their own favourite**, never **their place**.
+
+The result is the best possible for the top of the list: the highest score gets the most wanted time any full placing allows, then the second highest given that, and so on. A test checks this against trying every placing on 300 random small days, and also checks that the set of placed players is the same whatever order anyone wants their times in.
+
+An entry from before preferences existed has its times in clock order, so its earliest time counts as its favourite.
 
 ## Around the core: `assignDay`
 
@@ -110,7 +155,7 @@ Which of their own times a player ends up in is not ranked: half-hours are equal
 
 ## How fast
 
-Kuhn's algorithm takes time in the order of players × edges in general. Here it is tiny: one search looks at each of the 48 slots at most once (`seen`), and for each it scans a holder's at most 48 times. That is at most about 2,300 steps per player, and with the round's cap of 600 sign-ups about 1.4 million simple steps in the worst case (a bound worked out from the code, not a measurement), which a server does without anyone noticing. Faster algorithms exist (Hopcroft–Karp), and the Hungarian method solves the harder version where each player-slot pair has its own cost. Neither is needed: the priority comes for free from the order of the outer loop.
+Kuhn's algorithm takes time in the order of players × edges in general. Here it is tiny: one search looks at each of the 48 slots at most once (`seen`), and for each it scans a holder's at most 48 times. That is at most about 2,300 steps per player, and with the round's cap of 600 sign-ups about 1.4 million simple steps in the worst case (a bound worked out from the code, not a measurement), which a server does without anyone noticing. The second pass adds at most one such search per placed player and wanted time: 48 players times 48 times, about 5 million steps by the same kind of bound. Faster algorithms exist (Hopcroft–Karp), and the Hungarian method solves the harder version where each player-slot pair has its own cost. Neither is needed: the priority comes for free from the order of the outer loop.
 
 ## The run at the deadline, without a schedule
 
@@ -148,11 +193,15 @@ The automatic run only happens while the round is open for players. A round the 
 ## Interview questions
 
 <QA q="Explain the matching algorithm in your sign-up feature.">
-It is maximum bipartite matching with priorities. Players and half-hour slots are the two sides of a graph, with an edge where a player picked a time. I process players from the highest score down. For each I run a depth-first search for an augmenting path: take a free slot, or ask the slot's holder to move to another of their own times, recursively. That is Kuhn's algorithm. Because a placed player is only moved and never removed, the result is a maximum matching, and the set of placed players favours the top of the list.
+It is maximum bipartite matching with priorities. Players and half-hour slots are the two sides of a graph, with an edge where a player picked a time. I process players from the highest score down. For each I run a depth-first search for an augmenting path: take a free slot, or ask the slot's holder to move to another of their own times, recursively. That is Kuhn's algorithm. Because a placed player is only moved and never removed, the result is a maximum matching, and the set of placed players favours the top of the list. A second pass in the same order then gives each placed player the most wanted of their times that still leaves everyone placed, using the same search to re-seat whoever is displaced.
 </QA>
 
 <QA q="Why not give each player their first free slot?">
 Greedy can waste slots. If A can take 00:00 or 00:30 and B only 00:00, greedy puts A at 00:00 and B gets nothing while 00:30 stays empty. With an augmenting path A moves to 00:30 and both are placed. Greedy can also keep the count but pick the wrong people: in my five-player test it would place the third-ranked player and leave the second out.
+</QA>
+
+<QA q="Players have preferred times. How do you honour them without making the result unfair?">
+In two passes. The first decides who gets an appointment and ignores preferences completely, so nobody can lose a place because of what someone else would like. The second goes down the ranking again and gives each placed player their most wanted time, but only if every player that displaces can be re-seated in another of their own times; I check that with the same augmenting-path search. Players already processed are frozen. So the top of the list gets the best times any full placing allows, and a preference can only ever cost a lower player their own preference. I verify both properties against a brute-force search on random small cases.
 </QA>
 
 <QA q="What is the complexity, and would it scale?">

@@ -43,7 +43,7 @@ The published copy is a **snapshot**: a full copy taken at one moment. Every pla
 ## What moderators can do
 
 - **▲ ▼ on a row** moves a player half an hour earlier or later (`shiftMinistryEntry`). Onto a time someone else holds, the two trade places. Arrows were chosen over drag and drop because they work the same on a phone and need no library.
-- **Move a player by hand** puts anyone on the day's list into any free half-hour, also outside the times they picked (`placeMinistryEntry`).
+- **Move a player by hand** puts anyone on the day's list into any free half-hour, also outside the times they picked (`placeMinistryEntry`). Its dropdown lists the player's own times first, most wanted first, each with its choice number and who holds it, so a move by hand can still honour the player's order.
 - **Assign this day again** re-runs the matching around the fixed placings; **Start this day from scratch** forgets those too.
 - **Copy for game chat** gives the day as lines of times and names (`rosterChat`).
 
@@ -53,7 +53,7 @@ The first three each write an audit entry and change only the draft. The copy ch
 
 A day past its deadline keeps its card in the form for players who hold no appointment that day, while a half-hour is free. The rule that keeps this safe: **a late player never touches a draft**. `lateSlots` offers only half-hours that are free in the published copy **and** in the draft, and that have not started. A time the draft has filled is not offered; a time the draft has freed waits for its Publish.
 
-The player picks times as before and gets the earliest free half-hour inside them. Because a player cannot give a late appointment back (a moderator does that), the save asks first in a pop-up `<dialog>`.
+The player taps the free half-hours they could take and gets the first of them that is still free, in the order they tapped. Because a player cannot give a late appointment back (a moderator does that), the save asks first in a pop-up `<dialog>`.
 
 ## Two players, one slot
 

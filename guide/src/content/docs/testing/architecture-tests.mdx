@@ -12,7 +12,7 @@ import QA from "../../../components/QA.astro";
 import CodeLink from "../../../components/CodeLink.astro";
 
 <OneMinute>
-An architecture test doesn't call a function and check its answer. It reads the source files and checks a rule about how the code is put together: no server-only module reachable from the browser, every page sends the interface strings it uses, every tour step points at something that exists, every spec has a test. The six files in `tests/architecture/` run with the unit tests in seconds. Several exist because a rule written in a document was once broken without anyone noticing.
+An architecture test doesn't call a function and check its answer. It reads the source files and checks a rule about how the code is put together: no server-only module reachable from the browser, every page sends the interface strings it uses, every tour step points at something that exists, every spec has a test. The seven files in `tests/architecture/` run with the unit tests in seconds. Several exist because a rule written in a document was once broken without anyone noticing.
 </OneMinute>
 
 ## A rule in a document against a rule in a test
@@ -34,6 +34,7 @@ The textbook name is a **fitness function**: an automatic check that the system 
 | `page-strings` | Every public page declares the interface strings its code can reach, and no more. | A label that renders as nothing because its key wasn't sent to the page. |
 | `tour-targets` | Every guided-tour step points at a marker that exists in the code. | A redesign that silently shortens a tour. |
 | `form-reset` | A form that edits a stored value in a dropdown submits in a transition. | A saved role that snaps back to the old value on screen. |
+| `native-dialogs` | No `confirm()`, `alert()` or `prompt()` of the browser anywhere in `src/`. | A Delete button that looks dead because the browser showed its box late, or not at all. |
 | `qa-coverage` | Every spec in `docs/QA.md` has its test, and every public page is in the browser suite. | A promise nobody checks. |
 | `guide-code-links` | Every file this guide points at exists. | A chapter that sends you to a file that was moved. |
 
@@ -96,7 +97,7 @@ It feeds the scanner a known bad form and expects one finding, then a fixed form
 
 ## Where to look in the code
 
-- <CodeLink path="tests/architecture/" />: the six files. Each starts with a comment that tells its story.
+- <CodeLink path="tests/architecture/" />: the seven files. Each starts with a comment that tells its story.
 - <CodeLink path="tests/architecture/client-boundary.test.ts" />: the import-graph walk and the `SERVER_ONLY` list.
 - <CodeLink path="tests/architecture/page-strings.test.ts" />: which keys a page can reach, against the slice it declares.
 - <CodeLink path="tests/architecture/tour-targets.test.ts" />: markers against tour steps, about forty lines.
