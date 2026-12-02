@@ -99,7 +99,8 @@ async function Announcements({ locale, searchParams }: { locale: string; searchP
                     <DeleteForm
                       action={deleteAnnouncement}
                       hidden={{ locale, id: announcement.id }}
-                      confirmText={`Delete “${pick(announcement.title, "en")}” in every language? This can't be undone.`}
+                      confirmText={`Delete the announcement “${pick(announcement.title, "en")}”?`}
+                      confirmDetail="It disappears from Home in every language. This can't be undone."
                     />
                   </div>
                 </li>

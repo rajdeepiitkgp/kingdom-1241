@@ -14,6 +14,7 @@ import { formatRoomCode, PASSWORD_MAX, PASSWORD_MIN, ROOM_MODES, type RoomMode, 
 import { formatSeconds, parseDuration } from "@/lib/rally-sync/timing";
 import { formatUtcTime } from "@/lib/time";
 import { useDevice } from "../rally-sync/hooks";
+import { useConfirmedSubmit } from "./ConfirmDialog";
 import { Field, Notice } from "./ui";
 import { CodeSuggestInput } from "@/components/ui/CodeSuggestInput";
 
@@ -186,6 +187,7 @@ function Secret({ label, value, wide }: { label: string; value: string; wide?: b
 }
 
 function RoomRow({ room, locale }: { room: AdminRallyRoom; locale: string }) {
+  const { guard, element: confirmElement } = useConfirmedSubmit();
   const device = useDevice();
   const isCoordinatorHere = Boolean(device.rooms[room.code]?.coordinator);
   const [destroyState, destroyAction, destroying] = useActionState(destroyRallyRoom, IDLE_STATE);
@@ -231,9 +233,7 @@ function RoomRow({ room, locale }: { room: AdminRallyRoom; locale: string }) {
           )}
           <form
             action={destroyAction}
-            onSubmit={(event) => {
-              if (!window.confirm(`Destroy room ${room.code}? Everyone in it is sent out.`)) event.preventDefault();
-            }}
+            onSubmit={(event) => guard(event, `Destroy room ${room.code}?`, "Destroy", "Everyone in it is sent out, and the room is gone. This can't be undone.")}
           >
             <input type="hidden" name="id" value={room.id} />
             <input type="hidden" name="locale" value={locale} />
@@ -241,6 +241,7 @@ function RoomRow({ room, locale }: { room: AdminRallyRoom; locale: string }) {
               Destroy
             </button>
           </form>
+          {confirmElement}
         </div>
       </div>
       <Notice state={destroyState} className="mt-3" />

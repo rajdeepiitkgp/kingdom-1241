@@ -11,6 +11,7 @@ import { CODE_HINT, MAX_REWARDS } from "@/lib/gift-codes/forms";
 import { KINGSHOT_SITE } from "@/lib/gift-codes/kingshot";
 import { type GiftCodeState, HOURLY_CHECK_MINUTE } from "@/lib/gift-codes/sync-plan";
 import { useSubmitInTransition } from "@/components/ui/useSubmitInTransition";
+import { useConfirmedSubmit } from "./ConfirmDialog";
 import { DateTimeField } from "./DateTimeField";
 import { AdminSection, EmptyRow, Field, Notice } from "./ui";
 
@@ -92,6 +93,7 @@ function CheckStatus({ data, locale }: { data: Data; locale: string }) {
 }
 
 function CodeRow({ code, locale }: { code: AdminGiftCode; locale: string }) {
+  const { guard, element: confirmElement } = useConfirmedSubmit();
   const [editing, setEditing] = useState(false);
   const [showState, showAction, showing] = useActionState<ActionState, FormData>(setGiftCodeShown, IDLE_STATE);
   const [deleteState, deleteAction, deleting] = useActionState<ActionState, FormData>(deleteGiftCode, IDLE_STATE);
@@ -132,9 +134,7 @@ function CodeRow({ code, locale }: { code: AdminGiftCode; locale: string }) {
         {deletable && (
           <form
             action={deleteAction}
-            onSubmit={(event) => {
-              if (!window.confirm(`Delete ${code.code}?`)) event.preventDefault();
-            }}
+            onSubmit={(event) => guard(event, `Delete the gift code ${code.code}?`, "Delete")}
           >
             <input type="hidden" name="locale" value={locale} />
             <input type="hidden" name="id" value={code.id} />
@@ -143,6 +143,7 @@ function CodeRow({ code, locale }: { code: AdminGiftCode; locale: string }) {
             </button>
           </form>
         )}
+        {confirmElement}
       </div>
       <Notice state={showState} />
       <Notice state={deleteState} />

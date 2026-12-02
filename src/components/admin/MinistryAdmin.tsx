@@ -16,6 +16,7 @@ import type { AppointmentSource } from "@/lib/ministry/assign";
 import { FIELD } from "@/lib/ministry/form";
 import { type Amounts, BUFF_FIELDS, NO_AMOUNTS, parseAmounts, scoredInPoints, type Section, sectionScore, slotLabel, slotRuns, SLOTS_PER_DAY, speedupLabel, speedupMinutes, splitSpeedup } from "@/lib/ministry/ministry";
 import { isGovernorId, NO_ALLIANCE, normalizeGovernorId } from "@/lib/retro/form";
+import { useConfirm } from "./ConfirmDialog";
 import { DateTimeField } from "./DateTimeField";
 import { SubmitButton } from "./SubmitButton";
 import { EmptyRow, Field, Notice } from "./ui";
@@ -251,6 +252,7 @@ function SignupRow({
     () => rowNotice,
     () => null,
   );
+  const confirmRemove = useConfirm();
   const run = (action: (state: ActionState, data: FormData) => Promise<ActionState>, form: HTMLFormElement) => {
     const data = new FormData(form);
     startWork(async () => setRowNotice({ id: signup.id, view, state: await action(IDLE_STATE, data) }));
@@ -328,7 +330,8 @@ function SignupRow({
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            if (window.confirm(`Remove the sign-up of ${signup.gameName}?`)) run(removeMinistryEntry, event.currentTarget);
+            const form = event.currentTarget;
+            confirmRemove.ask(`Remove the sign-up of ${signup.gameName}?`, "Remove", () => run(removeMinistryEntry, form), "An appointment they hold becomes free. This can't be undone.");
           }}
         >
           <input type="hidden" name="locale" value={locale} />
@@ -337,6 +340,7 @@ function SignupRow({
             Remove
           </button>
         </form>
+        {confirmRemove.element}
       </div>
       {notice?.id === signup.id && notice.view === view && <Notice state={notice.state} />}
       {editing && (

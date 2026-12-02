@@ -98,7 +98,8 @@ async function Guides({ locale, searchParams }: { locale: string; searchParams: 
                     <DeleteForm
                       action={deleteGuide}
                       hidden={{ locale, id: guide.id }}
-                      confirmText={`Delete the guide “${pick(guide.title, "en")}”${sections.length ? ` and its ${sections.length} alliance sections` : ""} in every language? This can't be undone.`}
+                      confirmText={`Delete the guide “${pick(guide.title, "en")}”?`}
+                      confirmDetail={`${sections.length ? `Its ${sections.length} alliance sections are deleted with it. ` : ""}It is removed in every language. This can't be undone.`}
                     />
                   </div>
                 </li>

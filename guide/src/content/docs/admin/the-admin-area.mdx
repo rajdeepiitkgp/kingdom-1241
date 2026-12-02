@@ -86,6 +86,16 @@ Notice the split in `failed`: the moderator gets a calm sentence, the log gets t
 
 Some actions don't return a state: a delete or a duplicate ends by sending the browser to another page. They can't hand back an error message, so they put a short code in the address, like `?error=remove`. The target page keeps a small table from code to sentence (`NOTICES` on the Users page, `EDITOR_NOTICES` on the plan editor) and shows a default sentence for a code it doesn't know. The page never prints text taken from the address itself, only its own sentences: an **allow-list**, so a crafted link can't put words on an admin page.
 
+## Asking before a delete
+
+Every button that deletes asks first, and the question is drawn by the page: a `<dialog>` with the question, what follows from "yes", Cancel and a red button. It replaced the browser's own `window.confirm` in December 2026, after the owner's Delete buttons seemed to do nothing. A browser may show its own box late or not at all (an extension, a browser that mutes repeated boxes, an in-app browser), and the page is frozen until the box is answered, so a late box looks exactly like a dead button.
+
+`useConfirmedSubmit` holds a form's submit back, opens the dialog and, on "yes", sends the form again with `requestSubmit()`, so React's form action runs as on any other form. Three details:
+
+- Focus starts on **Cancel**, so pressing Enter right after the question deletes nothing. Esc and a click outside cancel too.
+- Where a browser has no `<dialog>` with `showModal`, the same question appears in the page under the button. This is the site's rule for every browser feature: detect it, and have a plain fallback.
+- An architecture test fails if `confirm()`, `alert()` or `prompt()` appears anywhere in `src/` again (see [Architecture tests](/kingdom-1241/testing/architecture-tests/)).
+
 ## The users page
 
 Administrators see two lists: **accounts** (everyone who has signed in once, with the in-game name they typed and their Discord handle) and **pre-authorisations** (a role given to a handle or an e-mail before the first sign-in).
@@ -111,6 +121,7 @@ Every action ends with `audit(user, "announcement.edit", table, id, details)`: w
 - <CodeLink path="src/components/admin/AdminNav.tsx" />: the sidebar and the phone button.
 - <CodeLink path="src/lib/admin/action-helpers.ts" />: the shared replies.
 - <CodeLink path="src/lib/admin/users-actions.ts" />: `setRole`, `addGrant`, `removeAccount`.
+- <CodeLink path="src/components/admin/ConfirmDialog.tsx" />: `useConfirm` and `useConfirmedSubmit`; <CodeLink path="src/components/admin/DeleteForm.tsx" /> is the shared Delete button.
 - <CodeLink path="src/lib/admin/audit.ts" />: the audit writer.
 - <CodeLink path="src/lib/admin/tours.ts" />: the plain-English guide of every admin page.
 
