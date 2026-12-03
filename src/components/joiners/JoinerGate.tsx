@@ -6,6 +6,8 @@ import { markdownToHtml } from "@/lib/html";
 import { format, type Dictionary } from "@/lib/i18n/dictionary";
 import { pick } from "@/lib/i18n/localized";
 import { hasBattleTokens } from "@/lib/kvk/battle-tokens";
+import { translatedNotice } from "@/lib/joiners/notice";
+import { readNotice } from "@/lib/joiners/notice-store";
 import { joinerAccess, surveyOf, takesAnswers } from "@/lib/joiners/state";
 import { mightPulseConfigured } from "@/lib/retro/mightpulse";
 import { formatUtcRange, MINUTE } from "@/lib/time";
@@ -38,9 +40,10 @@ export async function JoinerGate({ dict, locale }: { dict: Dictionary; locale: s
       </div>
     );
   }
-  const [alliances, settings] = await Promise.all([getAlliances(), getSettings()]);
-  // Markdown from the admin page, sanitised here and again by RichText.
-  const notice = survey.settings.notice ? markdownToHtml(survey.settings.notice) : "";
+  const markdown = survey.settings.notice;
+  const [alliances, settings, stored] = await Promise.all([getAlliances(), getSettings(), markdown ? readNotice(survey.battle.planId) : null]);
+  // The visitor's language from the translated copy; else the Markdown from the admin page. Sanitised here and again by RichText.
+  const notice = markdown ? (translatedNotice(stored, markdown, locale) ?? markdownToHtml(markdown)) : "";
   const { battle, hours } = survey;
   const kvk = battle.eventType === "kvk";
   // Server-rendered dates are formatted in UTC (hydration safety).
@@ -74,7 +77,7 @@ export async function JoinerGate({ dict, locale }: { dict: Dictionary; locale: s
           </h2>
           <p className="text-sm font-semibold text-ink-muted">{dict["joiners.how"]}</p>
           {notice && (
-            // The council's own words, in the language they wrote them (the browser's page translation can translate them).
+            // The council's note, translated like the plan's intro (English while a translation is still on its way).
             <div className="rounded-2xl bg-card-soft px-4 py-3 ring-1 ring-line" data-tour="joiners-notice" dir="auto">
               <p className="flex items-center gap-1.5 text-xs font-black tracking-wider text-gold-strong uppercase">
                 <Megaphone className="size-4 shrink-0" aria-hidden />
