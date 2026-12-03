@@ -57,6 +57,7 @@ export const BACKUP_TABLES: readonly BackupTable[] = [
   { table: "kvk_checklist_rules", primaryKey: "id", restore: "upsert" },
   { table: "kvk_retrospectives", primaryKey: "id", restore: "upsert" },
   { table: "kvk_retro_responses", primaryKey: "id", restore: "upsert" },
+  { table: "kvk_joiner_responses", primaryKey: "id", restore: "upsert" },
   { table: "ministry_signups", primaryKey: "id", restore: "upsert" },
   { table: "ministry_appointments", primaryKey: "id", restore: "upsert" },
   { table: "ministry_rosters", primaryKey: "id", restore: "upsert" },
