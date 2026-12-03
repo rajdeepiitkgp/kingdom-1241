@@ -31,6 +31,9 @@ describe("the admin page guides", () => {
     expect(adminPageFor("/en/admin/transfers/x")).toBeNull();
     expect(adminPageFor("/en/admin/feedback/3f2a")).toBe("results");
     expect(adminPageFor("/en/admin/feedback/3f2a/print")).toBe("print");
+    expect(adminPageFor("/en/admin/joiners")).toBe("joiners");
+    expect(adminPageFor("/en/admin/joiners/print")).toBe("joinersPrint");
+    expect(adminPageFor("/en/admin/joiners/export")).toBeNull();
     expect(adminPageFor("/en/admin/rally-sync")).toBe("rallySync");
     expect(adminPageFor("/en/admin/prep")).toBe("prep");
     expect(adminPageFor("/en/admin/prep/x")).toBeNull();

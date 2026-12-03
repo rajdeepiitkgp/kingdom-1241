@@ -260,3 +260,30 @@ describe("the sheet", () => {
     expect(row).toEqual(["40000001", "Aurelia", "NAM", "yes", 182_400_000, "yes", "yes", "yes", "", "", "", "T10", "TG6", "T10", "TG5", "T10", "TG5", "", "yes", "late", "2026-12-01T09:00:00.000Z"]);
   });
 });
+
+describe("the council's printout", () => {
+  it("reads the view from the address and writes it back without the defaults", async () => {
+    const { parsePrintView, printViewQuery } = await import("@/lib/joiners/survey");
+    expect(parsePrintView({})).toEqual({ ids: false, darkPaper: false });
+    expect(parsePrintView({ ids: "show", paper: "dark" })).toEqual({ ids: true, darkPaper: true });
+    expect(parsePrintView({ ids: ["show"], paper: "blue" })).toEqual({ ids: false, darkPaper: false });
+    expect(printViewQuery({ ids: false, darkPaper: false })).toBe("");
+    expect(printViewQuery({ ids: true, darkPaper: false })).toBe("?ids=show");
+    expect(printViewQuery({ ids: true, darkPaper: true })).toBe("?ids=show&paper=dark");
+  });
+
+  it("lists players alliance by alliance, then by name, with players without an alliance last", async () => {
+    const { printOrder } = await import("@/lib/joiners/survey");
+    const players = [
+      { allianceTag: null, gameName: "Zed" },
+      { allianceTag: "ULU", gameName: "mina" },
+      { allianceTag: "NAM", gameName: "Bo" },
+      { allianceTag: "ULU", gameName: "Ada" },
+      { allianceTag: null, gameName: "Abe" },
+      { allianceTag: "Nam", gameName: "Cy" },
+    ];
+    expect(printOrder(players).map((player) => `${player.allianceTag ?? "-"} ${player.gameName}`)).toEqual(["NAM Bo", "Nam Cy", "ULU Ada", "ULU mina", "- Abe", "- Zed"]);
+    // The list handed in is left as it was.
+    expect(players[0].gameName).toBe("Zed");
+  });
+});

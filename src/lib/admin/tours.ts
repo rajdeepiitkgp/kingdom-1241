@@ -17,6 +17,7 @@ export type AdminPage =
   | "prep"
   | "ministry"
   | "joiners"
+  | "joinersPrint"
   | "leaders"
   | "checklist"
   | "feedback"
@@ -358,6 +359,7 @@ export const ADMIN_TOURS: Record<AdminPage, Tour> = {
         "Narrow the list to plan a rally: part of a name, an alliance, an hour or only the players who can't play, a troop type with a tier and a Truegold level, a hero. Tier and Truegold must be met by the same troop type. The line below says how many players match.",
       ),
       step("joiners-admin-list", "The answers", "One row per account: the name with its Governor ID and power, the hours, the three troop types and the heroes ready, with the player's note. The tick means MightPulse confirmed the name. Remove deletes an answer; the player can give it again."),
+      step("joiners-admin-print", "Print or save as PDF", "Opens the overview and every player on one page laid out for paper. Save it as a PDF to share with rally leaders who don't use the admin page."),
       step("joiners-admin-export", "Download as a sheet", "A CSV file with every answer, one column per hour and per hero, to sort and plan in a spreadsheet. It holds names and Governor IDs, so keep it within the council."),
       step("joiners-admin-clean", "Start clean", "For administrators: removes every answer of this battle's survey after a test. Two taps, and it can't be undone."),
       step(null, "Good practice", "Set the battle's times, pick the heroes, open the survey a few days before the battle and remind players the day before. Answers are deleted by themselves 30 days after the battle. Every change you make here is listed under Recent changes on the Overview."),
@@ -426,6 +428,16 @@ export const ADMIN_TOURS: Record<AdminPage, Tour> = {
         "Newer and Older move through the pages; Per page shows 5, 15 or 25 answers at a time. The summary above always counts every answer.",
       ),
       step("results-delete", "Delete all", "Removes every answer now instead of waiting for the retention period. Export first: it can't be undone."),
+    ],
+  },
+  joinersPrint: {
+    id: "admin-joiners-print",
+    version: 1,
+    steps: [
+      step("print-sheet", "The printout", "The overview tables, then every player who can play, alliance by alliance, with hours, troops, heroes and note; players who can't play come last. Only this part goes on paper: the bars and buttons stay off."),
+      step("joiners-print-ids", "Governor IDs", "Names are always on the printout, because the council places people by name. Governor IDs are left out unless you switch them on here: add them only when two players share a name."),
+      step("print-paper", "Paper", "Light is white paper, for a printer. Dark gives a PDF that is easier to read on a phone at night. It changes only the printout, not this page."),
+      step("print-button", "Print or save as PDF", "Opens the print dialog. To get a file, pick Save as PDF as the printer, then send the file to the people who plan the rallies. Inside an app's own browser (Discord) nothing may open: open the page in Chrome or Safari."),
     ],
   },
   print: {
@@ -923,7 +935,7 @@ export function adminPageFor(pathname: string): AdminPage | null {
   if (section === "feedback") return parts.length === 1 ? "feedback" : parts.length === 2 && id ? "results" : parts.length === 3 && sub === "print" ? "print" : null;
   if (parts.length === 1 && section === "prep") return "prep";
   if (parts.length === 1 && section === "ministry") return "ministry";
-  if (parts.length === 1 && section === "joiners") return "joiners";
+  if (section === "joiners") return parts.length === 1 ? "joiners" : parts.length === 2 && id === "print" ? "joinersPrint" : null;
   if (parts.length === 1 && section === "rally-sync") return "rallySync";
   if (section === "announcements") return parts.length === 1 ? "announcements" : parts.length === 2 ? "announcement" : null;
   if (section === "events") return parts.length === 1 ? "events" : parts.length === 2 ? "event" : null;

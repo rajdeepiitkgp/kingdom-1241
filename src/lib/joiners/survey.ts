@@ -352,3 +352,32 @@ export function responseRows(responses: readonly JoinerResponse[], slots: readon
   ]);
   return [header, ...rows];
 }
+
+/* ───────────────────────────── the print view ───────────────────────────── */
+
+/** How the council's printout is shown; it travels in the URL (`?ids=show&paper=dark`). */
+export interface PrintView {
+  /** Governor IDs under the names. Off unless asked for: names are enough to place people. */
+  ids: boolean;
+  /** Dark paper (a PDF to read on a screen) instead of white. */
+  darkPaper: boolean;
+}
+
+export function parsePrintView(query: Record<string, string | string[] | undefined>): PrintView {
+  return { ids: query.ids === "show", darkPaper: query.paper === "dark" };
+}
+
+/** The query string of a view ("" or "?ids=show&paper=dark"), defaults left out. */
+export function printViewQuery(view: PrintView): string {
+  const parts = [view.ids ? "ids=show" : "", view.darkPaper ? "paper=dark" : ""].filter(Boolean);
+  return parts.length > 0 ? `?${parts.join("&")}` : "";
+}
+
+/** The printout's order: alliance by alliance (tags as written, players without one last), then by name. */
+export function printOrder<T extends { allianceTag: string | null; gameName: string }>(responses: readonly T[]): T[] {
+  const byText = (a: string, b: string) => a.localeCompare(b, "en", { sensitivity: "base" }) || (a < b ? -1 : a > b ? 1 : 0);
+  return [...responses].sort((a, b) => {
+    if (a.allianceTag === null || b.allianceTag === null) return a.allianceTag === b.allianceTag ? byText(a.gameName, b.gameName) : a.allianceTag === null ? 1 : -1;
+    return byText(a.allianceTag, b.allianceTag) || byText(a.gameName, b.gameName);
+  });
+}
