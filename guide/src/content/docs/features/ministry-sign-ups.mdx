@@ -79,6 +79,8 @@ The picker opens in "My time", and writes times the way the visitor's device doe
 - **A UTC day crosses the visitor's midnight.** Each of their calendar days gets its own heading, and the one half-hour that spans midnight is written as two plain times, because `formatRange` would add both dates.
 - **UTC is always 24-hour**, like the game's own clock, and is named once above the buttons, not on each of the 48.
 
+After the save, the player's card lists the times picked twice: in UTC, and under them as "My time" on the device's clock (`localTimesLine`). The second line was added in Dec 2026: a player who tapped "7:00 PM" in the picker would otherwise meet only "00:00 UTC" on the card, under the next day's date, and think the sign-up went wrong. Neighbouring half-hours are joined into runs as in the UTC line, and the weekday is the visitor's own, written where it changes.
+
 The same rule now holds for every visitor-local time on the site (the battle countdown, event cards, deadlines): `deviceClock()` in `src/lib/time.ts` adds the device's style to the formatter's options. Before, the style came from the page's language, so an English page showed "01:00 AM" to a player in Warsaw.
 
 The Governor ID is checked against MightPulse the same fail-open way as the feedback form: an unknown ID blocks, an unreachable service does not. [Battle feedback](/kingdom-1241/features/battle-feedback/) explains that pattern.
@@ -104,6 +106,8 @@ In a private window localStorage may refuse to save. The key then lives for that
 ## Rounds and deadlines
 
 Moderators open one round at a time (the owner's rule: two open rounds confuse) and may set a deadline per buff day. Without one, the deadline is a day before the buff day starts (`DEFAULT_DEADLINE_LEAD`), and it can never lie after the day's start. A day past its deadline keeps what was stored, whatever the form says. A round takes at most 600 sign-ups, a lid against a flood.
+
+While a day is still open, the player's own tile for it speaks up in one case: every time the entry picked would go to another player if the appointments were given out this minute, while other times of the day would get it one. Then it says to pick more times. It is worked out on the server with the assignment's own rules and never stored; [the matching chapter](/kingdom-1241/features/ministry-assignment/) explains how.
 
 ## Times that follow their buff
 

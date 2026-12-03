@@ -304,8 +304,58 @@ test("MIN-13 the order of tapping is the order of preference: numbered on the bu
   await page.getByRole("button", { name: t("ministry.submit"), exact: true }).click();
   const mine = page.locator('[data-tour="ministry-mine"]');
   await expect(mine).toContainText("06:00–06:30, 15:00–15:30 UTC");
+  // Under the UTC times, the same times on the player's own clock, as the picker showed them.
+  await expect(mine.locator("[data-local-times]")).toContainText(t("ministry.slots.local"));
+  await expect(mine.locator("[data-local-times]")).toContainText(/\d{1,2}:\d{2}/);
   await mine.getByRole("button", { name: t("ministry.mine.edit") }).click();
   await expect(rankOf(page, 0, 30)).toHaveText("1");
   await expect(rankOf(page, 0, 12)).toHaveText("2");
   await expectHealthyPage(page, "en");
+});
+
+/** Signs an account up for the research day (the second card) with the given Truegold Dust and half-hours. */
+async function signUpForResearch(page: Page, name: string, dust: string, slots: number[]) {
+  const idField = page.getByLabel(t("retro.governorId"));
+  await hydrated(idField);
+  await idField.fill(governorId());
+  await page.getByLabel(t("retro.name")).fill(name);
+  await page.getByLabel(t("retro.alliance")).selectOption({ index: 1 });
+  await dayCard(page, 1).getByRole("switch").click();
+  await dayCard(page, 1).getByLabel(t("prep.item.tgDust"), { exact: true }).fill(dust);
+  for (const slot of slots) await slotButtons(page, 1).nth(slot).click();
+  await page.getByRole("button", { name: t("ministry.submit"), exact: true }).click();
+}
+
+test("MIN-16 while a day takes sign-ups, a player's entry says when more times would help, and nothing else about where it stands", async ({ page, otherDevice }, testInfo) => {
+  // A half-hour of the research day nobody else's test picks alone, one per device (they share the server).
+  const slot = 4 + ["desktop-chromium", "phone-chromium", "phone-webkit"].indexOf(testInfo.project.name);
+  await open(page);
+  await signUpForResearch(page, "Brings a lot", "900000", [slot]);
+  // An entry that would get one of its times is told nothing: no promise a later sign-up could break.
+  const strongCard = page.locator('[data-tour="ministry-mine"]');
+  await expect(strongCard).toContainText(t("ministry.mine.pending"));
+  await expect(strongCard.locator("[data-standing]")).toHaveCount(0);
+  await expectHealthyPage(page, "en");
+
+  // A second player with less, and only the same half-hour: it would go to the other player.
+  const other = await otherDevice();
+  await open(other);
+  await signUpForResearch(other, "Brings a little", "1", [slot]);
+  const weakCard = other.locator('[data-tour="ministry-mine"]');
+  const weak = weakCard.locator("[data-standing]");
+  await expect(weak).toHaveAttribute("data-standing", "moreTimes");
+  await expect(weak).toContainText(t("ministry.standing.title"));
+  await expect(weak).toContainText(t("ministry.standing.moreTimes").replace("{button}", t("ministry.mine.edit")));
+  // Always with the line that this is how it looks now, not the result.
+  await expect(weak).toContainText(t("ministry.standing.note"));
+  // Nothing about the other player: no name, no score.
+  await expect(weakCard).not.toContainText("Brings a lot");
+  await expectHealthyPage(other, "en");
+
+  // One more time picked, and the note is gone.
+  await weakCard.getByRole("button", { name: t("ministry.mine.edit") }).click();
+  await slotButtons(other, 1).nth(slot + 16).click();
+  await other.getByRole("button", { name: t("ministry.save") }).click();
+  await expect(weakCard).toContainText(t("ministry.mine.pending"));
+  await expect(weak).toHaveCount(0);
 });

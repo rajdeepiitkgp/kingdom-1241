@@ -1686,6 +1686,21 @@ export const UI_STRINGS = {
     pl: "Twój termin pojawi się tutaj po zamknięciu zapisów na ten dzień.",
     ar: "يظهر موعدك هنا بعد إغلاق التسجيل لهذا اليوم.",
   },
+  "ministry.standing.title": { en: "Where you stand right now", de: "Dein Stand im Moment", ko: "현재 내 상황", pl: "Twoja sytuacja w tej chwili", ar: "وضعك الآن" },
+  "ministry.standing.moreTimes": {
+    en: "Every time you picked would go to another player. Pick more times with {button} and you could still get an appointment.",
+    de: "Alle deine gewählten Zeiten gingen an andere Spieler. Wähle mit {button} weitere Zeiten, dann kannst du noch einen Termin bekommen.",
+    ko: "고른 시간이 모두 다른 플레이어에게 돌아갑니다. {button}에서 시간을 더 고르면 아직 배정받을 수 있습니다.",
+    pl: "Każda wybrana pora przypadłaby innemu graczowi. Wybierz więcej pór przyciskiem {button}, a nadal możesz dostać termin.",
+    ar: "كل وقت اخترته سيذهب إلى لاعب آخر. اختر أوقاتًا أكثر عبر {button} وقد تحصل على موعد.",
+  },
+  "ministry.standing.note": {
+    en: "This can change until sign-ups close, as other players sign up or change their entries.",
+    de: "Das kann sich bis zum Anmeldeschluss ändern, wenn andere Spieler sich anmelden oder ihre Einträge ändern.",
+    ko: "신청이 마감될 때까지 다른 플레이어가 신청하거나 내용을 바꾸면 달라질 수 있습니다.",
+    pl: "To może się zmienić do zamknięcia zapisów, gdy inni gracze się zapisują lub zmieniają swoje zapisy.",
+    ar: "قد يتغير هذا حتى إغلاق التسجيل، مع تسجيل لاعبين آخرين أو تعديلهم لتسجيلاتهم.",
+  },
   "ministry.mine.noAppointment": {
     en: "No appointment on this day: every time you picked went to a player with a higher score. Message a moderator in the game for one of the free times.",
     de: "Kein Termin an diesem Tag: Alle deine Zeiten gingen an Spieler mit mehr Punkten. Schreib einem Moderator im Spiel wegen einer freien Zeit.",
@@ -2947,11 +2962,11 @@ export const UI_STRINGS = {
     ar: "أسبوع التحضير الذي تسجّل فيه، وأيام التعزيز مع تواريخها، والموعد النهائي لكل يوم. بعد الموعد النهائي يُغلق التسجيل لذلك اليوم.",
   },
   "tour.ministry.mine.body": {
-    en: "The accounts you signed up on this device. {{ui:ministry.mine.edit}} opens one again, {{ui:ministry.mine.withdraw}} removes it, and {{ui:ministry.mine.another}} adds a second account.",
-    de: "Die Accounts, die du auf diesem Gerät angemeldet hast. {{ui:ministry.mine.edit}} öffnet einen wieder, {{ui:ministry.mine.withdraw}} entfernt ihn, und {{ui:ministry.mine.another}} fügt einen zweiten Account hinzu.",
-    ko: "이 기기에서 신청한 계정입니다. {{ui:ministry.mine.edit}}으로 다시 열고, {{ui:ministry.mine.withdraw}}로 삭제하며, {{ui:ministry.mine.another}}로 두 번째 계정을 추가합니다.",
-    pl: "Konta zapisane na tym urządzeniu. {{ui:ministry.mine.edit}} otwiera zapis ponownie, {{ui:ministry.mine.withdraw}} go usuwa, a {{ui:ministry.mine.another}} dodaje drugie konto.",
-    ar: "الحسابات التي سجّلتها على هذا الجهاز. {{ui:ministry.mine.edit}} يفتح التسجيل من جديد، و{{ui:ministry.mine.withdraw}} يحذفه، و{{ui:ministry.mine.another}} يضيف حسابًا ثانيًا.",
+    en: "The accounts you signed up on this device. {{ui:ministry.mine.edit}} opens one again, {{ui:ministry.mine.withdraw}} removes it, and {{ui:ministry.mine.another}} adds a second account. While a day still takes sign-ups, its tile tells you when every time you picked would go to other players right now, so you can pick more times.",
+    de: "Die Accounts, die du auf diesem Gerät angemeldet hast. {{ui:ministry.mine.edit}} öffnet einen wieder, {{ui:ministry.mine.withdraw}} entfernt ihn, und {{ui:ministry.mine.another}} fügt einen zweiten Account hinzu. Solange ein Tag noch Anmeldungen annimmt, sagt dir seine Kachel, wenn im Moment alle deine Zeiten an andere Spieler gingen, damit du weitere Zeiten wählen kannst.",
+    ko: "이 기기에서 신청한 계정입니다. {{ui:ministry.mine.edit}}으로 다시 열고, {{ui:ministry.mine.withdraw}}로 삭제하며, {{ui:ministry.mine.another}}로 두 번째 계정을 추가합니다. 신청이 아직 열려 있는 날의 카드는, 지금 기준으로 고른 시간이 모두 다른 플레이어에게 돌아갈 경우 이를 알려 주어 시간을 더 고를 수 있게 합니다.",
+    pl: "Konta zapisane na tym urządzeniu. {{ui:ministry.mine.edit}} otwiera zapis ponownie, {{ui:ministry.mine.withdraw}} go usuwa, a {{ui:ministry.mine.another}} dodaje drugie konto. Dopóki zapisy na dany dzień trwają, jego kafelek powie ci, gdy w tej chwili każda wybrana pora przypadłaby innym graczom, aby wybrać więcej pór.",
+    ar: "الحسابات التي سجّلتها على هذا الجهاز. {{ui:ministry.mine.edit}} يفتح التسجيل من جديد، و{{ui:ministry.mine.withdraw}} يحذفه، و{{ui:ministry.mine.another}} يضيف حسابًا ثانيًا. ما دام التسجيل ليوم ما مفتوحًا، تخبرك بطاقته إن كانت كل أوقاتك ستذهب الآن إلى لاعبين آخرين، لتختار أوقاتًا أكثر.",
   },
   "tour.ministry.you.body": {
     en: "Type your Governor ID. The site looks up your name and alliance in the game's data; if it can't, you type them yourself.",

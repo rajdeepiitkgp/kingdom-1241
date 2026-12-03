@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Rajdeep Biswas. All rights reserved. Not open source: no copying, reuse or AI re-creation; see LICENSE.
 import { describe, expect, it } from "vitest";
-import { deviceUses12Hours, localDayKey, localDayLabel, localSlotRange } from "@/lib/ministry/local-time";
+import { deviceUses12Hours, localDayKey, localDayLabel, localSlotRange, localTimesLine } from "@/lib/ministry/local-time";
 
 const DAY = Date.UTC(2026, 11, 28); // Monday 28 Dec 2026, 00:00 UTC
 const plain = (text: string) => text.replace(/[   ]/g, " ");
@@ -42,5 +42,20 @@ describe("a half-hour on the visitor's clock", () => {
 
   it("asks the device for its clock style without ever throwing", () => {
     expect(typeof deviceUses12Hours()).toBe("boolean");
+  });
+});
+
+describe("the card's line of picked times on the visitor's clock", () => {
+  const line = (slots: number[], locale: string, hour12: boolean, zone: string) => plain(localTimesLine(DAY, slots, locale, hour12, zone) ?? "").replace(/[\u2066\u2069]/g, "");
+
+  it("joins neighbouring half-hours and names the visitor's weekday where it changes", () => {
+    // 00:00–01:00, 03:00–03:30 and 17:00–17:30 UTC on Monday: Sunday evening and Monday noon in New York.
+    expect(line([0, 1, 6, 34], "en", true, "America/New_York")).toBe("Sun 7:00 – 8:00 PM, 10:00 – 10:30 PM, Mon 12:00 – 12:30 PM");
+    expect(line([0, 1, 6, 34], "de", false, "Europe/Berlin")).toBe("Mo 01:00–02:00, 04:00–04:30, 18:00–18:30");
+  });
+
+  it("answers null without times or on a language tag the browser refuses", () => {
+    expect(localTimesLine(DAY, [], "en", true, "UTC")).toBeNull();
+    expect(localTimesLine(DAY, [4], "not a tag", true, "UTC")).toBeNull();
   });
 });

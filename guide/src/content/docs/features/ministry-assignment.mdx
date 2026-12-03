@@ -153,6 +153,34 @@ An entry from before preferences existed has its times in clock order, so its ea
 - **A score of 0 gets nothing from the run.** The form demands an amount, so a 0 is an entry whose buffs the council later split onto two days. Such a player stays on the list as `unplaced`, and a moderator can still place them by hand.
 - **Set aside means out.** A `disabled` entry is not on the ranked list, and a fixed placing of a player no longer on the list is dropped.
 
+## Before the deadline: where a player stands
+
+Players asked a fair question: "will I get an appointment?" Until the deadline nobody knows, but the site can say how it looks **right now**. `standingOn` (in `standing.ts`, pure) answers it with the assignment's own rules, so the note can never disagree with the run:
+
+1. Run `assignDay` over the day's sign-ups as they are. If the player is placed, the standing is `placed`.
+2. If not, run it once more with this one player free the **whole day** (all 48 half-hours). Placed now? Then only their choice of times stands in the way: `moreTimes`. Still not placed? Then 48 higher scores fill the day whatever they pick: `full`.
+3. A score of 0 on the day is `nothing`, because the run gives such an entry no appointment.
+
+The second run is a **what-if**: change one input and ask the same function again. It costs nothing to keep correct, since there is no second set of rules to maintain.
+
+The server works it out when a browser asks for its own entries (`standings` in `actions.ts`), only for days still open, and stores nothing.
+
+### Only one of the four is shown
+
+The function knows four answers; the player is told one, `moreTimes` (`SHOWN_STANDING`). The other three never leave the server:
+
+| Standing | Why the page stays quiet |
+| --- | --- |
+| `placed` | A green "you would get a time" reads as a promise, and one later sign-up can break it. |
+| `full` | The player can do nothing honest about it, and a place can still open when others withdraw. |
+| `nothing` | The same: the only reaction left is typing numbers. |
+
+`moreTimes` is the one case with an honest action: pick more times. Its gold note says that every time picked would go to another player right now, names the Change button, and ends with one fixed line: this can change until sign-ups close. When the player saves more times and the note is gone, that is the confirmation. The answer is about that player alone: no name, score or count of anyone else leaves the server.
+
+<Aside type="caution" title="Why the note never mentions scores">
+Amounts are self-declared. A note that says "players with more go first" or "you would get nothing" may tempt a player to type bigger numbers. So the first build, which showed all four answers, was cut down before it shipped, and the remaining sentence speaks only of times. A test fails if the word "score" comes back into it.
+</Aside>
+
 ## How fast
 
 Kuhn's algorithm takes time in the order of players × edges in general. Here it is tiny: one search looks at each of the 48 slots at most once (`seen`), and for each it scans a holder's at most 48 times. That is at most about 2,300 steps per player, and with the round's cap of 600 sign-ups about 1.4 million simple steps in the worst case (a bound worked out from the code, not a measurement), which a server does without anyone noticing. The second pass adds at most one such search per placed player and wanted time: 48 players times 48 times, about 5 million steps by the same kind of bound. Faster algorithms exist (Hopcroft–Karp), and the Hungarian method solves the harder version where each player-slot pair has its own cost. Neither is needed: the priority comes for free from the order of the outer loop.
@@ -180,6 +208,7 @@ The automatic run only happens while the round is open for players. A round the 
 
 - <CodeLink path="src/lib/ministry/assign.ts" />: `assignSlots`, `assignDay` and the roster helpers. Pure.
 - <CodeLink path="tests/lib/ministry/assign.test.ts" />: every example of this chapter, and the brute-force comparison.
+- <CodeLink path="src/lib/ministry/standing.ts" />: `standingOn`, the what-if before the deadline; tests in <CodeLink path="tests/lib/ministry/standing.test.ts" />.
 - <CodeLink path="src/lib/ministry/ministry.ts" />: `rankSection` and `sectionScore`, which make the list.
 - <CodeLink path="src/lib/ministry/roster.ts" />: `runAssignment` and `rosterFor`, the lazy run.
 - <CodeLink path="supabase/migrations/0027_ministry_appointments.sql" />: the tables, their unique constraints and `ministry_assign`.
@@ -194,6 +223,10 @@ The automatic run only happens while the round is open for players. A round the 
 
 <QA q="Explain the matching algorithm in your sign-up feature.">
 It is maximum bipartite matching with priorities. Players and half-hour slots are the two sides of a graph, with an edge where a player picked a time. I process players from the highest score down. For each I run a depth-first search for an augmenting path: take a free slot, or ask the slot's holder to move to another of their own times, recursively. That is Kuhn's algorithm. Because a placed player is only moved and never removed, the result is a maximum matching, and the set of placed players favours the top of the list. A second pass in the same order then gives each placed player the most wanted of their times that still leaves everyone placed, using the same search to re-seat whoever is displaced.
+</QA>
+
+<QA q="What do you tell a player before the deadline about their place?">
+I don't predict, I run the real assignment on the sign-ups as they are and report the result as "right now", with a line that it can change until the deadline. For a player who would get nothing I run it a second time with that player free the whole day. If they are placed then, more times would help, and that is the one thing the page tells them. The other answers stay on the server: "you are in" would be a promise a later sign-up can break, and "the day is full" would only tempt a player to type bigger numbers. Using the same function for the note and for the run means the two can never disagree, and nothing is stored that could go stale.
 </QA>
 
 <QA q="Why not give each player their first free slot?">
