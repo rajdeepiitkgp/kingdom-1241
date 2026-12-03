@@ -64,7 +64,7 @@ function demoResponses(): StoredResponse[] {
 }
 
 /** A placeholder note of the council for the local review and the browser tests. */
-export const DEMO_NOTICE = "**Demo note:** the teams are announced the evening before the battle.\n\n> Can't play? Say so below and put up a shield.";
+export const DEMO_NOTICE = "**Demo note:** the teams are announced the evening before the battle.\n\nBattle day: {{date}}\n\n> Can't play? Say so below and put up a shield.";
 
 function memory(): Memory {
   if (!holder.__joinerMemory) {
@@ -107,14 +107,6 @@ export function memoryJoinerStore(): JoinerStore {
       const stored: StoredResponse = { ...row, id: randomUUID(), createdAt: now, updatedAt: now };
       state.responses.set(stored.id, stored);
       return stored;
-    },
-    async update(id, patch) {
-      const existing = state.responses.get(id);
-      if (!existing) return null;
-      const defined = Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined));
-      const next: StoredResponse = { ...existing, ...defined, updatedAt: new Date().toISOString() };
-      state.responses.set(id, next);
-      return next;
     },
     async remove(id) {
       return state.responses.delete(id);

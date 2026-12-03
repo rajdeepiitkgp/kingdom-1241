@@ -5,10 +5,12 @@ import { getAlliances, getSettings } from "@/lib/data";
 import { markdownToHtml } from "@/lib/html";
 import { format, type Dictionary } from "@/lib/i18n/dictionary";
 import { pick } from "@/lib/i18n/localized";
+import { hasBattleTokens } from "@/lib/kvk/battle-tokens";
 import { joinerAccess, surveyOf, takesAnswers } from "@/lib/joiners/state";
 import { mightPulseConfigured } from "@/lib/retro/mightpulse";
 import { formatUtcRange, MINUTE } from "@/lib/time";
-import { RichText } from "../content/RichText";
+import { prepareRichText, RichText } from "../content/RichText";
+import { LiveIntro } from "../kvk/LiveIntro";
 import { LockButton } from "../kvk/LockButton";
 import { UnlockCard } from "../kvk/UnlockCard";
 import { JoinerSurvey } from "./JoinerSurvey";
@@ -78,7 +80,12 @@ export async function JoinerGate({ dict, locale }: { dict: Dictionary; locale: s
                 <Megaphone className="size-4 shrink-0" aria-hidden />
                 {dict["joiners.notice"]}
               </p>
-              <RichText html={notice} className="mt-2 text-sm" />
+              {/* {{when}} / {{date}} / {{time}} / {{utc}} are filled in per visitor, as in the plan's intro (battle-tokens.ts). */}
+              {hasBattleTokens(notice) ? (
+                <LiveIntro html={prepareRichText(notice)} battleAt={battle.battleAt} locale={locale} className="mt-2 text-sm" />
+              ) : (
+                <RichText html={notice} className="mt-2 text-sm" />
+              )}
             </div>
           )}
         </div>
