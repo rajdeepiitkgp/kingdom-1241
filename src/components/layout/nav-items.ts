@@ -35,6 +35,7 @@ export const NAV_ITEMS: NavItem[] = [
     children: [
       { href: "/kvk/prep", labelKey: "kvk.menu.prep", hintKey: "kvk.menu.prepHint" },
       { href: "/kvk/ministry", labelKey: "kvk.menu.ministry", hintKey: "kvk.menu.ministryHint" },
+      { href: "/kvk/joiners", labelKey: "kvk.menu.joiners", hintKey: "kvk.menu.joinersHint" },
       { href: "/kvk", labelKey: "kvk.tab.plan", hintKey: "kvk.menu.planHint" },
       { href: "/kvk/leaders", labelKey: "kvk.menu.leaders", hintKey: "kvk.menu.leadersHint" },
       { href: "/kvk/checklist", labelKey: "kvk.menu.checklist", hintKey: "kvk.menu.checklistHint" },

@@ -3,6 +3,7 @@ import type { UiKey } from "@/content/seed/ui-strings";
 import type { Tour } from "@/lib/tour/tour";
 import { KVK_CHECKLIST_TOUR } from "./checklist";
 import { KVK_FEEDBACK_TOUR } from "./feedback";
+import { KVK_JOINERS_TOUR } from "./joiners";
 import { KVK_LEADERS_TOUR } from "./leaders";
 import { KVK_MINISTRY_TOUR } from "./ministry";
 import { KVK_PLAN_TOUR } from "./plan";
@@ -15,5 +16,6 @@ export const KVK_TOURS = {
   checklist: KVK_CHECKLIST_TOUR,
   prep: KVK_PREP_TOUR,
   ministry: KVK_MINISTRY_TOUR,
+  joiners: KVK_JOINERS_TOUR,
   feedback: KVK_FEEDBACK_TOUR,
 } satisfies Record<string, Tour<UiKey>>;
