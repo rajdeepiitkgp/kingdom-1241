@@ -23,7 +23,7 @@ loadEnv();
 const args = parseArgs(process.argv.slice(2));
 
 /** Tables whose intro also keeps an editable Markdown source per language (see saveTranslation). */
-const INTRO_SOURCE_TABLES = new Set(["kvk_plans", "kvk_retrospectives", "kvk_leader_briefs", "kvk_checklist_briefs"]);
+const INTRO_SOURCE_TABLES = new Set(["kvk_plans", "kvk_retrospectives", "kvk_leader_briefs", "kvk_checklist_briefs", "kvk_joiner_notices"]);
 
 async function main() {
   if (typeof args.file !== "string") throw new Error("Pass --file <fixes.json> (add --apply to write).");

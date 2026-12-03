@@ -83,6 +83,7 @@ export function cacheTagForTable(table: string): CacheTag | null {
     case "kvk_checklist_briefs":
     case "kvk_checklist_items":
     case "kvk_checklist_rules":
+    case "kvk_joiner_notices":
       return CACHE_TAGS.kvk;
     case "kvk_retrospectives":
       return CACHE_TAGS.retro;

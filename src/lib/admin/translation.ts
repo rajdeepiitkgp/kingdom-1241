@@ -26,6 +26,7 @@ const EDITABLE_TEXT_COLUMNS: Record<string, readonly string[]> = {
   kvk_checklist_briefs: ["intro"],
   kvk_checklist_items: ["text", "note"],
   kvk_checklist_rules: ["text"],
+  kvk_joiner_notices: ["intro"],
 };
 
 export const TEXT_LIMITS: Record<string, number> = { title: 120, intro: 20000, text: 400, note: 200, target: 120, position: 120 };

@@ -358,6 +358,8 @@ function contextFor(table: string): string {
       return "One task on the battle commander's checklist for a KvK or castle battle (to be ticked off), and an optional short note on who does it or how.";
     case "kvk_checklist_rules":
       return "A short order for the battle commander, or a general guideline for the coordinators, on KvK battle day.";
+    case "kvk_joiner_notices":
+      return "The council's note on top of the joiner survey of a KvK or castle battle: when the battle is, what players fill in, what to do if they can't play.";
     default:
       return "";
   }
