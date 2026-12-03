@@ -96,7 +96,7 @@ flowchart TB
 | --- | --- | --- |
 | **Table, row, column** | A table is like a spreadsheet: rows are records, columns are fields. | `events` has a row per event; `name` is a column. |
 | **SQL** | The language to read and change a database. | Migrations and triggers are written in SQL. |
-| **Migration** | A file that changes the database's structure, applied once, in order. | `supabase/migrations/0001_init.sql` to `0030_…`. Never edited after it's applied. |
+| **Migration** | A file that changes the database's structure, applied once, in order. | `supabase/migrations/0001_init.sql` to `0031_…`. Never edited after it's applied. |
 | **Trigger** | SQL that runs by itself when a row changes. | Saving English text triggers its translation. |
 | **RLS** | Row Level Security: rules in the database that decide which rows a key may read. | The public key may read published content only. |
 | **Publishable key / secret key** | Supabase's two keys: one safe for browsers (limited by RLS), one that may do anything. | The secret (service-role) key lives only on the server and in GitHub's secrets. |

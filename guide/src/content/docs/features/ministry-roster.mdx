@@ -77,8 +77,9 @@ The first request holds the lock, checks, writes the row and the published copy,
 | `ministry_assign` | Replaces the day's `auto` rows and marks the day assigned | A half-written roster; the deadline run happening twice |
 | `ministry_take_late` | Checks both copies, inserts the appointment, appends it to the published copy | Two players in one slot; a late player missing from one copy; a second appointment for one player |
 | `ministry_publish` | Rebuilds the published copy from the appointments | A late player who arrives between "read the draft" and "write the copy" being left out |
+| `ministry_swap` | Takes one player out, moves the other over, puts the first back in the freed half-hour | A player left without an appointment when a swap stops half-way |
 
-All three take the same lock for a round and day, so a run, a publish and a late player never interleave.
+All four take the same lock for a round and day, so a run, a publish, a late player and a swap never interleave.
 
 ## The last line of defence
 
@@ -91,10 +92,12 @@ constraint ministry_appointments_one_per_player unique (round, day, signup_id)
 
 A **unique constraint** makes the database refuse a second row with the same values, whoever writes it and however the code got there. The store reads that refusal (Postgres error `23505`) as `slotTaken`, and the page says "someone took that time a moment ago".
 
-The constraint even shapes the swap. Two rows cannot trade slots in place, because for a moment both would hold the same one. So `swap` takes the second player out, moves the first over, and puts the second back:
+The constraint even shapes the swap. Two rows cannot trade slots in place, because for a moment both would hold the same one. So the second player steps out, the first moves over, and the second comes back in the first's half-hour.
 
-<Aside type="caution" title="An honest limit">
-The swap is three separate calls, not one transaction. If the move in the middle fails, the code puts the second player back into their own slot before reporting the error. The constraints guarantee that no half-hour ever holds two players in between; at worst a moderator places a player again by hand.
+Those are three statements, and they must not be separated: if the last one failed alone, the second player would be left without an appointment. So they live in one SQL function, `ministry_swap`, like the other three: both players moved, or nothing changed.
+
+<Aside type="note" title="How this was found">
+Until Dec 2026 the swap was three separate calls from the server. Writing this chapter meant stating exactly what happens when the last call fails, and the honest answer was "a moderator places the player again by hand". That sentence was the bug report. While the function is missing (a deploy runs a moment ahead of its migration), the store still falls back to the three calls.
 </Aside>
 
 ## Why the site appoints nobody
@@ -112,6 +115,7 @@ Players never receive Governor IDs either. The roster carries names only; "find 
 - <CodeLink path="src/lib/admin/ministry-actions.ts" />: the moderators' Server Actions.
 - <CodeLink path="supabase/migrations/0028_ministry_roster_publish.sql" />: the published copy.
 - <CodeLink path="supabase/migrations/0029_ministry_late_signups.sql" />: `ministry_take_late` and `ministry_publish`.
+- <CodeLink path="supabase/migrations/0031_ministry_swap.sql" />: `ministry_swap`.
 - <CodeLink path="src/components/ministry/MinistryRoster.tsx" />: the players' table.
 
 <TryIt>

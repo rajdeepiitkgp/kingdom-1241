@@ -286,6 +286,11 @@ function supabaseStore(supabase: SupabaseClient): MinistryStore {
       return "ok";
     },
     async swap(round, day, firstId, secondId) {
+      // One transaction in the database (migration 0031): both players moved, or nothing changed.
+      const atOnce = await supabase.rpc("ministry_swap", { p_round: round, p_day: day, p_first: firstId, p_second: secondId });
+      if (!atOnce.error) return atOnce.data === true;
+      if (!notMigrated(atOnce.error)) throw atOnce.error;
+      // Before 0031: three calls, as it was.
       const { data, error } = await supabase.from(APPOINTMENTS).select("signup_id, slot").eq("round", round).eq("day", day).in("signup_id", [firstId, secondId]);
       if (error) throw error;
       const first = data?.find((row) => row.signup_id === firstId);
