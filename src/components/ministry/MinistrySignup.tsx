@@ -9,7 +9,7 @@ import { format, type Dictionary } from "@/lib/i18n/dictionary";
 import type { Buff, ScoringDay } from "@/lib/kvk/prep";
 import { lookupMinistryGovernor, myMinistrySignups, submitMinistrySignup, withdrawMinistrySignup, type LookupState, type MySignup, type SubmitState } from "@/lib/ministry/actions";
 import { FIELD, type SignupErrorCode } from "@/lib/ministry/form";
-import { deviceUses12Hours, localSlotRange } from "@/lib/ministry/local-time";
+import { deviceUses12Hours, localSlotRange, localTimesLine } from "@/lib/ministry/local-time";
 import { layoutOf } from "@/lib/ministry/times";
 import type { LateOffer } from "@/lib/ministry/roster";
 import { type Amounts, BUFF_FIELDS, NO_AMOUNTS, type ResourceField, scoredInPoints, sectionScore, SLOT_MINUTES, slotLabel, slotRuns, speedupMinutes, splitSpeedup } from "@/lib/ministry/ministry";
@@ -288,6 +288,8 @@ function MineRow({
                     .join(", ")}{" "}
                   UTC
                 </span>
+                {/* The same times on the player's own clock, the way the picker showed them (after hydration only). */}
+                {now && <LocalTimes dayStart={section.start} slots={row.slots[section.day] ?? []} locale={locale} dict={dict} />}
               </p>
               {row.appointments[section.day] !== undefined ? (
                 <Appointment
@@ -300,7 +302,11 @@ function MineRow({
                   dict={dict}
                 />
               ) : (
-                <p className="mt-auto text-xs font-semibold text-ink-faint">{dict["ministry.mine.pending"]}</p>
+                <>
+                  {/* While the day takes sign-ups: said only when more times would help, by the assignment's own rules. */}
+                  {row.standing[section.day] && <StandingNote dict={dict} />}
+                  <p className="mt-auto text-xs font-semibold text-ink-faint">{dict["ministry.mine.pending"]}</p>
+                </>
               )}
             </li>
           ))}
@@ -327,12 +333,37 @@ function MineRow({
     </li>
   );
 }
+/**
+ * Shown on a day that still takes sign-ups when every time the entry picked would go to someone else right now and
+ * other times would get it an appointment. Always with the line that this is how it looks now, not the result.
+ */
+function StandingNote({ dict }: { dict: Dictionary }) {
+  return (
+    <div className="space-y-1 rounded-xl bg-gold-soft px-3 py-2 text-gold-ink" data-standing="moreTimes">
+      <p className="text-xs font-extrabold wrap-break-word">{dict["ministry.standing.title"]}</p>
+      <p className="text-sm font-bold wrap-break-word">{format(dict["ministry.standing.moreTimes"], { button: dict["ministry.mine.edit"] })}</p>
+      <p className="text-xs font-semibold wrap-break-word">{dict["ministry.standing.note"]}</p>
+    </div>
+  );
+}
+
 /** "2 days 5 hrs", "5 hrs 13 min", "13 min": how long until something starts, in the words the countdowns of the site use. */
 function untilLabel(ms: number, dict: Dictionary): string {
   const { days, hours, minutes } = splitDuration(ms);
   if (days > 0) return `${days} ${dict[days === 1 ? "common.day" : "common.days"]} ${hours} ${dict["common.hours"]}`;
   if (hours > 0) return `${hours} ${dict["common.hours"]} ${minutes} ${dict["common.minutes"]}`;
   return `${Math.max(1, minutes)} ${dict["common.minutes"]}`;
+}
+
+/** "My time: Sun 7:00 – 8:00 PM": the picked times on the device's clock, or nothing where the browser can't say. */
+function LocalTimes({ dayStart, slots, locale, dict }: { dayStart: number; slots: readonly number[]; locale: string; dict: Dictionary }) {
+  const line = localTimesLine(dayStart, slots, locale, deviceUses12Hours());
+  if (!line) return null;
+  return (
+    <span className="mt-1 block text-xs font-bold wrap-break-word" data-local-times>
+      {dict["ministry.slots.local"]}: <span className="tabular">{line}</span>
+    </span>
+  );
 }
 
 /** The player's appointment on a day whose roster is out: its half-hour in UTC and in their own time with a countdown, or that they got none. */

@@ -17,8 +17,9 @@ import { lookupGovernor as fetchGovernor, mightPulseConfigured } from "@/lib/ret
 import { HOUR } from "@/lib/time";
 import { holdsAppointment, lateCandidates, lateNotice } from "./assign";
 import { FIELD, isDeviceKey, parseSignupForm, type SignupErrors } from "./form";
-import { type Amounts, MAX_SIGNUPS_PER_ROUND, sectionOn, type SlotChoice } from "./ministry";
+import { type Amounts, MAX_SIGNUPS_PER_ROUND, rankSection, sectionOn, type SlotChoice } from "./ministry";
 import { type LateOffer, lateOffer, publishedRoster, rosterDays, rosterFor } from "./roster";
+import { type ShownStanding, SHOWN_STANDING, standingOn } from "./standing";
 import { type MinistryRound, ministryUnlocked, openDays, openMinistryRound } from "./state";
 import { ministryMemory, type MinistryStore, ministryStore, type StoredSignup } from "./store";
 import { layoutOf, nextTimes, orderOf } from "./times";
@@ -66,6 +67,8 @@ export interface MySignup {
   appointments: Partial<Record<ScoringDay, number | null>>;
   /** The days whose appointment the player took themselves after the deadline (they tell a moderator in the game). */
   late: ScoringDay[];
+  /** The buff days still open for sign-ups on which every time the entry picked would go to someone else right now, while other times would get it an appointment (`standing.ts`). Nothing else of the standing goes to the browser. */
+  standing: Partial<Record<ScoringDay, ShownStanding>>;
 }
 
 /** What "find me" on the roster answers: the appointments of one Governor ID, per assigned day. */
@@ -116,12 +119,39 @@ function appointmentsOf(row: StoredSignup, held: ReadonlyArray<{ signupId: strin
   return appointments;
 }
 
+/**
+ * The days still open for sign-ups on which a browser's entry would do better with more times: the assignment's rules
+ * over the sign-ups as they are this minute, nothing stored. Only that one standing is kept (the owner's call, Dec
+ * 2026). Never throws: without the list the cards simply say nothing.
+ */
+async function standings(store: MinistryStore, round: MinistryRound, rows: readonly StoredSignup[], now: Date): Promise<Map<string, MySignup["standing"]>> {
+  const result = new Map<string, MySignup["standing"]>();
+  const days = openDays(round, now).filter((day) => rows.some((row) => !row.disabled && (row.slots[day]?.length ?? 0) > 0));
+  if (days.length === 0) return result;
+  try {
+    const signups = await store.list(round.key);
+    for (const day of days) {
+      const section = sectionOn(round.sections, day);
+      if (!section) continue;
+      const ranked = rankSection(signups, section);
+      for (const row of rows) {
+        const standing = standingOn(day, ranked, row.id, (signup) => orderOf(signup, round.sections)[day]);
+        if (standing === SHOWN_STANDING) result.set(row.id, { ...result.get(row.id), [day]: SHOWN_STANDING });
+      }
+    }
+  } catch (error) {
+    baseLog.warn("Could not work out where a browser's sign-ups stand", { round: round.key, error: error instanceof Error ? error.message : String((error as { message?: string })?.message ?? error) });
+  }
+  return result;
+}
+
 /** This browser's entries in the round, each with its appointments (reading the roster runs a due assignment). */
 async function mine(store: MinistryStore, round: MinistryRound, device: string, now: Date): Promise<MySignup[]> {
   const rows = await store.byDevice(round.key, device);
   if (rows.length === 0) return [];
   const roster = publishedRoster(await rosterFor(store, round, now));
   const days = rosterDays(round, roster, now);
+  const standing = await standings(store, round, rows, now);
   return rows.map((row) => ({
     governorId: row.governorId,
     gameName: row.gameName,
@@ -134,6 +164,7 @@ async function mine(store: MinistryStore, round: MinistryRound, device: string, 
     moved: row.movedAt !== null,
     appointments: row.disabled ? {} : appointmentsOf(row, roster.appointments, days),
     late: row.disabled ? [] : roster.appointments.filter((held) => held.signupId === row.id && held.source === "late" && days.includes(held.day)).map((held) => held.day),
+    standing: standing.get(row.id) ?? {},
   }));
 }
 

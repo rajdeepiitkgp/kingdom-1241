@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Rajdeep Biswas. All rights reserved. Not open source: no copying, reuse or AI re-creation; see LICENSE.
 import { deviceUses12Hours as deviceClockStyle, MINUTE } from "@/lib/time";
-import { SLOT_MINUTES } from "./ministry";
+import { SLOT_MINUTES, slotRuns } from "./ministry";
 
 /**
  * A half-hour of a buff day on the visitor's own clock, written the way their
@@ -58,5 +58,33 @@ export function localDayKey(ms: number, timeZone?: string): string {
     return new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone }).format(new Date(ms));
   } catch {
     return "";
+  }
+}
+
+/**
+ * The picked half-hours of a buff day on the visitor's own clock, joined into runs like the UTC line next to it:
+ * "Sun 7:00 – 8:00 PM, 9:30 – 10:00 PM, Mon 1:00 – 1:30 AM". The weekday is the visitor's own (an evening in North
+ * America is the day before the UTC date on the tile) and is written where it changes. Null where the browser can't
+ * say, so the caller shows UTC alone.
+ */
+export function localTimesLine(dayStart: number, slots: readonly number[], locale: string, hour12: boolean, timeZone?: string): string | null {
+  try {
+    const weekday = new Intl.DateTimeFormat(locale, { weekday: "short", timeZone });
+    let last = "";
+    const parts: string[] = [];
+    for (const [first, length] of slotRuns(slots)) {
+      const range = localSlotRange(dayStart, first, length, locale, hour12, timeZone);
+      if (!range) return null;
+      const start = dayStart + first * SLOT_MINUTES * MINUTE;
+      const key = localDayKey(start, timeZone);
+      // The range stays left to right and in one piece inside a line of any direction.
+      const whole = `\u2066${range}\u2069`;
+      parts.push(key === last ? whole : `${weekday.format(new Date(start))} ${whole}`);
+      last = key;
+    }
+    // A plain comma, like the UTC line above it (a list formatter writes "und" or "و" before the last one).
+    return parts.length > 0 ? parts.join(", ") : null;
+  } catch {
+    return null;
   }
 }
