@@ -59,7 +59,7 @@ The cookie is set `HttpOnly` (page scripts can't read it), `Secure` (HTTPS only)
 
 Each locked page is an **area** (`plan`, `leaders`, `checklist`) with its own password, cookie name, token and throttle counters. The leaders' and checklist tokens mix the area's name into the HMAC, so even equal passwords would give different cookies. The editor refuses equal passwords anyway: the plan's password goes to every player, and it must not open the leaders' page.
 
-The feedback form, the council's buff days on the prep page and the ministry sign-ups reuse the plan's cookie. Rally Sync rooms have their own, different scheme, covered in [Rally Sync rooms](/kingdom-1241/features/rally-sync-rooms/).
+The feedback form, the council's buff days on the prep page, the ministry sign-ups and the joiner survey reuse the plan's cookie. Rally Sync rooms have their own, different scheme, covered in [Rally Sync rooms](/kingdom-1241/features/rally-sync-rooms/).
 
 ## Constant-time comparison
 

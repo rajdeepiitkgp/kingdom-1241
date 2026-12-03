@@ -46,6 +46,7 @@ The site already runs without keys: content loaders fall back to the bundled see
 | Feature | Switch | What the memory store offers |
 | --- | --- | --- |
 | Rally Sync | `RALLY_SYNC_STORE=memory` | Any code starting `E2R`, `E2G` or `E2C` opens a fresh rally, garrison or counter-rally room. |
+| Joiner survey | `JOINER_STORE=memory` | The seed plan's survey is open with six demo players and four demo heroes. |
 | Ministry sign-ups | `MINISTRY_STORE=memory` | The next round is open with six demo players, and the training day is already past its deadline, so a roster shows. |
 
 This is the **in-memory fake**: a real, working implementation that keeps its data in a `Map` instead of a database. Both switches are ignored on Vercel, so the live site can't be pointed at a fake by accident.

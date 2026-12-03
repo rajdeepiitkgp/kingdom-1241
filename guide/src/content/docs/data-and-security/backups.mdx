@@ -36,7 +36,7 @@ The table dump is written to disk **before** the images are touched. If listing 
 
 ## What is in it, and what is not
 
-`BACKUP_TABLES` in `src/lib/backup/tables.ts` lists the 32 tables that are saved: all public content, the battle plans with their child tables, the feedback, the ministry sign-ups, the accounts, grants and change log, and the owner's settings.
+`BACKUP_TABLES` in `src/lib/backup/tables.ts` lists the 33 tables that are saved: all public content, the battle plans with their child tables, the feedback, the joiner survey, the ministry sign-ups, the accounts, grants and change log, and the owner's settings.
 
 `NOT_BACKED_UP` lists the five that are skipped on purpose, each with its reason: the wrong-password counters (gone after two days anyway) and the four Rally Sync tables (a room lives a day at most).
 

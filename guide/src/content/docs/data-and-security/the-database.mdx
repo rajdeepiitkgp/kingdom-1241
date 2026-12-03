@@ -12,7 +12,7 @@ import QA from "../../../components/QA.astro";
 import CodeLink from "../../../components/CodeLink.astro";
 
 <OneMinute>
-All data lives in one Postgres database at Supabase: 37 tables that fall into five groups (public content, the battle pages, ministry sign-ups, Rally Sync rooms, the council's own tables). Its structure is never changed by hand. Every change is a numbered SQL file in `supabase/migrations/`, 30 so far, applied by a GitHub workflow when it reaches `main`. Three rules keep that safe: a file is never edited after it has run, it can run twice without harm (idempotent), and it only adds things (additive), because for a short while new code meets the old database and old code the new one.
+All data lives in one Postgres database at Supabase: 38 tables that fall into five groups (public content, the battle pages, ministry sign-ups, Rally Sync rooms, the council's own tables). Its structure is never changed by hand. Every change is a numbered SQL file in `supabase/migrations/`, 31 so far, applied by a GitHub workflow when it reaches `main`. Three rules keep that safe: a file is never edited after it has run, it can run twice without harm (idempotent), and it only adds things (additive), because for a short while new code meets the old database and old code the new one.
 </OneMinute>
 
 ## The tables, by group
@@ -22,8 +22,8 @@ flowchart TB
   subgraph PUB["Public content · 13 tables"]
     p["languages · ui_strings · site_settings<br/>announcements · events · rule_topics · rules<br/>guides · guide_sections · alliances<br/>gift_codes · heroes · content_images"]
   end
-  subgraph KVK["Battle pages · 13 tables"]
-    k["kvk_plans + 9 child tables<br/>kvk_retrospectives · kvk_retro_responses<br/>kvk_unlock_throttle"]
+  subgraph KVK["Battle pages · 14 tables"]
+    k["kvk_plans + 9 child tables<br/>kvk_retrospectives · kvk_retro_responses<br/>kvk_joiner_responses · kvk_unlock_throttle"]
   end
   subgraph MIN["Ministry · 3 tables"]
     m["ministry_signups<br/>ministry_appointments · ministry_rosters"]
@@ -40,7 +40,7 @@ flowchart TB
 | Group | What it holds | Who reads it |
 | --- | --- | --- |
 | Public content | Everything a visitor sees without a password, plus the list of uploaded images | Anyone, published rows only (the image list: the server only) |
-| Battle pages | The battle plan with its rules, coordinators and formations, the leaders' plan, the checklist, the feedback form and its answers, the wrong-password counters | The server only |
+| Battle pages | The battle plan with its rules, coordinators and formations, the leaders' plan, the checklist, the feedback form and its answers, the joiner survey's answers, the wrong-password counters | The server only |
 | Ministry | Sign-ups for the king's buff days, and the appointments made from them | The server only |
 | Rally Sync | Rooms, their leaders, the browsers in them, the chat. A room lives a day at most | The server only |
 | The council | Accounts and roles, pre-authorisations, the change log, the owner's settings | The server only |
@@ -49,7 +49,7 @@ flowchart TB
 
 ## What a migration is
 
-A **migration** is a file of SQL that changes the database's structure: a new table, a new column, a new rule. The files are numbered (`0001_init.sql` to `0031_ministry_swap.sql`) and run in that order, each one once. The Supabase tool keeps a list inside the database of the files it has already applied, so "apply the migrations" always means "apply the ones that are new".
+A **migration** is a file of SQL that changes the database's structure: a new table, a new column, a new rule. The files are numbered (`0001_init.sql` to `0032_joiner_survey.sql`) and run in that order, each one once. The Supabase tool keeps a list inside the database of the files it has already applied, so "apply the migrations" always means "apply the ones that are new".
 
 The alternative is clicking a table together in the dashboard. That works once, and then nobody knows what the database looks like, a second copy for testing can't be built, and a code review can't see the change. With migrations the database's whole history is in the repository, next to the code that needs it.
 
@@ -120,7 +120,7 @@ Some guarantees are too important to leave to the code, because two requests can
 
 ## Where to look in the code
 
-- <CodeLink path="supabase/migrations/" />: all 30 files. Each starts with a comment that says what it adds and why.
+- <CodeLink path="supabase/migrations/" />: all 32 files. Each starts with a comment that says what it adds and why.
 - <CodeLink path="supabase/migrations/0001_init.sql" />: the first tables and their read rules.
 - <CodeLink path="supabase/migrations/0009_kvk_battle_end.sql" />: the smallest migration, one additive column.
 - <CodeLink path=".github/workflows/deploy-database.yml" />: the dry run and the real run.
