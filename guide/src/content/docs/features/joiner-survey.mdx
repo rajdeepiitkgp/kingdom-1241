@@ -44,7 +44,7 @@ A password keeps strangers from writing rows and from spending the lookup quota.
 
 The survey belongs to the active battle plan: the settings are stored per plan id, and every answer row carries its `plan_id`. When another plan becomes active, that plan's survey starts closed and empty. Players answer again each time, on purpose: troops grow between battles and players move between kingdoms.
 
-The settings are one value in `app_config`, `joiner_survey`: `{ plans: { "<plan id>": { open, heroes, notice } } }`. `notice` is the council's note: Markdown written in the same editor as the announcements (bold, lists, the gold and red boxes, no images because the page is locked), turned into sanitised HTML on the server and shown on top of the survey in the language it was written in. Only the newest eight plans are kept (`withPlanSettings`). The survey takes answers while the switch is on and the battle is not over (`takesAnswers`).
+The settings are one value in `app_config`, `joiner_survey`: `{ plans: { "<plan id>": { open, heroes, notice } } }`. `notice` is the council's note: Markdown written in the same editor as the announcements (bold, lists, the gold and red boxes, no images because the page is locked), turned into sanitised HTML on the server and shown on top of the survey in the language it was written in. It takes the battle plan's time variables (`{{when}}`, `{{date}}`, `{{time}}`, `{{utc}}`): a note that has one is drawn by the same `LiveIntro` as the plan's intro, so each player reads the battle time in their own zone. Only the newest eight plans are kept (`withPlanSettings`). The survey takes answers while the switch is on and the battle is not over (`takesAnswers`).
 
 ## What a player answers
 
@@ -53,7 +53,7 @@ The settings are one value in `app_config`, `joiner_survey`: `{ plans: { "<plan 
 | Who | Governor ID, game name, alliance | Columns; one row per Governor ID and plan (a unique constraint) |
 | Hours | The hours of the battle they can play, or "I can't play in this battle" | `hours`, a JSON list like `[720, 780]`; an empty list means can't play |
 | Troops | Per troop type a tier (below T10, T10, T11) and a Truegold level (below TG5, TG5 to TG8) | `troops`, JSON |
-| Heroes | The listed joiner heroes they have with the top-right skill at level 5, or "None of these" | `heroes`, a JSON list of hero ids |
+| Heroes | The listed joiner heroes they have at 4 stars or more with the top-right skill at level 5, or "None of these" | `heroes`, a JSON list of hero ids |
 | Note | Up to 500 characters | `note` |
 
 Tier and Truegold level are two separate picks, because they are two separate things in the game: a player can have T10 troops at TG8.
@@ -74,9 +74,9 @@ Two questions have an explicit "no". A player who can't come ticks "I can't play
 
 An answer whose hours all fell out of a moved battle still has its hours stored, so it never reads as "can't play".
 
-## Who may change an answer
+## A sent answer is final
 
-As on the ministry page, there are no accounts. The browser keeps a random key in localStorage (the same key as for the ministry sign-ups), and the row stores only its sha256 hash. The browser that answered can change or withdraw the answer while the survey is open; another browser that posts the same Governor ID is told to ask a moderator. A moderator can remove an answer, and the player can then give it again.
+As on the ministry page, there are no accounts. The browser keeps a random key in localStorage (the same key as for the ministry sign-ups), and the row stores only its sha256 hash. That key only lets the browser show its own answers again. A sent answer is final: the form asks once more in a pop-up before it sends (a `<dialog>`, with a second tap as the fallback where `showModal` is missing), the card has no Change or Withdraw, and the action refuses a second answer for a Governor ID from any browser with "ask a moderator". The council plans rallies from these answers, so they should not move under it. When a player's availability changes, a moderator removes the answer and the player gives it again.
 
 ## The council's overview
 

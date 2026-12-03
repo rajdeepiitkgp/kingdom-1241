@@ -127,7 +127,7 @@ async function Joiners({ locale }: { locale: string }) {
             rows={[...hours.slots.map((slot, index) => ({ label: slotLabel(slot), counts: [summary.hours[index]] })), { label: "The whole battle", counts: [summary.wholeBattle], strong: true }]}
           />
           {heroes.length > 0 ? (
-            <CountTable caption="Joiner heroes ready (top-right skill at level 5)" columns={["Players"]} rows={heroes.map((hero) => ({ label: hero.name, counts: [summary.heroes[hero.id] ?? 0] }))} />
+            <CountTable caption="Joiner heroes ready (4★ or more, top-right skill at level 5)" columns={["Players"]} rows={heroes.map((hero) => ({ label: hero.name, counts: [summary.heroes[hero.id] ?? 0] }))} />
           ) : (
             <EmptyRow>No joiner heroes are picked yet, so the survey doesn&apos;t ask about heroes.</EmptyRow>
           )}

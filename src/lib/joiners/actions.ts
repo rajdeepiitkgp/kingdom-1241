@@ -22,7 +22,7 @@ import { cantPlay, type HeroAnswers, hoursIn, MAX_RESPONSES_PER_PLAN, type Troop
  * Server Actions of the joiner survey page. All are reachable by a direct
  * POST, so every check happens here: the battle-plan cookie, the open survey,
  * the per-address budget, the Governor ID and the key of the browser that
- * owns an answer. Names, ids and notes are never logged.
+ * gave an answer (it sees its answers again; nobody changes one here). Names, ids and notes are never logged.
  */
 
 export interface LookupState {
@@ -56,11 +56,6 @@ export interface SubmitState {
   /** `throttled`: when (ms since epoch) this address may try again. */
   retryAt?: number;
   /** `ok`: every answer of this browser for the battle, the saved one included. */
-  mine?: MyAnswer[];
-}
-
-export interface WithdrawState {
-  status: "ok" | "gone" | "closed" | "unavailable";
   mine?: MyAnswer[];
 }
 
@@ -178,21 +173,20 @@ export async function submitJoinerAnswer(_previous: SubmitState, formData: FormD
 
   try {
     const governorId = normalizeGovernorId(String(formData.get(FIELD.governorId) ?? ""));
-    const existing = isGovernorId(governorId) ? await store.byGovernor(planId, governorId) : null;
-    // An answer belongs to the browser that gave it; anyone else asks a moderator.
-    if (existing && existing.deviceHash !== device) {
-      log.info("Survey answer refused: the Governor ID answered from another browser", { plan: planId });
+    // An answer is final once sent (the owner's rule, Dec 2026): whoever asks, this browser included, is told to ask a moderator, who removes it so the player can answer again.
+    if (isGovernorId(governorId) && (await store.byGovernor(planId, governorId))) {
+      log.info("Survey answer refused: the Governor ID has answered", { plan: planId });
       return { status: "taken" };
     }
 
-    // Governor ID: an answer being changed keeps what was confirmed; else the lookup token from the form, else one fresh lookup (fail-open).
-    let verified: GovernorProfile | null = existing?.verified ? { governorId, name: existing.gameName, allianceTag: existing.allianceTag, kingdom: null, power: existing.power } : null;
+    // Governor ID: the lookup token from the form, else one fresh lookup (fail-open).
+    let verified: GovernorProfile | null = null;
     const token = formData.get(FIELD.token);
-    if (!verified && typeof token === "string" && token) {
+    if (typeof token === "string" && token) {
       const proof = verifyGovernor(token, tokenScope(planId), now, kvkSessionSecret());
       if (proof && proof.governorId === governorId) verified = proof;
     }
-    if (!verified && !existing && isGovernorId(governorId) && mightPulseConfigured()) {
+    if (!verified && isGovernorId(governorId) && mightPulseConfigured()) {
       // Bounded: the player is waiting on the button; by now MightPulse usually has the player from the earlier lookup.
       const result = await fetchGovernor(governorId, { timeoutMs: 15_000 });
       if (result.status === "unknown") return { status: "unknownGovernor" };
@@ -215,7 +209,7 @@ export async function submitJoinerAnswer(_previous: SubmitState, formData: FormD
       gameName: answer.gameName,
       allianceTag: answer.allianceTag,
       verified: verified !== null,
-      power: verified?.power ?? existing?.power ?? null,
+      power: verified?.power ?? null,
       hours: answer.hours,
       troops: answer.troops,
       heroes: answer.heroes,
@@ -223,44 +217,18 @@ export async function submitJoinerAnswer(_previous: SubmitState, formData: FormD
       locale: answer.locale,
     };
 
-    if (existing) {
-      await store.update(existing.id, values);
-    } else {
-      if ((await store.count(planId)) >= MAX_RESPONSES_PER_PLAN) {
-        log.warn("Survey answer refused: the survey is full", { plan: planId, max: MAX_RESPONSES_PER_PLAN });
-        return { status: "full" };
-      }
-      const stored = await store.insert({ planId, governorId: answer.governorId, ...values, deviceHash: device });
-      // Two browsers at the same instant: the other one owns the answer.
-      if (stored === "duplicate") return { status: "taken" };
+    if ((await store.count(planId)) >= MAX_RESPONSES_PER_PLAN) {
+      log.warn("Survey answer refused: the survey is full", { plan: planId, max: MAX_RESPONSES_PER_PLAN });
+      return { status: "full" };
     }
+    const stored = await store.insert({ planId, governorId: answer.governorId, ...values, deviceHash: device });
+    // Two browsers at the same instant: the other one's answer stands.
+    if (stored === "duplicate") return { status: "taken" };
     await clearThrottle(submitScope);
-    log.info("Survey answer saved", { plan: planId, changed: existing !== null, verified: verified !== null, hours: answer.hours.length, heroes: answer.heroes.length, noteChars: answer.note.length });
+    log.info("Survey answer saved", { plan: planId, verified: verified !== null, hours: answer.hours.length, heroes: answer.heroes.length, noteChars: answer.note.length });
     return { status: "ok", mine: mineOf(await store.byDevice(planId, device), survey) };
   } catch (error) {
     log.error("Saving a survey answer failed", { plan: planId, error: problem(error) });
-    return { status: "unavailable" };
-  }
-}
-
-/** The browser that answered takes its answer back (while the survey is open). */
-export async function withdrawJoinerAnswer(deviceKey: string, rawGovernorId: string): Promise<WithdrawState> {
-  const governorId = normalizeGovernorId(String(rawGovernorId ?? ""));
-  if (!isDeviceKey(deviceKey) || !isGovernorId(governorId)) return { status: "unavailable" };
-  const open = await openSurvey(new Date());
-  if (open === "locked") return { status: "unavailable" };
-  if (open === "closed") return { status: "closed" };
-  const { survey, store } = open;
-  const planId = survey.battle.planId;
-  const device = deviceHash(deviceKey);
-  try {
-    const existing = await store.byGovernor(planId, governorId);
-    if (!existing || existing.deviceHash !== device) return { status: "gone", mine: mineOf(await store.byDevice(planId, device), survey) };
-    await store.remove(existing.id);
-    baseLog.info("Survey answer withdrawn", { plan: planId });
-    return { status: "ok", mine: mineOf(await store.byDevice(planId, device), survey) };
-  } catch (error) {
-    baseLog.error("Withdrawing a survey answer failed", { plan: planId, error: problem(error) });
     return { status: "unavailable" };
   }
 }
