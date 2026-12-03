@@ -54,7 +54,8 @@ export function SurveySettingsForm({ planId, settings, catalogue, locale }: { pl
         </label>
         <p className="text-sm text-ink-muted">
           Shown on top of the survey, under the battle. For example: when the teams are announced, to put up a shield if you can&apos;t play, that every player is welcome whatever their power. Use the
-          buttons for bold text, lists, a gold box (quote) or the red danger box. It is shown in the language you write it in. Leave it empty for no note.
+          buttons for bold text, lists, a gold box (quote) or the red danger box. Write {"{{when}}"}, {"{{date}}"}, {"{{time}}"} or {"{{utc}}"} instead of “tomorrow” or a time, as in the battle plan: every player sees the battle time in their own words and time zone. The rest is
+          shown in the language you write it in. Leave it empty for no note.
         </p>
         <MarkdownEditor id="joiners-notice" name="notice" defaultValue={settings.notice} maxLength={NOTICE_MAX} className="min-h-32" dir="auto" locked />
         {state.errors?.notice && <p className="text-xs font-bold text-danger">{state.errors.notice}</p>}
@@ -67,7 +68,7 @@ export function SurveySettingsForm({ planId, settings, catalogue, locale }: { pl
           </span>
         </legend>
         <p className="text-sm text-ink-muted">
-          Tick the heroes the kingdom wants as rally joiners in this battle. Each player then ticks the ones they have with the top-right skill at level 5. Changing the list later keeps the answers already given
+          Tick the heroes the kingdom wants as rally joiners in this battle. Each player then ticks the ones they have at 4 stars or more with the top-right skill at level 5. Changing the list later keeps the answers already given
           for the heroes that stay.
         </p>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">

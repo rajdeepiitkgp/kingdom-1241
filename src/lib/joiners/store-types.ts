@@ -35,8 +35,6 @@ export interface JoinerStore {
   byDevice(planId: string, deviceHash: string): Promise<StoredResponse[]>;
   /** The new row, or "duplicate" when the plan already has that Governor ID. */
   insert(row: NewResponse): Promise<StoredResponse | "duplicate">;
-  /** The row after the change, or null when it is gone. */
-  update(id: string, patch: ResponsePatch): Promise<StoredResponse | null>;
   remove(id: string): Promise<boolean>;
   /** Deletes every answer of a plan; how many went. */
   removeAll(planId: string): Promise<number>;

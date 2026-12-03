@@ -110,12 +110,6 @@ function supabaseStore(supabase: SupabaseClient): JoinerStore {
       }
       return mapResponseRow(data as unknown as Row);
     },
-    async update(id, patch) {
-      const { data, error } = await supabase.from(TABLE).update(columnsOf(patch)).eq("id", id).select(COLUMNS);
-      if (error) throw error;
-      const row = (data as unknown as Row[] | null)?.[0];
-      return row ? mapResponseRow(row) : null;
-    },
     async remove(id) {
       const { data, error } = await supabase.from(TABLE).delete().eq("id", id).select("id");
       if (error) throw error;

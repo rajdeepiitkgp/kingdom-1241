@@ -2,11 +2,12 @@
 "use client";
 
 import clsx from "clsx";
-import { BadgeCheck, Check, CircleCheck, Flag, LoaderCircle, Pencil, Plus, Send, ShieldCheck, Trash2 } from "lucide-react";
+import { BadgeCheck, Check, CircleCheck, Flag, LoaderCircle, Plus, Send, ShieldCheck } from "lucide-react";
 import { useEffect, useRef, useState, useTransition } from "react";
 import type { TroopType } from "@/lib/data/types";
 import { format, type Dictionary } from "@/lib/i18n/dictionary";
-import { lookupJoinerGovernor, myJoinerAnswers, submitJoinerAnswer, withdrawJoinerAnswer, type LookupState, type MyAnswer, type SubmitState } from "@/lib/joiners/actions";
+import { emphasisParts } from "@/lib/i18n/emphasis";
+import { lookupJoinerGovernor, myJoinerAnswers, submitJoinerAnswer, type LookupState, type MyAnswer, type SubmitState } from "@/lib/joiners/actions";
 import { FIELD, type JoinerErrorCode, troopError } from "@/lib/joiners/form";
 import { type BattleHours, hourRuns, type HourSlot, NOTE_MAX, slotLabel, TG_LEVELS, type TgLevel, type Tier, TIERS, TROOP_TYPES } from "@/lib/joiners/survey";
 import { GAME_NAME_MAX } from "@/lib/retro/config";
@@ -73,7 +74,8 @@ export function JoinerSurvey(props: Common) {
   const { dict } = props;
   const deviceKey = useDeviceKey();
   const [mine, setMine] = useState<MyAnswer[] | null>(null);
-  const [editing, setEditing] = useState<string | "new" | null>(null);
+  // An answer is final once sent (a moderator removes it so the player can answer again): the form only opens for a new account.
+  const [adding, setAdding] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
   const [, startLoad] = useTransition();
   useEffect(() => {
@@ -85,8 +87,7 @@ export function JoinerSurvey(props: Common) {
   }, [deviceKey]);
 
   const entries = mine ?? [];
-  const entry = editing && editing !== "new" ? entries.find((row) => row.governorId === editing) : undefined;
-  const showForm = editing !== null || (mine !== null && entries.length === 0);
+  const showForm = adding || (mine !== null && entries.length === 0);
 
   return (
     <div className="space-y-6">
@@ -104,29 +105,16 @@ export function JoinerSurvey(props: Common) {
           )}
           <ul className="divide-y divide-line">
             {entries.map((row) => (
-              <MineRow
-                key={row.governorId}
-                row={row}
-                {...props}
-                deviceKey={deviceKey}
-                onEdit={() => {
-                  setSaved(null);
-                  setEditing(row.governorId);
-                }}
-                onChanged={(rows) => {
-                  setSaved(null);
-                  setMine(rows);
-                }}
-              />
+              <MineRow key={row.governorId} row={row} {...props} />
             ))}
           </ul>
-          {editing === null && (
+          {!adding && (
             <button
               type="button"
               className="btn-ghost btn-sm"
               onClick={() => {
                 setSaved(null);
-                setEditing("new");
+                setAdding(true);
               }}
             >
               <Plus className="size-4" aria-hidden />
@@ -138,15 +126,13 @@ export function JoinerSurvey(props: Common) {
 
       {showForm && deviceKey && (
         <SurveyForm
-          key={entry?.governorId ?? "new"}
           {...props}
           deviceKey={deviceKey}
-          entry={entry}
-          onCancel={entries.length > 0 ? () => setEditing(null) : undefined}
+          onCancel={entries.length > 0 ? () => setAdding(false) : undefined}
           onSaved={(rows, name) => {
             setMine(rows);
             setSaved(name);
-            setEditing(null);
+            setAdding(false);
           }}
         />
       )}
@@ -161,32 +147,7 @@ function hoursLine(hours: readonly number[], slots: readonly HourSlot[], dict: D
   return whole ? dict["joiners.hours.all"] : `${runs.join(", ")} UTC`;
 }
 
-function MineRow({
-  row,
-  hours,
-  heroes,
-  dict,
-  deviceKey,
-  onEdit,
-  onChanged,
-}: Common & { row: MyAnswer; deviceKey: string | null; onEdit: () => void; onChanged: (rows: MyAnswer[]) => void }) {
-  const [armed, setArmed] = useState(false);
-  const [busy, start] = useTransition();
-  const timer = useRef<number | null>(null);
-  useEffect(() => () => void (timer.current && window.clearTimeout(timer.current)), []);
-  const withdraw = () => {
-    if (!deviceKey) return;
-    if (!armed) {
-      setArmed(true);
-      timer.current = window.setTimeout(() => setArmed(false), 4000);
-      return;
-    }
-    setArmed(false);
-    start(async () => {
-      const result = await withdrawJoinerAnswer(deviceKey, row.governorId);
-      if (result.mine) onChanged(result.mine);
-    });
-  };
+function MineRow({ row, hours, heroes, dict }: Common & { row: MyAnswer }) {
   const ready = heroes.filter((hero) => row.heroes.includes(hero.id));
   return (
     <li className="space-y-3 py-4 first:pt-0 last:pb-0">
@@ -237,16 +198,6 @@ function MineRow({
           </div>
         )}
       </dl>
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-3">
-        <button type="button" className="btn-ghost btn-sm" onClick={onEdit}>
-          <Pencil className="size-4" aria-hidden />
-          <span>{dict["joiners.mine.edit"]}</span>
-        </button>
-        <button type="button" className={clsx("btn-ghost btn-sm", armed ? "border-danger text-danger" : "text-danger")} onClick={withdraw} disabled={busy}>
-          {busy ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : <Trash2 className="size-4" aria-hidden />}
-          <span>{armed ? dict["joiners.mine.withdraw.confirm"] : dict["joiners.mine.withdraw"]}</span>
-        </button>
-      </div>
     </li>
   );
 }
@@ -261,21 +212,66 @@ function SurveyForm({
   dict,
   locale,
   deviceKey,
-  entry,
   onCancel,
   onSaved,
 }: Common & {
   deviceKey: string;
-  /** The answer being changed; none for a new one. */
-  entry?: MyAnswer;
   onCancel?: () => void;
   onSaved: (rows: MyAnswer[], name: string) => void;
 }) {
   const [state, setState] = useState<SubmitState>(IDLE);
   const [pending, startSubmit] = useTransition();
+  // A sent answer can't be changed by the player, so sending asks first: a popup with what it means and Yes or Cancel.
+  // Where the browser has no `<dialog>` with `showModal`, the warning shows above the button and a second tap sends.
+  const dialog = useRef<HTMLDialogElement>(null);
+  const waitingData = useRef<FormData | null>(null);
+  const [armed, setArmed] = useState(false);
+  const closeDialog = () => {
+    try {
+      dialog.current?.close();
+    } catch {
+      // Nothing to close.
+    }
+  };
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
+    // An answer that still lacks its hours or heroes goes straight to the server's messages: the question comes with a whole answer.
+    const troopsPicked = TROOP_TYPES.every((type) => data.get(FIELD.tier(type)) !== null && data.get(FIELD.tg(type)) !== null);
+    const heroesAnswered = heroes.length === 0 || data.get(FIELD.noHeroes) === "on" || data.getAll(FIELD.heroes).length > 0;
+    const whole = data.get(FIELD.away) === "on" || (data.getAll(FIELD.hours).length > 0 && troopsPicked && heroesAnswered);
+    if (armed || !whole) return send(data);
+    const element = dialog.current;
+    if (element && typeof element.showModal === "function") {
+      try {
+        waitingData.current = data;
+        element.showModal();
+        return;
+      } catch {
+        // Falls through to the warning above the button.
+      }
+    }
+    setArmed(true);
+  };
+  const confirmSend = () => {
+    const data = waitingData.current;
+    waitingData.current = null;
+    closeDialog();
+    if (data) send(data);
+  };
+  // The fields changed since the last send: their messages are no longer shown.
+  const [touched, setTouched] = useState<ReadonlySet<string>>(new Set());
+  const touch = (...keys: string[]) => setTouched((previous) => (keys.every((key) => previous.has(key)) ? previous : new Set([...previous, ...keys])));
+  const touchField = (event: React.FormEvent<HTMLFormElement>) => {
+    const name = (event.target as { name?: string }).name ?? "";
+    if (name === FIELD.away) touch(FIELD.hours, FIELD.heroes, ...TROOP_TYPES.map(troopError));
+    else if (name === FIELD.noHeroes) touch(FIELD.heroes);
+    else if (name.startsWith("tier.") || name.startsWith("tg.")) touch(troopError(name.slice(name.indexOf(".") + 1) as TroopType));
+    else if (name) touch(name);
+  };
+  const send = (data: FormData) => {
+    setArmed(false);
+    setTouched(new Set());
     startSubmit(async () => {
       const result = await submitJoinerAnswer(IDLE, data);
       setState(result);
@@ -286,13 +282,13 @@ function SurveyForm({
   // Governor ID check while typing, as on the feedback form: silent when MightPulse can't answer, retried when it is still fetching.
   const [lookup, setLookup] = useState<LookupState>({ status: "idle" });
   const currentId = useRef("");
-  const [gameName, setGameName] = useState(entry?.gameName ?? "");
+  const [gameName, setGameName] = useState("");
   const knownAlliance = (tag: string | null | undefined) => (tag && alliances.some((a) => a.tag === tag) ? tag : null);
-  const [alliance, setAlliance] = useState(entry ? (knownAlliance(entry.allianceTag) ?? NO_ALLIANCE) : "");
+  const [alliance, setAlliance] = useState("");
   const [checking, startLookup] = useTransition();
   const check = (raw: string, attempt = 0) => {
     const id = normalizeGovernorId(raw);
-    if (entry || !lookupEnabled || !isGovernorId(id)) return;
+    if (!lookupEnabled || !isGovernorId(id)) return;
     if (attempt === 0 && id === currentId.current) return;
     currentId.current = id;
     startLookup(async () => {
@@ -312,17 +308,17 @@ function SurveyForm({
   };
   const found = lookup.status === "found";
   // A confirmed name can't be retyped; the alliance stays open when MightPulse names one the site doesn't list.
-  const nameLocked = found || Boolean(entry?.verified);
-  const allianceLocked = (found && knownAlliance(lookup.allianceTag) !== null) || Boolean(entry?.verified && knownAlliance(entry.allianceTag));
+  const nameLocked = found;
+  const allianceLocked = found && knownAlliance(lookup.allianceTag) !== null;
 
   // The hours are held here so "The whole battle" can tick them all; everything else is read from the inputs.
-  const [picked, setPicked] = useState<ReadonlySet<number>>(() => new Set(entry?.hours ?? []));
+  const [picked, setPicked] = useState<ReadonlySet<number>>(() => new Set());
   const whole = hours.slots.length > 0 && hours.slots.every((slot) => picked.has(slot.start));
   // "I can't play in this battle": the hours, troops and heroes aren't asked then.
-  const [away, setAway] = useState(entry?.away ?? false);
-  // The heroes are held here too: "None of these" and a hero can't both be ticked. A stored answer without a hero opens on "None of these".
-  const [ready, setReady] = useState<ReadonlySet<string>>(() => new Set(entry?.heroes ?? []));
-  const [noHeroes, setNoHeroes] = useState(Boolean(entry && !entry.away && entry.heroes.length === 0));
+  const [away, setAway] = useState(false);
+  // The heroes are held here too: "None of these" and a hero can't both be ticked.
+  const [ready, setReady] = useState<ReadonlySet<string>>(() => new Set());
+  const [noHeroes, setNoHeroes] = useState(false);
   const toggleHero = (id: string) => {
     setNoHeroes(false);
     setReady((previous) => {
@@ -337,7 +333,7 @@ function SurveyForm({
       if (!next.delete(start)) next.add(start);
       return next;
     });
-  const [noteLength, setNoteLength] = useState(entry?.note.length ?? 0);
+  const [noteLength, setNoteLength] = useState(0);
 
   const now = useNow(1000);
   const waitMs = state.status === "throttled" && state.retryAt && now ? Math.max(0, state.retryAt - now.getTime()) : 0;
@@ -352,7 +348,8 @@ function SurveyForm({
     }
   };
 
-  const errors = state.status === "invalid" ? (state.errors ?? {}) : {};
+  // A field's message leaves as soon as the player touches that field again (the next send checks it anew).
+  const errors = state.status === "invalid" ? Object.fromEntries(Object.entries(state.errors ?? {}).filter(([key]) => !touched.has(key))) : {};
   const errorText = (code: JoinerErrorCode | undefined, max?: number): string | null => {
     if (!code) return null;
     if (code === "tooLong") return format(dict["retro.error.tooLong"], { max: max ?? NOTE_MAX });
@@ -361,7 +358,9 @@ function SurveyForm({
   const governorError = state.status === "unknownGovernor" || lookup.status === "unknown" ? format(dict["retro.lookup.unknown"], { kingdom }) : errorText(errors[FIELD.governorId]);
   const notice =
     state.status === "invalid"
-      ? dict["retro.error.fix"]
+      ? Object.keys(errors).length > 0
+        ? dict["retro.error.fix"]
+        : null
       : state.status === "taken"
         ? dict["joiners.error.taken"]
         : state.status === "closed"
@@ -377,7 +376,7 @@ function SurveyForm({
                   : null;
 
   return (
-    <form onSubmit={submit} className="space-y-6">
+    <form onSubmit={submit} onChange={touchField} className="space-y-6">
       <input type="hidden" name={FIELD.planId} value={planId} />
       <input type="hidden" name={FIELD.locale} value={locale} />
       <input type="hidden" name={FIELD.deviceKey} value={deviceKey} />
@@ -400,15 +399,13 @@ function SurveyForm({
               <input
                 id="joiners-governor"
                 name={FIELD.governorId}
-                className={clsx("input pe-12", governorError && "border-danger", entry && "text-ink-muted")}
+                className={clsx("input pe-12", governorError && "border-danger")}
                 inputMode="numeric"
                 autoComplete="off"
                 pattern="[0-9 .\-_]{4,24}"
                 required
                 maxLength={20}
                 dir="ltr"
-                defaultValue={entry?.governorId}
-                readOnly={Boolean(entry)}
                 onBlur={(event) => check(event.target.value)}
                 onChange={(event) => {
                   if (normalizeGovernorId(event.target.value) !== currentId.current) {
@@ -425,7 +422,7 @@ function SurveyForm({
                 aria-describedby={governorError ? "joiners-governor-error" : "joiners-governor-hint"}
               />
               {checking && <LoaderCircle className="absolute inset-y-0 inset-e-4 my-auto size-5 animate-spin text-ink-faint" aria-hidden />}
-              {(found || entry?.verified) && !checking && <BadgeCheck className="absolute inset-y-0 inset-e-4 my-auto size-5 text-success" aria-hidden />}
+              {found && !checking && <BadgeCheck className="absolute inset-y-0 inset-e-4 my-auto size-5 text-success" aria-hidden />}
             </div>
             {governorError ? (
               <p id="joiners-governor-error" className="text-xs font-bold text-danger" role="alert">
@@ -503,7 +500,10 @@ function SurveyForm({
         </div>
         {!away && (
           <>
-            <button type="button" className={clsx("btn-ghost btn-sm", whole && "border-primary text-ink")} aria-pressed={whole} onClick={() => setPicked(whole ? new Set() : new Set(hours.slots.map((slot) => slot.start)))}>
+            <button type="button" className={clsx("btn-ghost btn-sm", whole && "border-primary text-ink")} aria-pressed={whole} onClick={() => {
+                touch(FIELD.hours);
+                setPicked(whole ? new Set() : new Set(hours.slots.map((slot) => slot.start)));
+              }}>
               {whole && <Check className="size-4" aria-hidden />}
               <span>{dict["joiners.hours.all"]}</span>
             </button>
@@ -558,6 +558,7 @@ function SurveyForm({
             <p className="mt-1 text-sm font-semibold text-ink-muted">{dict["joiners.troops.hint"]}</p>
           </div>
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+            {/* The picks are hidden radio buttons, so they carry no `required`: the browser's own tooltip would point at an input nobody sees. A missing pick gets the card's message. */}
             {TROOP_TYPES.map((type) => {
               const error = errors[troopError(type)];
               return (
@@ -579,7 +580,7 @@ function SurveyForm({
                     <div className="grid grid-cols-3 gap-1.5">
                       {TIERS.map((tier) => (
                         <label key={tier} className={TROOP_PILL[type]}>
-                          <input type="radio" name={FIELD.tier(type)} value={tier} className="sr-only" defaultChecked={entry?.troops[type].tier === tier} required />
+                          <input type="radio" name={FIELD.tier(type)} value={tier} className="sr-only" />
                           <span className="wrap-break-word">{tierLabel(tier, dict)}</span>
                         </label>
                       ))}
@@ -590,7 +591,7 @@ function SurveyForm({
                     <div className="grid grid-cols-3 gap-1.5">
                       {TG_LEVELS.map((tg) => (
                         <label key={tg} className={TROOP_PILL[type]}>
-                          <input type="radio" name={FIELD.tg(type)} value={tg} className="sr-only" defaultChecked={entry?.troops[type].tg === tg} required />
+                          <input type="radio" name={FIELD.tg(type)} value={tg} className="sr-only" />
                           <span className="wrap-break-word">{tgLabel(tg, dict)}</span>
                         </label>
                       ))}
@@ -614,7 +615,18 @@ function SurveyForm({
             <h2 className="text-lg font-extrabold text-ink">{dict["joiners.heroes.title"]}</h2>
             <p className="mt-1 flex items-start gap-2 text-sm font-semibold text-ink-muted">
               <Flag className="mt-0.5 size-4 shrink-0 text-gold-strong" aria-hidden />
-              <span>{dict["joiners.heroes.hint"]}</span>
+              {/* The two conditions stand out (`**…**` in the string, emphasisParts). */}
+              <span>
+                {emphasisParts(dict["joiners.heroes.hint"]).map((part, index) =>
+                  part.strong ? (
+                    <strong key={index} className="font-black text-gold-strong">
+                      {part.text}
+                    </strong>
+                  ) : (
+                    part.text
+                  ),
+                )}
+              </span>
             </p>
           </div>
           {/* The battle plan's portraits (gold frame, the skill level on the corner), each a tick box. Tracks in rem, so the largest text size gets fewer columns. */}
@@ -668,7 +680,6 @@ function SurveyForm({
           name={FIELD.note}
           className={clsx("input min-h-24", errors[FIELD.note] && "border-danger")}
           maxLength={NOTE_MAX}
-          defaultValue={entry?.note}
           dir="auto"
           onChange={(event) => setNoteLength(event.target.value.length)}
           aria-describedby="joiners-note-hint"
@@ -685,6 +696,12 @@ function SurveyForm({
         </p>
       )}
 
+      {armed && !pending && (
+        <p role="alert" className="rounded-2xl bg-gold-soft px-4 py-3 text-sm font-bold text-gold-ink">
+          {dict["joiners.confirm.body"]}
+        </p>
+      )}
+
       <div className="flex flex-col items-stretch gap-x-2 gap-y-3 sm:flex-row sm:items-center sm:justify-end" data-tour="joiners-send">
         {onCancel && (
           <button type="button" className="btn-ghost" onClick={onCancel} disabled={pending}>
@@ -694,9 +711,34 @@ function SurveyForm({
         <button type="submit" className="btn-primary" disabled={pending || waiting || state.status === "closed"}>
           {pending ? <LoaderCircle className="size-5 animate-spin" aria-hidden /> : <Send className="size-5 rtl:-scale-x-100" aria-hidden />}
           {/* Text in its own element: browser translation replaces bare text nodes, and React's icon swap must not depend on them. */}
-          <span>{pending ? dict["retro.sending"] : entry ? dict["joiners.save"] : dict["joiners.submit"]}</span>
+          <span>{pending ? dict["retro.sending"] : armed ? dict["joiners.confirm.button"] : dict["joiners.submit"]}</span>
         </button>
       </div>
+      {/* A click on the backdrop (the dialog itself, outside the card) closes it; Escape does by itself. */}
+      <dialog
+        ref={dialog}
+        className="m-auto w-[calc(100%-2rem)] max-w-md rounded-3xl border-0 bg-transparent p-0 text-ink backdrop:bg-black/60"
+        aria-labelledby="joiners-confirm-title"
+        data-tour="joiners-confirm"
+        onClick={(event) => {
+          if (event.target === event.currentTarget) closeDialog();
+        }}
+      >
+        <div className="card space-y-4 p-5">
+          <h3 id="joiners-confirm-title" className="text-lg font-extrabold wrap-break-word text-ink">
+            {dict["joiners.confirm.title"]}
+          </h3>
+          <p className="text-sm font-semibold wrap-break-word text-ink-muted">{dict["joiners.confirm.body"]}</p>
+          <div className="flex flex-col-reverse items-stretch gap-x-2 gap-y-3 sm:flex-row sm:justify-end">
+            <button type="button" className="btn-ghost" onClick={closeDialog}>
+              {dict["joiners.cancel"]}
+            </button>
+            <button type="button" className="btn-primary" onClick={confirmSend}>
+              {dict["joiners.confirm.yes"]}
+            </button>
+          </div>
+        </div>
+      </dialog>
     </form>
   );
 }
