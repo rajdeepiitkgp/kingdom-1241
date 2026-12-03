@@ -128,6 +128,9 @@ export async function lookupMinistryEntryGovernor(rawId: string): Promise<EntryL
  * An entry a moderator added, changed or put back after a day's appointments were given out: on every such day the
  * player takes part in and holds no appointment, they get the free time they want most among their own. Nobody else moves
  * (the roster is out), so a day without a free time of theirs is named for the moderator to settle by hand.
+ * The placing counts as made by hand (`moderator`; the owner's call, Dec 2026): the moderator and the player saw that
+ * time at once, so *Assign this day again* plans around it like any hand placing; only *Start this day from scratch*
+ * forgets it. (Before, it was stored as `auto` and a new run could move the player.)
  * Returns the sentence for the notice ("" when no day is given out yet). Never throws.
  */
 async function placeAfterwards(store: MinistryStore, signup: StoredSignup, days: readonly number[]): Promise<string> {
@@ -143,10 +146,10 @@ async function placeAfterwards(store: MinistryStore, signup: StoredSignup, days:
       if (!isScoringDay(day) || !roster.assignedAt[day] || (signup.slots[day]?.length ?? 0) === 0) continue;
       if (roster.appointments.some((held) => held.day === day && held.signupId === signup.id)) continue;
       const slot = firstFreeOwn(roster.appointments, day, order[day] ?? signup.slots[day] ?? []);
-      if (slot !== null && (await store.place(signup.round, day, signup.id, slot, "auto")) === "ok") placed.push(`Day ${day} ${slotLabel(slot)} UTC`);
+      if (slot !== null && (await store.place(signup.round, day, signup.id, slot, "moderator")) === "ok") placed.push(`Day ${day} ${slotLabel(slot)} UTC`);
       else none.push(day);
     }
-    return `${placed.length > 0 ? ` The appointments of ${placed.length === 1 ? "that day are" : "those days are"} given out already, so the player got the free time they want most among their own: ${placed.join(", ")}.` : ""}${none.length > 0 ? ` On Day ${none.join(" and Day ")} none of their times is free: move them by hand in that day's table.` : ""}`;
+    return `${placed.length > 0 ? ` The appointments of ${placed.length === 1 ? "that day are" : "those days are"} given out already, so the player got the free time they want most among their own: ${placed.join(", ")}. It counts as placed by hand: Assign this day again keeps it.` : ""}${none.length > 0 ? ` On Day ${none.join(" and Day ")} none of their times is free: move them by hand in that day's table.` : ""}`;
   } catch {
     return " Their appointment could not be set; use Assign again on the day's tab.";
   }

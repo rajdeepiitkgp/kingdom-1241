@@ -290,7 +290,7 @@ export const ADMIN_TOURS: Record<AdminPage, Tour> = {
       step(
         "ministry-admin-assign",
         "Assign this day again",
-        "For the buff day of the open tab only: places everyone on its list anew. Players you placed or moved by hand keep their time. It needs a second tap, because it may move players. The other days have the same button on their tabs.",
+        "For the buff day of the open tab only: places everyone on its list anew. Players you placed or moved by hand keep their time, and so do players you added or edited after the day was given out. It needs a second tap, because it may move players. The other days have the same button on their tabs.",
       ),
       step(
         "ministry-admin-fresh",
