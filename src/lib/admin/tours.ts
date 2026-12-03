@@ -16,6 +16,7 @@ export type AdminPage =
   | "plan"
   | "prep"
   | "ministry"
+  | "joiners"
   | "leaders"
   | "checklist"
   | "feedback"
@@ -81,6 +82,7 @@ export const ADMIN_TOURS: Record<AdminPage, Tour> = {
         "Everything players read for a battle: the plan for all players, the rally-leader page and the commander checklist, each behind its own password. Most of the work happens here.",
       ),
       step("admin-nav-ministry", "Ministry sign-ups", "Before a KvK prep week: open the sign-ups for the king's buff days, set each day's deadline, and see who signed up with how much."),
+      step("admin-nav-joiners", "Joiner survey", "Before a battle: ask players which hours they can play, which troops they have and which joiner heroes they have ready, and count the answers to plan the rallies."),
       step("admin-nav-feedback", "Feedback", "The short form players fill in after a battle, and its results: averages, comments, an AI summary and a CSV export."),
       step("admin-nav-rally", "Rally Sync", "Create the rooms that line up rally start times on battle day, and get the links to share."),
       step("admin-nav-announcements", "Announcements", "The news on Home. Write it in English, with images if you like; players read it in their language a minute later."),
@@ -320,6 +322,44 @@ export const ADMIN_TOURS: Record<AdminPage, Tour> = {
       step("ministry-admin-add", "Add a sign-up by hand", "For a player who can't use the site, or a test entry to try the page. A real Governor ID fills in the name and alliance from MightPulse and the entry gets the verified tick; any other number works too. Remove test entries before the deadline."),
       step("ministry-admin-clean", "Start clean", "For administrators: removes every sign-up of the round picked above, with their appointments, after a test. Two taps, and it can't be undone, so check which round is picked."),
       step(null, "Good practice", "Set the buff days under Prep days, open the round a week before, and remind players a day before each deadline. To give the appointments out earlier, set the day's deadline to now. Every change you make here is listed under Recent changes on the Overview."),
+    ],
+  },
+  joiners: {
+    id: "admin-joiners",
+    version: 1,
+    steps: [
+      step(
+        null,
+        "What this page is for",
+        "Before a battle the council needs to know who can join rallies: in which hours, with which troops and with which joiner heroes. Players answer on the Joiner survey page of the KvK menu, behind the battle plan's password. Here you open the survey, pick the heroes it asks about and read the answers.",
+      ),
+      step(
+        "joiners-admin-battle",
+        "The battle",
+        "The survey always belongs to the active battle plan. Its hours are the battle's start to its end in one-hour steps, so set the battle's times in the plan first. When another plan becomes active, a fresh survey starts for it and players answer again.",
+      ),
+      step("joiners-admin-open", "Open the survey", "Tick it and save, then tell players in Discord. Players need the battle plan's password, nothing else. It closes by itself when the battle ends; untick it to close it earlier. The answers stay either way."),
+      step(
+        "joiners-admin-heroes",
+        "The joiner heroes",
+        "Tick the heroes the kingdom wants as rally joiners in this battle. Each player then ticks the ones they have with the top-right skill at level 5, because only then does the hero count for a joiner. You can change the list while the survey is open: answers already given for the heroes that stay are kept.",
+      ),
+      step("joiners-admin-notice", "Note to players", "A short text shown on top of the survey: when the teams are announced, what to do if you can't play. The buttons make bold text, lists, a gold box and the red danger box. It is shown in the language you write it in, so keep it short and plain."),
+      step("joiners-admin-save", "Save", "Saves the switch, the note and the hero list together. Nothing changes for players until you press it."),
+      step(
+        "joiners-admin-overview",
+        "The overview",
+        "Counts over the players who can play; the title says how many can't. Per troop type the players at each tier and Truegold level, the players in each hour, with each joiner hero ready, and per alliance. Best of any type counts each player once, by the highest they have.",
+      ),
+      step(
+        "joiners-admin-filter",
+        "Find the right players",
+        "Narrow the list to plan a rally: part of a name, an alliance, an hour or only the players who can't play, a troop type with a tier and a Truegold level, a hero. Tier and Truegold must be met by the same troop type. The line below says how many players match.",
+      ),
+      step("joiners-admin-list", "The answers", "One row per account: the name with its Governor ID and power, the hours, the three troop types and the heroes ready, with the player's note. The tick means MightPulse confirmed the name. Remove deletes an answer; the player can give it again."),
+      step("joiners-admin-export", "Download as a sheet", "A CSV file with every answer, one column per hour and per hero, to sort and plan in a spreadsheet. It holds names and Governor IDs, so keep it within the council."),
+      step("joiners-admin-clean", "Start clean", "For administrators: removes every answer of this battle's survey after a test. Two taps, and it can't be undone."),
+      step(null, "Good practice", "Set the battle's times, pick the heroes, open the survey a few days before the battle and remind players the day before. Answers are deleted by themselves 30 days after the battle. Every change you make here is listed under Recent changes on the Overview."),
     ],
   },
   prep: {
@@ -882,6 +922,7 @@ export function adminPageFor(pathname: string): AdminPage | null {
   if (section === "feedback") return parts.length === 1 ? "feedback" : parts.length === 2 && id ? "results" : parts.length === 3 && sub === "print" ? "print" : null;
   if (parts.length === 1 && section === "prep") return "prep";
   if (parts.length === 1 && section === "ministry") return "ministry";
+  if (parts.length === 1 && section === "joiners") return "joiners";
   if (parts.length === 1 && section === "rally-sync") return "rallySync";
   if (section === "announcements") return parts.length === 1 ? "announcements" : parts.length === 2 ? "announcement" : null;
   if (section === "events") return parts.length === 1 ? "events" : parts.length === 2 ? "event" : null;

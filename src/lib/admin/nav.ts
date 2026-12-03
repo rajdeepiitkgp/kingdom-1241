@@ -8,6 +8,7 @@ export type AdminNavIcon =
   | "plans"
   | "prep"
   | "ministry"
+  | "joiners"
   | "feedback"
   | "rallySync"
   | "announcements"
@@ -45,6 +46,7 @@ export function adminNavGroups(access: { canManageUsers: boolean; isOwner: boole
         { path: "/kvk", label: "Battle plans", icon: "plans", tour: "admin-nav-plans" },
         { path: "/prep", label: "Prep days", icon: "prep", tour: "admin-nav-prep" },
         { path: "/ministry", label: "Ministry sign-ups", icon: "ministry", tour: "admin-nav-ministry" },
+        { path: "/joiners", label: "Joiner survey", icon: "joiners", tour: "admin-nav-joiners" },
         { path: "/feedback", label: "Feedback", icon: "feedback", tour: "admin-nav-feedback" },
         { path: "/rally-sync", label: "Rally Sync", icon: "rallySync", tour: "admin-nav-rally" },
       ],
