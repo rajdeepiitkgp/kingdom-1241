@@ -5,12 +5,12 @@ import { locale as rootLocale } from "next/root-params";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { AdminContentSkeleton } from "@/components/admin/AdminShell";
+import { JoinerOverview } from "@/components/admin/JoinerOverview";
 import { AnswerList, type AnswerRow, ClearAnswers, SurveySettingsForm } from "@/components/admin/JoinersAdmin";
 import { LanguagePicker } from "@/components/admin/LanguagePicker";
 import { PendingRefresher } from "@/components/admin/PendingRefresher";
 import { TranslationForm } from "@/components/admin/TranslationForm";
 import { AdminSection, EmptyRow } from "@/components/admin/ui";
-import { TROOP_ICONS } from "@/components/kvk/HeroAvatar";
 import { SectionTitle } from "@/components/ui/SectionTitle";
 import { getJoinersAdmin } from "@/lib/admin/joiners-data";
 import { introSourceFor, parseEditLang, pendingNote } from "@/lib/admin/translation";
@@ -21,7 +21,7 @@ import { getTranslationSettings } from "@/lib/config/settings";
 import { getLanguages } from "@/lib/data";
 import { pick } from "@/lib/i18n/localized";
 import { takesAnswers } from "@/lib/joiners/state";
-import { MAX_RESPONSES_PER_PLAN, NOTICE_MAX, slotLabel, summarise, TG_LEVELS, tgName, TIER_NAME, TIERS, TROOP_TYPES } from "@/lib/joiners/survey";
+import { MAX_RESPONSES_PER_PLAN, NOTICE_MAX, summarise } from "@/lib/joiners/survey";
 import { formatUtcRange, MINUTE } from "@/lib/time";
 
 export const metadata: Metadata = { title: "Joiner survey" };
@@ -37,9 +37,6 @@ export default async function AdminJoinersPage({ searchParams }: PageProps<"/[lo
 
 const DATE = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const NUMBER = new Intl.NumberFormat("en-GB");
-const TROOP_NAME = { infantry: "Infantry", cavalry: "Cavalry", archers: "Archers" } as const;
-/** The troop types as columns, then each player once by the best they have. */
-const TROOP_COLUMNS = [...TROOP_TYPES.map((type) => `${TROOP_ICONS[type]} ${TROOP_NAME[type]}`), "Best of any type"];
 
 async function Joiners({ locale, searchParams }: { locale: string; searchParams: PageProps<"/[locale]/admin/joiners">["searchParams"] }) {
   const user = await requireEditor(locale);
@@ -160,31 +157,18 @@ async function Joiners({ locale, searchParams }: { locale: string; searchParams:
       </AdminSection>
 
       <AdminSection title={`Overview · ${summary.total} can play${summary.away > 0 ? ` · ${summary.away} can’t` : ""}`} hint="Counted over the players who can play; those who answered that they can’t are left out. A player counts once in each troop type’s column; “Best of any type” counts each player once, by the highest they have." tour="joiners-admin-overview">
-        <div className="grid grid-cols-1 gap-x-8 gap-y-6 md:grid-cols-2">
-          <CountTable caption="Troop tier" columns={TROOP_COLUMNS} rows={TIERS.map((tier) => ({ label: TIER_NAME[tier], counts: [...TROOP_TYPES.map((type) => summary.tiers[type][tier]), summary.best.tiers[tier]] }))} />
-          <CountTable caption="Truegold level" columns={TROOP_COLUMNS} rows={TG_LEVELS.map((tg) => ({ label: tgName(tg), counts: [...TROOP_TYPES.map((type) => summary.tg[type][tg]), summary.best.tg[tg]] }))} />
-          <CountTable
-            caption="Available per hour (UTC)"
-            columns={["Players"]}
-            rows={[...hours.slots.map((slot, index) => ({ label: slotLabel(slot), counts: [summary.hours[index]] })), { label: "The whole battle", counts: [summary.wholeBattle], strong: true }]}
-          />
-          {heroes.length > 0 ? (
-            <CountTable caption="Joiner heroes ready (4★ or more, top-right skill at level 5)" columns={["Players"]} rows={heroes.map((hero) => ({ label: hero.name, counts: [summary.heroes[hero.id] ?? 0] }))} />
-          ) : (
-            <EmptyRow>No joiner heroes are picked yet, so the survey doesn&apos;t ask about heroes.</EmptyRow>
-          )}
-          {summary.alliances.length > 0 && (
-            <CountTable caption="Players by alliance" columns={["Players"]} rows={summary.alliances.map(({ tag, count }) => ({ label: tag === null ? "No alliance" : `[${tag}]`, counts: [count] }))} />
-          )}
-        </div>
+        <JoinerOverview summary={summary} slots={hours.slots} heroes={heroes} />
       </AdminSection>
 
-      <AdminSection title="Answers" hint={`One answer per Governor ID, at most ${MAX_RESPONSES_PER_PLAN}. A player changes their own answer in the browser they used; remove an answer here and they can give it again.`} tour="joiners-admin-answers">
+      <AdminSection title="Answers" hint={`One answer per Governor ID, at most ${MAX_RESPONSES_PER_PLAN}. A sent answer is final for the player: when their availability changes, remove the answer here and they can give it again.`} tour="joiners-admin-answers">
         <div className="space-y-4">
-          <p>
+          <p className="flex flex-wrap gap-x-2 gap-y-3">
             <a href={adminPath(locale, "/joiners/export")} className="btn-ghost btn-sm" data-tour="joiners-admin-export">
               Download as a sheet (CSV)
             </a>
+            <Link href={adminPath(locale, "/joiners/print")} className="btn-ghost btn-sm" data-tour="joiners-admin-print">
+              Print or save as PDF
+            </Link>
           </p>
           <AnswerList rows={rows} slots={hours.slots} heroes={heroes} alliances={summary.alliances.map(({ tag }) => tag)} locale={locale} />
         </div>
@@ -195,40 +179,6 @@ async function Joiners({ locale, searchParams }: { locale: string; searchParams:
           <ClearAnswers planId={battle.planId} count={responses.length} locale={locale} />
         </AdminSection>
       )}
-    </div>
-  );
-}
-
-function CountTable({ caption, columns, rows }: { caption: string; columns: string[]; rows: Array<{ label: string; counts: number[]; strong?: boolean }> }) {
-  return (
-    <div className="min-w-0 overflow-x-auto">
-      <table className="w-full border-collapse text-sm">
-        <caption className="pb-2 text-start font-extrabold text-ink">{caption}</caption>
-        <thead>
-          <tr className="border-b border-line text-xs font-black text-ink-faint">
-            <td className="py-1.5 pe-3" />
-            {columns.map((column) => (
-              <th key={column} scope="col" className="px-2 py-1.5 text-end align-bottom">
-                {column}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={row.label} className={row.strong ? "border-t border-line font-extrabold text-ink" : "font-bold text-ink-muted"}>
-              <th scope="row" className="py-1.5 pe-3 text-start font-[inherit] whitespace-nowrap">
-                {row.label}
-              </th>
-              {row.counts.map((count, index) => (
-                <td key={index} className={`px-2 py-1.5 text-end tabular ${count > 0 ? "text-ink" : "text-ink-faint"}`}>
-                  {count}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
     </div>
   );
 }
