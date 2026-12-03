@@ -1,0 +1,129 @@
+---
+title: Joiner survey
+description: How the council asks before a battle who can join rallies, in which hours, with which troops and heroes, without a new password, and how the answers become counts and a filter.
+sidebar:
+  order: 10.5
+---
+
+import { Aside } from "@astrojs/starlight/components";
+import OneMinute from "../../../components/OneMinute.astro";
+import TryIt from "../../../components/TryIt.astro";
+import QA from "../../../components/QA.astro";
+import CodeLink from "../../../components/CodeLink.astro";
+
+<OneMinute>
+Before a battle the council needs to know who can join rallies: in which hours, with which troops, and with which joiner heroes. Players answer on `/kvk/joiners`, behind the battle plan's password, so there is no new password to hand out. One answer per Governor ID and battle plan, owned by the browser that gave it. The council opens the survey and picks the heroes it asks about on `/admin/joiners`, where the answers are counted (how many players have T11, how many TG8, how many per hour) and narrowed with a filter.
+</OneMinute>
+
+## From question to count
+
+```mermaid
+flowchart TB
+  A["Council: open the survey,<br/>pick the joiner heroes"] --> S["app_config<br/>joiner_survey"]
+  S --> P["Player page<br/>/kvk/joiners"]
+  K["Battle plan's cookie"] --> P
+  P --> F["parseJoinerForm"]
+  F --> T["kvk_joiner_responses<br/>one row per Governor ID"]
+  T --> C["summarise: counts"]
+  T --> M["matchesFilter: the list"]
+  C --> O["Admin page<br/>/admin/joiners"]
+  M --> O
+```
+
+## Why no password of its own
+
+The first idea was a public form. Two things spoke against it. The Governor ID check is fail-open by design (when MightPulse is down, the player types name and alliance), so a public form would take any number from anyone. And every lookup spends the MightPulse key's quota.
+
+A password of its own would have been the fourth one to hand out before a battle. The audience is the same as the battle plan's, so the page reads the plan's cookie, like the ministry sign-ups and the feedback form do (see [Locked pages](/kingdom-1241/data-and-security/locked-pages/)). A player who has unlocked the plan on their device finds the survey open.
+
+<Aside type="note" title="A password does not stop a flood">
+A password keeps strangers from writing rows and from spending the lookup quota. It does not stop someone from requesting the page a million times: the page is still served. What limits that damage is the same as everywhere on the site: a budget per address (12 failed tries an hour, 30 lookups an hour), one row per Governor ID, and at most 600 answers per battle.
+</Aside>
+
+## A fresh survey for every battle
+
+The survey belongs to the active battle plan: the settings are stored per plan id, and every answer row carries its `plan_id`. When another plan becomes active, that plan's survey starts closed and empty. Players answer again each time, on purpose: troops grow between battles and players move between kingdoms.
+
+The settings are one value in `app_config`, `joiner_survey`: `{ plans: { "<plan id>": { open, heroes, notice } } }`. `notice` is the council's note: Markdown written in the same editor as the announcements (bold, lists, the gold and red boxes, no images because the page is locked), turned into sanitised HTML on the server and shown on top of the survey in the language it was written in. Only the newest eight plans are kept (`withPlanSettings`). The survey takes answers while the switch is on and the battle is not over (`takesAnswers`).
+
+## What a player answers
+
+| Part | What it is | Stored as |
+| --- | --- | --- |
+| Who | Governor ID, game name, alliance | Columns; one row per Governor ID and plan (a unique constraint) |
+| Hours | The hours of the battle they can play, or "I can't play in this battle" | `hours`, a JSON list like `[720, 780]`; an empty list means can't play |
+| Troops | Per troop type a tier (below T10, T10, T11) and a Truegold level (below TG5, TG5 to TG8) | `troops`, JSON |
+| Heroes | The listed joiner heroes they have with the top-right skill at level 5, or "None of these" | `heroes`, a JSON list of hero ids |
+| Note | Up to 500 characters | `note` |
+
+Tier and Truegold level are two separate picks, because they are two separate things in the game: a player can have T10 troops at TG8.
+
+### An hour is stored as a clock time
+
+`battleHours` cuts the battle into one-hour steps from the plan's start to its end (the kingdom's usual 12:00–17:00 UTC while the plan has no times, and at most twelve steps). The obvious way to store a tick would be "hour number 2 of the battle". But the council sometimes moves a battle's start after players have answered, and then "hour 2" would silently mean another time of day.
+
+So an hour is stored as its start in minutes after 00:00 UTC of the battle's day: 12:00 is 720. When the start moves from 12:00 to 13:00, an answer of `[720, 780]` still means 12:00 and 13:00; the first is no longer part of the battle and is left out (`hoursIn`), the second still counts.
+
+### The heroes are the council's list
+
+Which heroes make good joiners is the council's strategy and changes between battles, so the list is not in the code. The admin page shows the hero catalogue (the same one the battle plan's formations use) with a tick box each, at most twelve. A player's answer holds hero ids; the page shows only those still on the list, so the council can change the list while the survey is open without losing answers for the heroes that stay.
+
+### "No" is an answer too
+
+Two questions have an explicit "no". A player who can't come ticks "I can't play in this battle": the form then asks no hours, troops or heroes, and the answer is stored without hours (`cantPlay`). The council sees these players counted apart, never inside the troop counts. And the hero question wants a hero or "None of these": without that tick, nobody could tell a player who has none from one who skipped the question. Ticking one clears the other.
+
+An answer whose hours all fell out of a moved battle still has its hours stored, so it never reads as "can't play".
+
+## Who may change an answer
+
+As on the ministry page, there are no accounts. The browser keeps a random key in localStorage (the same key as for the ministry sign-ups), and the row stores only its sha256 hash. The browser that answered can change or withdraw the answer while the survey is open; another browser that posts the same Governor ID is told to ask a moderator. A moderator can remove an answer, and the player can then give it again.
+
+## The council's overview
+
+`summarise` goes over the answers of the players who can play (those who can't are counted apart) and counts:
+
+- per troop type, how many players have it at each tier and at each Truegold level;
+- each player once by the best they have in any type ("Best of any type");
+- how many players are there in each hour, and for the whole battle;
+- how many have each listed hero ready;
+- how many answered from each alliance.
+
+The filter (`matchesFilter`) narrows the list by name, alliance, hour, troops and hero. One detail matters: tier and Truegold level must be met by the same troop type. A player with T11 infantry at TG5 and T10 archers at TG8 does not match "T11 at TG8", because no troop of theirs is both.
+
+The filter runs in the browser over the rows the page already has, so changing a dropdown reads nothing from the database. The CSV download has one column per hour and per hero, for planning in a spreadsheet; it carries names and Governor IDs, since the council needs to know whom to place.
+
+## Where to look in the code
+
+- <CodeLink path="src/lib/joiners/survey.ts" />: the hours, the stored values, the settings, `summarise`, `matchesFilter`, the sheet's rows. Pure and unit-tested.
+- <CodeLink path="src/lib/joiners/form.ts" />: `parseJoinerForm`.
+- <CodeLink path="src/lib/joiners/actions.ts" />: the player's Server Actions, with every check repeated.
+- <CodeLink path="src/lib/joiners/state.ts" />: the active battle, the cookie check, `takesAnswers`.
+- <CodeLink path="src/lib/joiners/store.ts" /> and <CodeLink path="src/lib/joiners/memory-store.ts" />: the table, or an in-memory stand-in for local review and the browser tests.
+- <CodeLink path="src/components/joiners/JoinerSurvey.tsx" />: the form.
+- <CodeLink path="src/lib/admin/joiners-actions.ts" /> and <CodeLink path="src/components/admin/JoinersAdmin.tsx" />: the council's side.
+- <CodeLink path="supabase/migrations/0032_joiner_survey.sql" />: the table.
+
+<TryIt>
+1. Open <CodeLink path="tests/lib/joiners/survey.test.ts" /> and find the test "an answer keeps meaning the same clock time when the battle's start moves". Work out by hand what `hoursIn([720, 780], …)` returns for a battle from 13:00 to 18:00.
+2. Run the survey's tests:
+
+   ```sh
+   npx vitest run tests/lib/joiners
+   ```
+
+3. In the same file, find the test "wants one troop type to meet both the tier and the Truegold level". In `matchesFilter` (<CodeLink path="src/lib/joiners/survey.ts" />), change `types.some` to `types.every`, run the tests again to see which expectations break, then undo the change.
+</TryIt>
+
+## Interview questions
+
+<QA q="Why did you put the survey behind an existing password instead of making it public or giving it its own?">
+Public would have let anyone write rows, because the identity check is deliberately fail-open, and would have spent a third-party API quota on strangers. Its own password would have been a fourth secret to distribute to the same people. The battle plan's cookie already identifies exactly that audience, so the page reuses it. I also separated two threats that are easy to mix up: a password limits who can write, but a request flood is handled by per-address budgets and caps, not by the password.
+</QA>
+
+<QA q="Why store an hour as minutes after midnight instead of as an index into the battle?">
+Because the thing the index points into can change. If the council moves the start by an hour, index 0 would mean a different time, and every stored answer would be silently wrong. A clock time keeps its meaning; the code only has to drop the hours that are no longer part of the battle. In general I store the fact the user stated, not its position in a list that someone else can reorder.
+</QA>
+
+<QA q="The overview and the filter both look at the same answers. Where does each run, and why?">
+The counts are computed on the server while rendering the page, because they need every row and are shown as plain HTML. The filter runs in the browser over the rows already sent, because a moderator changes it many times in a minute and a round trip per change would be slow and would cost function time. Both use pure functions from the same file, so they are tested without a browser or a database.
+</QA>

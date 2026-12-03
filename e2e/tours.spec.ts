@@ -15,7 +15,7 @@ test("TOUR-01 every public guide reads from the first step to Done", async ({ pa
 });
 
 test("TOUR-01 the locked battle pages explain more once they are open", async ({ page }) => {
-  test.slow(); // five pages, each unlocked and toured: a sweep, three times the budget
+  test.slow(); // six pages, each unlocked and toured: a sweep, three times the budget
   const areas = [
     { path: "/kvk", password: SEED_PASSWORDS.plan, marker: "kvk-unlock" },
     { path: "/kvk/leaders", password: SEED_PASSWORDS.leaders, marker: "kvk-unlock" },
@@ -24,6 +24,8 @@ test("TOUR-01 the locked battle pages explain more once they are open", async ({
     { path: "/kvk/prep", password: SEED_PASSWORDS.plan, marker: "prep-unlock" },
     // The ministry sign-ups, behind the battle plan's password too.
     { path: "/kvk/ministry", password: SEED_PASSWORDS.plan, marker: "kvk-unlock" },
+    // The joiner survey, behind the battle plan's password as well.
+    { path: "/kvk/joiners", password: SEED_PASSWORDS.plan, marker: "kvk-unlock" },
   ];
   for (const { path, password, marker } of areas) {
     await test.step(path, async () => {

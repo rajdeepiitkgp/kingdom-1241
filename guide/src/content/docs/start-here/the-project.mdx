@@ -30,7 +30,7 @@ You don't need to play Kingshot to understand the code, but a few words help.
 flowchart LR
   K(("Kingdom<br/>1241"))
   K --> A["🌍 <b>For every player</b><br/>Home · events in local time<br/>rules and guides · alliance pages<br/>transfers · KvK prep days · calculators"]
-  K --> B["🔑 <b>Behind a password</b><br/>battle plan · rally-leader plan<br/>commander checklist · battle feedback<br/>ministry sign-ups"]
+  K --> B["🔑 <b>Behind a password</b><br/>battle plan · rally-leader plan<br/>commander checklist · battle feedback<br/>ministry sign-ups · joiner survey"]
   K --> C["🎯 <b>Rally Sync</b><br/>rally rooms · garrison rooms<br/>counter-rally rooms · room chat"]
   K --> D["🛡️ <b>For the council</b><br/>editors for every text · users and roles<br/>feedback results · owner settings"]
 ```
@@ -64,19 +64,19 @@ Most design decisions in this codebase come from one of these five. When somethi
 
 ## In numbers
 
-As of 30 November 2026, five weeks after the first commit:
+As of 3 December 2026, six weeks after the first commit:
 
 | | |
 | --- | --- |
 | Languages | 10: five with hand-written interface text, five machine-translated and reviewed |
-| Public pages | 16 (each in every language) |
-| Admin pages | 32 |
+| Public pages | 17 (each in every language) |
+| Admin pages | 33 |
 | API routes | 6 |
-| Database tables | 37, built up by 30 migration files |
-| Interface strings | about 950, each in every language |
-| Code | about 55,000 lines of TypeScript in 408 files (`src/`, without the tests) |
-| Unit tests | 998, in 142 files |
-| Browser tests | 63 tests, each run on 3 devices: 189 |
+| Database tables | 38, built up by 32 migration files |
+| Interface strings | about 1,020, each in every language |
+| Code | about 58,000 lines of TypeScript in 428 files (`src/`, without the tests) |
+| Unit tests | 1,035, in 144 files |
+| Browser tests | 67 tests, each run on 3 devices: 201 |
 | Commits | 430, in 112 merged pull requests |
 
 <Aside type="note" title="How it was built so fast">
@@ -97,7 +97,7 @@ The site was written with Claude Code, an AI coding assistant, as the pair progr
    find "src/app/[locale]" -name page.tsx | wc -l
    ```
 
-   You'll get 49: the 16 public pages, the 32 admin pages, and one catch-all page that turns any unknown address into the "not found" page.
+   You'll get 51: the 17 public pages, the 33 admin pages, and one catch-all page that turns any unknown address into the "not found" page.
 </TryIt>
 
 ## Interview questions

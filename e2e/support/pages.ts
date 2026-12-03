@@ -26,5 +26,6 @@ export const PUBLIC_PAGES: ReadonlyArray<{ route: string; path: string }> = [
   { route: "/kvk/checklist", path: "/kvk/checklist" },
   { route: "/kvk/prep", path: "/kvk/prep" },
   { route: "/kvk/ministry", path: "/kvk/ministry" },
+  { route: "/kvk/joiners", path: "/kvk/joiners" },
   { route: "/kvk/feedback", path: "/kvk/feedback" },
 ];

@@ -36,6 +36,8 @@ const OFFLINE_ENV: Record<string, string> = {
   RALLY_SYNC_STORE: "memory",
   // The ministry sign-ups keep their entries in the server process (MIN-01…): the next round is open, with demo players.
   MINISTRY_STORE: "memory",
+  // The joiner survey too (JS-01…): the seed plan's survey is open, with demo players and four demo heroes.
+  JOINER_STORE: "memory",
   // The council's prep buff days follow the template in the suite (KVK-11), whatever a local review set.
   PREP_SCHEDULE_LOCAL: "",
   // Plain http://localhost: WebKit refuses the Secure flag there (secure-cookies.ts; Vercel ignores this).
