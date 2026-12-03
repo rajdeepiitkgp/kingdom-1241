@@ -54,8 +54,8 @@ export function SurveySettingsForm({ planId, settings, catalogue, locale }: { pl
         </label>
         <p className="text-sm text-ink-muted">
           Shown on top of the survey, under the battle. For example: when the teams are announced, to put up a shield if you can&apos;t play, that every player is welcome whatever their power. Use the
-          buttons for bold text, lists, a gold box (quote) or the red danger box. Write {"{{when}}"}, {"{{date}}"}, {"{{time}}"} or {"{{utc}}"} instead of “tomorrow” or a time, as in the battle plan: every player sees the battle time in their own words and time zone. The rest is
-          shown in the language you write it in. Leave it empty for no note.
+          buttons for bold text, lists, a gold box (quote) or the red danger box. Write {"{{when}}"}, {"{{date}}"}, {"{{time}}"} or {"{{utc}}"} instead of “tomorrow” or a time, as in the battle plan: every player sees the battle time in their own words and time zone. Write it in English: it
+          is translated into the other languages automatically after saving, and the language picker above opens one language for a correction. Leave it empty for no note.
         </p>
         <MarkdownEditor id="joiners-notice" name="notice" defaultValue={settings.notice} maxLength={NOTICE_MAX} className="min-h-32" dir="auto" locked />
         {state.errors?.notice && <p className="text-xs font-bold text-danger">{state.errors.notice}</p>}

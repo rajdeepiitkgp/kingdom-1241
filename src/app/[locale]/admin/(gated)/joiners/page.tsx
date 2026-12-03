@@ -6,25 +6,31 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { AdminContentSkeleton } from "@/components/admin/AdminShell";
 import { AnswerList, type AnswerRow, ClearAnswers, SurveySettingsForm } from "@/components/admin/JoinersAdmin";
+import { LanguagePicker } from "@/components/admin/LanguagePicker";
+import { PendingRefresher } from "@/components/admin/PendingRefresher";
+import { TranslationForm } from "@/components/admin/TranslationForm";
 import { AdminSection, EmptyRow } from "@/components/admin/ui";
 import { TROOP_ICONS } from "@/components/kvk/HeroAvatar";
 import { SectionTitle } from "@/components/ui/SectionTitle";
 import { getJoinersAdmin } from "@/lib/admin/joiners-data";
+import { introSourceFor, parseEditLang, pendingNote } from "@/lib/admin/translation";
 import { adminPath } from "@/lib/auth/paths";
 import { hasRole } from "@/lib/auth/roles";
 import { requireEditor } from "@/lib/auth/server";
+import { getTranslationSettings } from "@/lib/config/settings";
+import { getLanguages } from "@/lib/data";
 import { pick } from "@/lib/i18n/localized";
 import { takesAnswers } from "@/lib/joiners/state";
-import { MAX_RESPONSES_PER_PLAN, slotLabel, summarise, TG_LEVELS, tgName, TIER_NAME, TIERS, TROOP_TYPES } from "@/lib/joiners/survey";
+import { MAX_RESPONSES_PER_PLAN, NOTICE_MAX, slotLabel, summarise, TG_LEVELS, tgName, TIER_NAME, TIERS, TROOP_TYPES } from "@/lib/joiners/survey";
 import { formatUtcRange, MINUTE } from "@/lib/time";
 
 export const metadata: Metadata = { title: "Joiner survey" };
 
-export default async function AdminJoinersPage() {
+export default async function AdminJoinersPage({ searchParams }: PageProps<"/[locale]/admin/joiners">) {
   const locale = await rootLocale();
   return (
     <Suspense fallback={<AdminContentSkeleton />}>
-      <Joiners locale={locale} />
+      <Joiners locale={locale} searchParams={searchParams} />
     </Suspense>
   );
 }
@@ -35,11 +41,11 @@ const TROOP_NAME = { infantry: "Infantry", cavalry: "Cavalry", archers: "Archers
 /** The troop types as columns, then each player once by the best they have. */
 const TROOP_COLUMNS = [...TROOP_TYPES.map((type) => `${TROOP_ICONS[type]} ${TROOP_NAME[type]}`), "Best of any type"];
 
-async function Joiners({ locale }: { locale: string }) {
+async function Joiners({ locale, searchParams }: { locale: string; searchParams: PageProps<"/[locale]/admin/joiners">["searchParams"] }) {
   const user = await requireEditor(locale);
   if (!user) return null;
   await connection();
-  const data = await getJoinersAdmin();
+  const [data, languages, query, translation] = await Promise.all([getJoinersAdmin(), getLanguages(), searchParams, getTranslationSettings()]);
   if (!data) return null;
   const { survey, responses, catalogue } = data;
 
@@ -64,6 +70,10 @@ async function Joiners({ locale }: { locale: string }) {
   const first = hours.slots[0];
   const last = hours.slots[hours.slots.length - 1];
   const open = takesAnswers(survey, new Date());
+  // The note is translated like the plan's intro: the picker opens one language's text for a correction.
+  const enabled = languages.filter((language) => language.enabled);
+  const lang = data.notice ? parseEditLang(typeof query.lang === "string" ? query.lang : "en", enabled.map((language) => language.code)) : "en";
+  const language = enabled.find((entry) => entry.code === lang);
   const rows: AnswerRow[] = responses.map((response) => ({
     id: response.id,
     name: `${response.allianceTag ? `[${response.allianceTag}] ` : ""}${response.gameName}`,
@@ -107,6 +117,38 @@ async function Joiners({ locale }: { locale: string }) {
           .
         </p>
       </section>
+
+      {data.notice && (
+        <div data-tour="joiners-admin-language">
+          <LanguagePicker languages={enabled} current={lang} href={adminPath(locale, "/joiners")} />
+        </div>
+      )}
+      {data.notice && lang !== "en" && language && (
+        <AdminSection title={`Note to players · ${language.nativeName}`}>
+          <PendingRefresher active={data.notice.pending && !translation.paused} />
+          <p className="mb-3 rounded-xl bg-card-soft px-3 py-2 text-sm font-bold text-ink-muted">
+            A correction saved here applies to {language.nativeName} only and is kept until the English note changes again. Keep {"{{when}}"}, {"{{date}}"}, {"{{time}}"} and {"{{utc}}"} as they are.
+            {data.notice.pending && pendingNote(translation.paused)}
+          </p>
+          <TranslationForm
+            key={lang}
+            locale={locale}
+            planId={battle.planId}
+            table="kvk_joiner_notices"
+            id={data.notice.id}
+            column="intro"
+            lang={lang}
+            langLabel={language.nativeName}
+            label="Note to players (Markdown)"
+            english={settings.notice}
+            value={introSourceFor({ intro: data.notice.intro, introSources: data.notice.introSource }, lang)}
+            pending={data.notice.pending}
+            multiline
+            markdown
+            maxLength={NOTICE_MAX}
+          />
+        </AdminSection>
+      )}
 
       <AdminSection title="Survey settings" tour="joiners-admin-settings">
         <SurveySettingsForm

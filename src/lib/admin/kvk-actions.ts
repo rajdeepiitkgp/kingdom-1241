@@ -707,7 +707,7 @@ export async function saveTranslation(_previous: ActionState, formData: FormData
 
   const current = (row[column] ?? {}) as Localized;
   const update: Record<string, unknown> =
-    column === "intro" && (table === "kvk_plans" || table === "kvk_retrospectives" || table === "kvk_leader_briefs" || table === "kvk_checklist_briefs")
+    column === "intro" && (table === "kvk_plans" || table === "kvk_retrospectives" || table === "kvk_leader_briefs" || table === "kvk_checklist_briefs" || table === "kvk_joiner_notices")
       ? {
           intro: withLanguage(current, lang, value ? markdownToHtml(value) : ""),
           intro_source: withLanguage((row.intro_source ?? {}) as Localized, lang, value),
@@ -720,5 +720,6 @@ export async function saveTranslation(_previous: ActionState, formData: FormData
   await audit(access.user, "translation.update", table, id, { column, lang, planId });
   expirePlanCaches(locale, planId);
   if (table === "kvk_retrospectives") updateTag(CACHE_TAGS.retro);
+  if (table === "kvk_joiner_notices") revalidatePath(adminPath(locale, "/joiners"));
   return { status: "saved", message: "Saved for this language only." };
 }

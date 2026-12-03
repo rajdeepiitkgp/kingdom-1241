@@ -344,7 +344,8 @@ export const ADMIN_TOURS: Record<AdminPage, Tour> = {
         "The joiner heroes",
         "Tick the heroes the kingdom wants as rally joiners in this battle. Each player then ticks the ones they have at 4 stars or more with the top-right skill at level 5, because only then does the hero count for a joiner. You can change the list while the survey is open: answers already given for the heroes that stay are kept.",
       ),
-      step("joiners-admin-notice", "Note to players", "A short text shown on top of the survey: when the teams are announced, what to do if you can't play. The buttons make bold text, lists, a gold box and the red danger box. Write {{date}} or {{time}} for the battle time, as in the plan. The rest shows in the language you write it in, so keep it short."),
+      step("joiners-admin-notice", "Note to players", "A short text shown on top of the survey: when the teams are announced, what to do if you can't play. The buttons make bold text, lists, a gold box and the red danger box. Write {{date}} or {{time}} for the battle time, as in the plan. Write it in English: it is translated automatically after saving."),
+      step("joiners-admin-language", "Correct a translation", "Once the note is saved, this picker opens it in one language. Fix a wrong word there and save: the correction applies to that language only and stays until the English note changes. English is edited in the settings below."),
       step("joiners-admin-save", "Save", "Saves the switch, the note and the hero list together. Nothing changes for players until you press it."),
       step(
         "joiners-admin-overview",

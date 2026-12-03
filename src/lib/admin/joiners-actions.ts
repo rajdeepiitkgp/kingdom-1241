@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { adminPath } from "@/lib/auth/paths";
 import { checkAccess, type CurrentUser } from "@/lib/auth/server";
 import { getHeroes } from "@/lib/data";
+import { saveNotice } from "@/lib/joiners/notice-store";
 import { joinerMemory, joinerStore } from "@/lib/joiners/store";
 import { CLOSED_SURVEY, parseSurveyForm, withPlanSettings } from "@/lib/joiners/survey";
 import { actionLogger, denied, failed, invalid } from "./action-helpers";
@@ -55,6 +56,8 @@ export async function saveJoinerSurvey(_previous: ActionState, formData: FormDat
     const stored = await store.settings();
     const before = stored[battle.planId] ?? CLOSED_SURVEY;
     await store.saveSettings(withPlanSettings(stored, battle.planId, parsed.value));
+    // The translated copy follows the note (kvk_joiner_notices): a changed English text is translated anew.
+    await saveNotice(battle.planId, parsed.value.notice);
     await record(access.user, "joiners.survey", null, { plan: battle.planId, before, after: parsed.value });
     log.info("Joiner survey saved", { plan: battle.planId, open: parsed.value.open, heroes: parsed.value.heroes.length });
     changed(formData);

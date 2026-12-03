@@ -63,7 +63,7 @@ The whole design is deny by default, also called an **allow-list**: nothing is r
 | `languages` | Read rows where `enabled` is true |
 | `ui_strings`, `site_settings` | Read every row (interface texts and public settings) |
 | `profiles` | A signed-in account may read its own row |
-| The other 24 tables | No policy at all: no rows, ever |
+| The other 26 tables | No policy at all: no rows, ever |
 
 The migration for the battle plan says it in a comment: "Deliberately NO select policies on the kvk_* tables". An enemy kingdom that copies the publishable key out of a browser and asks the database for `kvk_plans` gets an empty answer.
 
