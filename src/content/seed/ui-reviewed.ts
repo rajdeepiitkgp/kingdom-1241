@@ -29,12 +29,28 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     it: "Inserisci la password della checklist dei comandanti fornita dal consiglio. Non è la password del piano di battaglia né quella dei leader delle adunate.",
     tr: "Konseyden aldığın komutan kontrol listesi şifresini gir. Bu, savaş planı veya seferberlik lideri şifresi değildir.",
   },
+  "home.giftCodes": {
+    en: "Gift codes",
+    ja: "交換コード",
+  },
+  "home.giftCodesHint": {
+    en: "Redeem in game: Profile → Settings → Gift Code.",
+    ja: "ゲーム内で引き換え：プロフィール → 設定 → 交換コード",
+  },
+  "home.giftCodesSource": {
+    en: "New codes come from {site}, checked every hour.",
+    ja: "新しい交換コードは{site}から取得され、1時間ごとに確認されます。",
+  },
   "home.kvkCard.body": {
     en: "Formations to prepare, coordinators and instructions for the next castle battle or KvK. Password protected — ask your R4/R5.",
-    ja: "次の城戦またはKvKに向けて準備する編成、コーディネーター、指示。パスワード保護 — R4/R5に聞いてね。",
+    ja: "次の王城決戦またはKvKに向けて準備する編成、コーディネーター、指示。パスワード保護 — R4/R5に聞いてね。",
     "zh-TW": "下一場王城爭奪戰或 KvK 需準備的編隊、協調員與說明。受密碼保護——請向你的 R4/R5 索取。",
     it: "Formazioni da preparare, coordinatori e istruzioni per la prossima Battaglia del Castello o KvK. Protetto da password: chiedi al tuo R4/R5.",
     tr: "Bir sonraki Şato Savaşı veya KvK için hazırlanacak dizilişler, koordinatörler ve talimatlar. Şifre korumalı — R4/R5'ine sor.",
+  },
+  "home.noGiftCodes": {
+    en: "No active gift codes right now.",
+    ja: "現在有効な交換コードはありません。",
   },
   "home.transfersOpen": {
     en: "Transfers open",
@@ -45,6 +61,7 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     fr: "Choisissez le palier et le niveau d'Or Véritable.",
     it: "Scegli il livello e il livello di Adamantio.",
     tr: "Kademeyi ve Hasaltın seviyesini seç.",
+    ja: "ティアと黄金レベルを選択してください。",
   },
   "joiners.heroes.hint": {
     en: "Do you have any of these heroes at **4 stars or more**, with the Top Expedition Skill (the top-right skill with the flag icon) at **level 5**? Tick each one you have like that.",
@@ -69,12 +86,14 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     fr: "Niveau d'Or Véritable",
     it: "Livello Adamantio",
     tr: "Hasaltın seviyesi",
+    ja: "黄金レベル",
   },
   "joiners.troops.hint": {
     en: "For each troop type pick the tier and the Truegold level of your best troops. They are two separate things: pick both.",
     fr: "Pour chaque type de troupe, choisissez le niveau et le niveau d'Or Véritable de vos meilleures troupes. Ce sont deux éléments distincts : choisissez les deux.",
     it: "Per ogni tipo di truppa scegli il livello e il livello di Adamantio delle tue truppe migliori. Sono due cose separate: scegline entrambe.",
     tr: "Her birlik türü için en iyi birliklerinizin kademesini ve Hasaltın seviyesini seçin. Bunlar iki ayrı şeydir: ikisini de seçin.",
+    ja: "各兵種について、最も強い部隊の階級と黄金レベルを選択してください。両者は別々の項目ですので、どちらも選択してください。",
   },
   "kvk.coordinators": {
     en: "Coordinators",
@@ -83,7 +102,7 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
   },
   "kvk.coordinators.hint": {
     en: "The coordinators run our two battle alliances: [KvK] rallies the castle, [TMP] counter-rallies. Follow their instructions on battle day — they decide who goes where and which formation to use.",
-    ja: "コーディネーターが2つの戦闘同盟を率います：[KvK]は城に集結、[TMP]はカウンター集結を担当。決戦の日はコーディネーターの指示に従ってね — 誰がどこへ行き、どの編成を使うかはコーディネーターが決めます。",
+    ja: "コーディネーターが2つの戦闘同盟を率います：[KvK]は王城に集結、[TMP]はカウンター集結を担当。決戦の日はコーディネーターの指示に従ってね — 誰がどこへ行き、どの編成を使うかはコーディネーターが決めます。",
     "zh-TW": "協調員負責帶領我們的兩個作戰聯盟：[KvK] 集結王城，[TMP] 負責反集結。開戰日請聽從他們的指示 — 由他們決定誰去哪裡、使用哪個陣容。",
     it: "I coordinatori guidano le nostre due alleanze di battaglia: [KvK] fa le adunate sul castello, [TMP] le contro-adunate. Segui le loro istruzioni nel giorno della battaglia: decidono loro chi va dove e quale formazione usare.",
     tr: "Koordinatörler iki savaş ittifakımızı yönetir: [KvK] şatoya seferberlik yapar, [TMP] karşı seferberlik yapar. Savaş günü talimatlarına uy — kimin nereye gideceğine ve hangi dizilişin kullanılacağına onlar karar verir.",
@@ -91,20 +110,23 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
   "kvk.coordinators.kvk": {
     en: "[KvK] alliance — castle rallies",
     tr: "[KvK] ittifakı — şato seferberlikleri",
+    ja: "[KvK]同盟 — 王城への集結",
   },
   "kvk.cycle": {
     en: "Castle battle and KvK alternate every two weeks. This page always shows the plan for the next one.",
     it: "Battaglia del Castello e KvK si alternano ogni due settimane. Questa pagina mostra sempre il piano per la prossima.",
     tr: "Şato Savaşı ve KvK iki haftada bir dönüşümlü yapılır. Bu sayfa her zaman bir sonrakinin planını gösterir.",
+    ja: "王城決戦とKvKは2週間ごとに交互に行われます。このページには常に次回の作戦が表示されます。",
   },
   "kvk.event.castle_battle": {
     en: "Internal castle battle · practice",
     it: "Battaglia del Castello interna · allenamento",
     tr: "İç Şato Savaşı · antrenman",
+    ja: "王国内の王城決戦・練習",
   },
   "kvk.formations.hint": {
     en: "Prepare every formation below in advance and save each one in the game's Troop Ratio presets. The coordinators tell you which one to use.",
-    ja: "以下の編成をすべて事前に準備し、ゲーム内の兵種比率プリセットにそれぞれ保存してね。どれを使うかはコーディネーターが伝えます。",
+    ja: "以下の編成をすべて事前に準備し、ゲーム内の兵士比率プリセットにそれぞれ保存してね。どれを使うかはコーディネーターが伝えます。",
     "zh-TW": "請事先準備好以下所有陣容，並分別儲存在遊戲的部隊比例預設中。協調員會告訴你要用哪一個。",
     fr: "Prépare à l'avance toutes les formations ci-dessous et enregistre chacune dans les préréglages de taux de troupes du jeu. Les coordinateurs t'indiqueront laquelle utiliser.",
   },
@@ -123,6 +145,10 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     fr: "Qui mène quel ralliement",
     it: "Chi guida quale adunata",
     tr: "Hangi seferberliği kim yönetiyor",
+  },
+  "kvk.menu.ministry": {
+    en: "Ministry sign-up",
+    ja: "役職任命の申請",
   },
   "kvk.menu.rallySync": {
     en: "Rally Sync",
@@ -176,7 +202,7 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
   },
   "kvk.subtitle": {
     en: "Formations, coordinators and instructions for the next castle battle or KvK. For governors of Kingdom 1241 only.",
-    ja: "次の城争奪戦またはKvKの編成、コーディネーター、指示。Kingdom 1241の領主専用です。",
+    ja: "次の王城決戦またはKvKの編成、コーディネーター、指示。Kingdom 1241の領主専用です。",
     "zh-TW": "下一場王城戰或 KvK 的陣容、協調員與說明。僅限 Kingdom 1241 的領主。",
     it: "Formazioni, coordinatori e istruzioni per la prossima Battaglia del Castello o KvK. Solo per i governatori di Kingdom 1241.",
     tr: "Bir sonraki Şato Savaşı veya KvK için dizilişler, koordinatörler ve talimatlar. Yalnızca Kingdom 1241 valileri için.",
@@ -185,6 +211,7 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     en: "Troop ratio",
     fr: "Taux de Troupes",
     tr: "Birlik Oranı",
+    ja: "兵士比率",
   },
   "leaders.audience.garrison": {
     en: "Garrison leads",
@@ -220,6 +247,7 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     en: "Each leader uses their own heroes and the troop ratio shown.",
     fr: "Chaque leader utilise ses propres héros et le taux de troupes indiqué.",
     it: "Ogni leader usa i propri eroi e il rateo truppe indicato.",
+    ja: "各リーダーは自分の英雄と表示された兵士比率を使用します。",
   },
   "leaders.start": {
     en: "Start the rally",
@@ -236,6 +264,7 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     fr: "Qui mène quel ralliement, avec quels héros et quel taux de troupes. Réservé aux chefs de ralliement du royaume.",
     it: "Chi guida quale adunata, con quali Eroi e quale rateo truppe. Solo per i leader delle adunate del Regno.",
     tr: "Hangi seferberlikte kimin lider olduğu, hangi kahramanlar ve birlik oranıyla. Yalnızca krallığın seferberlik liderleri için.",
+    ja: "誰がどの集結を、どの英雄と兵士比率で率いるか。王国の集結リーダー専用です。",
   },
   "leaders.title": {
     en: "Rally-leader plan",
@@ -342,6 +371,10 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     en: "Sign up",
     "zh-TW": "報名",
   },
+  "ministry.title": {
+    en: "Ministry appointments",
+    ja: "役職任命",
+  },
   // Set before the first machine run: the top bar's label threshold was measured with these words (NavLinks.tsx).
   "nav.transfers": {
     en: "Transfers",
@@ -353,7 +386,7 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
   "prep.council.hint": {
     en: "Truegold, Tempered Truegold and construction speedups score on Days 1, 2 and 5, and so do Truegold Dust and research speedups. Use each group on its buff day, marked ✅; the other two days are 🆗. Troops are trained on Day 4, the only day they score.",
     tr: "Hasaltın, Tavlı Hasaltın ve inşaat hızlandırmaları 1., 2. ve 5. günlerde puan kazandırır; Hasaltın Tozu ve araştırma hızlandırmaları da öyledir. Her grubu kendi güçlendirme gününde kullanın, ✅ ile işaretli. Diğer iki gün 🆗. Birlikler yalnızca 4. günde eğitilir ve puan kazandıran tek gün odur.",
-    ja: "純金、錬成純金、建設加速は1日目、2日目、5日目に得点対象となり、純金の粉と研究加速も同じです。各グループは、✅の付いたそれぞれのバフの日に使用してください。残りの2日は🆗です。兵士の訓練は4日目に行います。得点になるのはその日だけです。",
+    ja: "黄金、精製黄金、建設加速は1日目、2日目、5日目に得点対象となり、黄金微粒子と研究加速も同じです。各グループは、✅の付いたそれぞれのバフの日に使用してください。残りの2日は🆗です。兵士の訓練は4日目に行います。得点になるのはその日だけです。",
     "zh-TW": "純金、淬鍊純金和建設加速在第1、2、5天計分，純金粉塵和研究加速也一樣。請在各組標記為✅的增益日使用；其餘兩天為🆗。士兵在第4天訓練，只有這一天計分。",
     fr: "Or Véritable, Or Véritable Trempé et accélérateurs de construction rapportent des points les jours 1, 2 et 5, tout comme la Poussière d'Or Véritable et les accélérateurs de recherche. Utilisez chaque groupe le jour de son bonus, marqué ✅ ; les deux autres jours sont 🆗. L'entraînement des troupes se fait le jour 4, le seul jour où il rapporte des points.",
     it: "Adamantio, Adamantio Temprato e acceleratori di costruzione fanno punti nei Giorni 1, 2 e 5, e così anche Polvere di Adamantio e acceleratori di ricerca. Usa ciascun gruppo nel suo giorno di bonus, contrassegnato con ✅; gli altri due giorni sono 🆗. Le truppe vengono addestrate nel Giorno 4, l'unico giorno in cui fanno punti.",
@@ -377,21 +410,25 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
   "prep.intel.hint": {
     en: "Save today's intel missions so Day {day} opens with three batches.",
     tr: "Bugünkü Bilgi Görevlerini sakla, böylece {day}. Gün üç partiyle açılsın.",
+    ja: "今日の情報イベントを残しておけば、{day}日目に3回分まとめて実行できます。",
   },
   "prep.intel.step.open": {
     en: "Day {day} begins: claim the saved 08:00 rewards, then complete every intel mission available: the waiting ones, the fresh ones and Master Pan's new set.",
     it: "Inizia il giorno {day}: riscatta le ricompense delle 08:00 messe da parte, poi completa tutte le missioni di intel disponibili: quelle in attesa, quelle nuove e il nuovo set di Master Pan.",
     tr: "{day}. gün başlıyor: biriktirdiğin 08:00 ödüllerini al, ardından mevcut tüm Bilgi Görevlerini tamamla: bekleyenleri, yenileri ve Master Pan'ın yeni setini.",
+    ja: "{day}日目開始：保存しておいた08:00の報酬を受け取り、受けられる情報イベントをすべて完了しよう：残っていた任務、新しい任務、そしてマスター・パンの新しい任務セット。",
   },
   "prep.item.charms": {
     en: "Governor Charms",
     fr: "Talismans du Gouverneur",
     it: "Talismani Governatore",
+    ja: "領主宝石",
   },
   "prep.item.emblem": {
     en: "Master Emblems",
     fr: "Emblèmes d'expert",
     it: "Emblemi Maestro",
+    ja: "マスターバッジ",
   },
   "prep.item.gear": {
     en: "Governor Gear",
@@ -407,10 +444,11 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     fr: "Renseignements de l'Observatoire",
     it: "Missioni Intel della Torre di Guardia",
     tr: "Bekçi Kulesi Bilgi Görevleri",
+    ja: "ハヤブサの塔の情報イベント",
   },
   "prep.item.manuscript": {
     en: "Master's Manuscripts",
-    ja: "マスターの写本",
+    ja: "マスターノート",
     fr: "Manuscrits d'expert",
     tr: "Uzmanın El Yazmaları",
   },
@@ -418,6 +456,7 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     en: "Pet XP & taming marks",
     fr: "XP d'animal et marques de dressage",
     it: "XP degli Animaletti e Marchi del Domatore",
+    ja: "ペット経験値＆調教印",
   },
   "prep.item.research": {
     en: "Research & speedups",
@@ -432,24 +471,28 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     it: "Adamantio Temprato",
     fr: "Or Véritable Trempé",
     tr: "Tavlı Hasaltın",
+    ja: "精製黄金",
   },
   "prep.item.tgDust": {
     en: "Truegold Dust",
     fr: "Poussière d'Or Véritable",
     it: "Polvere di Adamantio",
     tr: "Hasaltın Tozu",
+    ja: "黄金微粒子",
   },
   "prep.item.truegold": {
     en: "Truegold",
     fr: "Or Véritable",
     it: "Adamantio",
     tr: "Hasaltın",
+    ja: "黄金",
   },
   "prep.item.widgets": {
     en: "Widgets",
     fr: "Composants (Équipement Exclusif)",
     it: "Gadget (Equipaggiamento Esclusivo)",
     tr: "Aletler (Özel Donanım)",
+    ja: "英雄専用装備対応パーツ",
   },
   "prep.mark.ok": {
     en: "OK",
@@ -467,11 +510,17 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
   "prep.save.emblems": {
     en: "Master Emblems",
     fr: "Emblèmes d'expert",
+    ja: "マスターバッジ",
+  },
+  "prep.save.gems": {
+    en: "Gems",
+    ja: "ダイヤ",
   },
   "prep.save.governor": {
     en: "Governor Gear & Charm materials",
     it: "Materiali per Equipaggiamento e Talismani Governatore",
     tr: "Vali Donanımı ve Tılsımı malzemeleri",
+    ja: "領主装備＆領主宝石の素材",
   },
   "prep.save.hammers": {
     en: "Forgehammers",
@@ -482,6 +531,7 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     en: "Master's Manuscripts",
     fr: "Manuscrits d'expert",
     tr: "Uzmanın El Yazmaları",
+    ja: "マスターノート",
   },
   "prep.save.pets": {
     en: "Pet upgrade items",
@@ -498,59 +548,74 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     fr: "Or Véritable",
     it: "Adamantio",
     tr: "Hasaltın",
+    ja: "黄金",
   },
   "prep.save.widgets": {
     en: "Widgets",
     fr: "Composants (Équipement Exclusif)",
     it: "Gadget (Equipaggiamento Esclusivo)",
     tr: "Aletler (Özel Donanım)",
+    ja: "英雄専用装備対応パーツ",
   },
   "prep.status.afterBattle": {
     en: "The castle battle is over",
     tr: "Şato Savaşı sona erdi",
+    ja: "王城決戦は終了しました",
   },
   "prep.status.battle": {
     en: "Castle battle in progress",
     it: "Battaglia del Castello in corso",
     tr: "Şato Savaşı devam ediyor",
+    ja: "王城決戦 進行中",
   },
   "prep.status.battleIn": {
     en: "Castle battle starts in",
     it: "La Battaglia del Castello inizia tra",
     tr: "Şato Savaşı'nın başlamasına kalan süre",
+    ja: "王城決戦開始まで",
   },
   "prep.theme.1": {
     en: "Construction",
     it: "Costruzione città",
     tr: "Şehir İnşaatı",
+    ja: "都市建設",
   },
   "prep.theme.3": {
     en: "Pet Training",
     fr: "Entraînement Animalier",
     it: "Addestramento Animaletti",
     tr: "Pet Eğitimi",
+    ja: "ペット訓練",
   },
   "prep.theme.5": {
     en: "Power Boost",
     fr: "Boost de Puissance",
     it: "Aumento potere",
     tr: "Güç Takviyesi",
+    ja: "実力向上",
   },
   "prep.themeAlt.2": {
     en: "Basic Skills Up",
     fr: "Amélioration des Compétences Basiques",
     it: "Potenziamento Abilità di Base",
     tr: "Temel Yetenek Geliştirme",
+    ja: "基礎能力上昇",
   },
   "prep.themeAlt.4": {
     en: "Hero Development",
     it: "Sviluppo eroe",
     tr: "Kahraman Geliştirme",
+    ja: "英雄成長",
   },
   "prep.tip.battleNext": {
     en: "Castle battle next: Saturday {time} 🏰",
     it: "Prossima Battaglia del Castello: sabato {time} 🏰",
     tr: "Sıradaki Şato Savaşı: Cumartesi {time} 🏰",
+    ja: "次の王城決戦：土曜日 {time} 🏰",
+  },
+  "prep.tip.gatherBoost": {
+    en: "Activate the 24 h gathering speed boost (600 gems) when you send out your gatherers.",
+    ja: "採集部隊を送り出すときに、24時間の採集速度アップ（600ダイヤ）を有効にしよう。",
   },
   "prep.tip.gatherRecallInvasion": {
     en: "Recall your gatherers before the invasion at {invasion} on Saturday: resources count when the march comes home, and nothing scores after it.",
@@ -561,17 +626,24 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
   "prep.tip.intelOpen": {
     en: "At 00:00 UTC: claim the saved 08:00 intel rewards, then complete every intel mission available: the waiting 16:00 and Master Pan ones, the fresh ones and Master Pan's new set.",
     tr: "00:00 UTC'de: biriktirdiğin 08:00 Bilgi Görevi ödüllerini al, ardından mevcut tüm Bilgi Görevlerini tamamla: bekleyen 16:00 ve Master Pan görevleri, yeni gelenler ve Master Pan'in yeni seti.",
+    ja: "00:00 UTCに：取っておいた08:00の情報イベントの報酬を受け取り、その後、利用可能な情報イベントをすべて完了しよう：待機中の16:00分とマスター・パンの任務、新しい任務、そしてマスター・パンの新しいセット。",
+  },
+  "prep.tip.intelSaturday": {
+    en: "Saturday's 00:00 and 08:00 UTC intel batches still count: complete and claim them before the invasion at {invasion}.",
+    ja: "土曜日の00:00と08:00 UTCの情報イベントのバッチは引き続き有効です。侵攻({invasion})の前に完了して受け取ってください。",
   },
   "prep.tip.shield": {
     en: "Shield up on Saturday from {from} to {to}. Fighting in the castle battle? Drop it only for the battle and put it back up afterwards.",
     it: "Attiva lo Scudo sabato dalle {from} alle {to}. Partecipi alla Battaglia del Castello? Toglilo solo per la battaglia e riattivalo subito dopo.",
     tr: "Cumartesi günü {from} ile {to} arasında Kalkanını aç. Şato Savaşı'nda mı savaşıyorsun? Kalkanını sadece savaş için kaldır, sonrasında tekrar aç.",
+    ja: "土曜日の{from}から{to}までシールドを張ってください。王城決戦に参加する場合は、戦闘中だけシールドを外し、終わったらすぐに張り直してね。",
   },
   "prep.tip.warAcademy": {
     en: "Do both kinds of research today: normal research and War Academy research. Research speedups work for both; War Academy research also needs Truegold Dust.",
     it: "Fai oggi entrambi i tipi di ricerca: la ricerca normale e la ricerca dell'Accademia di Guerra. Gli acceleratori di ricerca valgono per entrambe; la ricerca dell'Accademia di Guerra richiede anche Polvere di Adamantio.",
     fr: "Fais les deux types de recherche aujourd'hui : la recherche normale et la recherche de l'Académie de guerre. Les accélérateurs de recherche fonctionnent pour les deux ; la recherche de l'Académie de guerre nécessite aussi de la Poussière d'Or Véritable.",
     tr: "Bugün her iki araştırma türünü de yap: normal araştırma ve Savaş Akademisi araştırması. Araştırma hızlandırmaları ikisinde de işe yarar; Savaş Akademisi araştırması ayrıca Hasaltın Tozu gerektirir.",
+    ja: "今日は通常研究と戦争学院研究の両方を進めよう。研究加速はどちらにも使えるよ。戦争学院研究には黄金微粒子も必要だよ。",
   },
   "retro.error.duplicate": {
     en: "Feedback for this Governor ID has already been recorded. If that wasn't you, tell the council on Discord.",
@@ -778,6 +850,7 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
   "sync.gar.chatHits": {
     en: "Enemy rallies hit our castle ({clock}):",
     tr: "Düşman seferberlikleri şatomuza vuruyor ({clock}):",
+    ja: "敵の集結が王城に着弾（{clock}）：",
   },
   "sync.gar.correct": {
     en: "Correct landing time",
@@ -796,7 +869,7 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
   "sync.gar.enemyMarch": {
     en: "March to our castle",
     tr: "Şatomuza sefer süresi",
-    ja: "こちらの城までの行軍",
+    ja: "こちらの王城までの行軍",
   },
   "sync.gar.enemyMarchHint": {
     en: "A guess is fine for a new leader: once their rally launches, “Correct landing time” fixes it.",
@@ -817,6 +890,7 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
   "sync.gar.march": {
     en: "Your march to the castle",
     tr: "Şatoya yürüyüşün",
+    ja: "王城への行軍",
   },
   "sync.gar.marchLaunchedHint": {
     en: "This rally has launched: the new time counts from their next rally. To fix this one, use “Correct landing time”.",
@@ -832,12 +906,14 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
   "sync.gar.needMarch": {
     en: "Enter your march time to the castle to see when to send.",
     tr: "Ne zaman göndereceğini görmek için şatoya yürüyüş süreni gir.",
+    ja: "王城までの行軍時間を入力すると、出発タイミングが表示されます。",
   },
   "sync.gar.noEnemies": {
     en: "Add the enemy rally leaders first, with their march time to our castle.",
     fr: "Ajoute d'abord les chefs de ralliement ennemis, avec leur temps de marche jusqu'à notre château.",
     it: "Aggiungi prima i leader delle adunate nemiche, con il loro tempo di marcia fino al nostro Castello.",
     tr: "Önce düşman seferberlik liderlerini, şatomuza yürüyüş süreleriyle birlikte ekle.",
+    ja: "まず敵の集結リーダーを、こちらの王城までの行軍時間と一緒に追加してください。",
   },
   "sync.gar.rallyStarted": {
     en: "Rally started",
@@ -1035,10 +1111,19 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     en: "Your start",
     "zh-TW": "你的出發時間",
   },
+  "tools.pack.baselineGems": {
+    en: "Gems for the same money",
+    ja: "同額で買えるダイヤ",
+  },
+  "tools.pack.category.gems": {
+    en: "Gems & currency",
+    ja: "ダイヤ＆通貨",
+  },
   "tools.pack.category.governorGear": {
     en: "Governor gear & charms",
     it: "Equipaggiamento e Talismani Governatore",
     tr: "Vali Donanımı ve Tılsımları",
+    ja: "領主装備＆領主宝石",
   },
   "tools.pack.category.pets": {
     en: "Pets",
@@ -1048,6 +1133,30 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
   "tools.pack.category.speedups": {
     en: "Speedups",
     fr: "Accélérateurs",
+  },
+  "tools.pack.description": {
+    en: "Rebuild a pack from its contents to see how many gems it is worth compared with buying gems directly.",
+    ja: "パックの中身を入力して、ダイヤを直接購入した場合と比べて何ダイヤ分の価値があるか確認しよう。",
+  },
+  "tools.pack.gemValue": {
+    en: "Gems each",
+    ja: "1個あたりダイヤ",
+  },
+  "tools.pack.gemsPerUnit": {
+    en: "Gems per 1 currency unit",
+    ja: "通貨1単位あたりのダイヤ",
+  },
+  "tools.pack.gemsPerUnitHint": {
+    en: "Default 500 gems per 1 USD when buying gems directly. Adjust for your store currency.",
+    ja: "ダイヤ直接購入時のデフォルトは1 USDあたり500ダイヤ。ストアの通貨に合わせて調整してね。",
+  },
+  "tools.pack.totalGems": {
+    en: "Gem value of the pack",
+    ja: "パックのダイヤ価値",
+  },
+  "tools.pack.valuesNote": {
+    en: "Gem values are community estimates and can be edited per item.",
+    ja: "ダイヤの価値はコミュニティによる推定値で、アイテムごとに編集できます。",
   },
   "tools.refill.capacity": {
     en: "Rally capacity",
@@ -1073,6 +1182,14 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     en: "Troops already in the rally",
     it: "Truppe già nell'adunata",
     tr: "Seferberlikte zaten olan askerler",
+  },
+  "tools.refill.preset.bearGen1": {
+    en: "Bear Hunt (gen 1)",
+    ja: "巨熊狩猟（第1世代）",
+  },
+  "tools.refill.preset.bearGen4": {
+    en: "Bear Hunt (gen 4+)",
+    ja: "巨熊狩猟（第4世代以降）",
   },
   "tools.refill.title": {
     en: "Rally troop refill",
@@ -1129,6 +1246,7 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     en: "Add enemy leaders with their march time to our castle, or untick those who aren't fighting today.",
     "zh-TW": "新增敵方集結隊長及他們行軍到我方王城的時間，或取消勾選今天沒有參戰的人。",
     tr: "Düşman liderlerini şatomuza sefer süreleriyle birlikte ekle ya da bugün savaşmayanların işaretini kaldır.",
+    ja: "敵のリーダーと、こちらの王城までの行軍時間を追加してください。今日戦わないリーダーはチェックを外してください。",
   },
   "tour.gar.enemies.body": {
     en: "When one of them starts a rally on us, tap {{ui:sync.gar.rallyStarted}} on their card, then the countdown value the moment the game shows it. Once it launches, the card counts down to the hit.",
@@ -1146,7 +1264,7 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
   },
   "tour.gar.march.body": {
     en: "Type your march time to the castle and how many seconds you need between two sends. Both stay on this device.",
-    ja: "城までの行軍時間と、2回の出発の間に必要な秒数を入力してください。どちらもこの端末にのみ保存されます。",
+    ja: "王城までの行軍時間と、2回の出発の間に必要な秒数を入力してください。どちらもこの端末にのみ保存されます。",
     "zh-TW": "輸入你行軍到王城所需的時間，以及兩次出兵之間需要間隔的秒數。兩項資料都只會保存在此裝置上。",
     tr: "Şatoya olan sefer süreni ve iki gönderim arasında kaç saniyeye ihtiyacın olduğunu yaz. İkisi de bu cihazda kalır.",
   },
@@ -1178,6 +1296,7 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
   "tour.home.giftCodes.body": {
     en: "Gift codes that work right now, newest first; new ones appear by themselves within the hour. {{ui:common.copy}} puts a code on your clipboard. Then, in the game, open your profile, Settings and Gift Code, and paste it.",
     it: "Codici regalo validi in questo momento, dal più recente al più vecchio; i nuovi compaiono da soli entro un'ora. {{ui:common.copy}} copia un codice negli appunti. Poi, nel gioco, apri il tuo profilo, Impostazioni e Codice regalo, e incollalo.",
+    ja: "現在有効な交換コードを新しい順に表示しています。新しいコードは1時間以内に自動的に追加されます。{{ui:common.copy}}を押すと、コードがクリップボードにコピーされます。その後、ゲーム内でプロフィール、設定、交換コードの順に開き、コードを貼り付けてください。",
   },
   "tour.home.prep.title": {
     en: "KvK prep days",
@@ -1188,6 +1307,7 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     fr: "Pour l'infanterie, la cavalerie et les archers, indiquez le palier de vos meilleures troupes et, à part, leur niveau d'Or Véritable. Le conseil s'en sert pour décider qui rejoint quel ralliement.",
     it: "Per fanteria, cavalleria e arcieri, scegli il livello più alto delle tue truppe migliori e, a parte, il loro livello di Adamantio. Il consiglio conta questi dati per decidere chi si unisce a quale adunata.",
     tr: "Piyade, süvari ve okçular için en iyi birliklerinizin kademesini ve bunun yanı sıra Hasaltın seviyelerini seçin. Konsey, hangi seferberliğe kimin katılacağına karar verirken bunları dikkate alır.",
+    ja: "歩兵、騎兵、弓兵について、最も強い兵の階級と、それとは別に黄金レベルを選択してください。評議会はこれらをもとに、どの集結に参加するかを決めます。",
   },
   "tour.kvk.feedback.body": {
     en: "After the battle: a few stars and short answers on how it went. It takes a minute.",
@@ -1225,6 +1345,7 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     fr: "Cible, où te placer, quand commencer (dans ton fuseau horaire), quand utiliser les animaux, les héros et le taux de troupes.",
     it: "Obiettivo, dove posizionarti, quando iniziare (nel tuo fuso orario), quando usare gli animaletti, gli eroi e il rateo truppe.",
     tr: "Hedef, nerede duracağın, ne zaman başlayacağın (kendi saat diliminde), evcil hayvanları ne zaman kullanacağın, kahramanlar ve birlik oranı.",
+    ja: "ターゲット、配置場所、開始時刻（あなたのタイムゾーン）、ペットを使うタイミング、英雄と兵士比率。",
   },
   "tour.leaders.rallies.title": {
     en: "Each rally",
@@ -1263,7 +1384,7 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
   "tour.prep.council.body": {
     en: "The council's buff days for this round, and the training day the game fixes. Truegold, Tempered Truegold and construction speedups take their ✅ on the construction day, Truegold Dust and research speedups on the research day; the other two scoring days are 🆗.",
     tr: "Bu turun konseyin güçlendirme günleri ve oyunun belirlediği eğitim günü. Hasaltın, Tavlı Hasaltın ve inşaat hızlandırmaları ✅ işaretini inşaat günü alır, Hasaltın Tozu ve araştırma hızlandırmaları ise araştırma günü alır; diğer iki puanlama günü 🆗 olarak işaretlenir.",
-    ja: "今回のラウンドの評議会のバフ日と、ゲームで固定されている訓練日です。純金、錬成純金、建設加速は建設日に✅、純金の粉と研究加速は研究日に✅となります。残りの2つの得点日は🆗です。",
+    ja: "今回のラウンドの評議会のバフ日と、ゲームで固定されている訓練日です。黄金、精製黄金、建設加速は建設日に✅、黄金微粒子と研究加速は研究日に✅となります。残りの2つの得点日は🆗です。",
     "zh-TW": "本輪議會的增益日，以及遊戲固定的訓練日。純金、淬鍊純金與建設加速會在建設日標上✅，純金粉塵與研究加速則在研究日標上✅；另外兩個計分日為🆗。",
     fr: "Les jours de bonus du conseil pour ce tour, ainsi que le jour d'entraînement fixé par le jeu. Or Véritable, Or Véritable Trempé et accélérateurs de construction obtiennent leur ✅ le jour de construction, la Poussière d'Or Véritable et les accélérateurs de recherche le jour de recherche ; les deux autres jours de points sont 🆗.",
     it: "I giorni di bonus del consiglio per questo round e il giorno di addestramento fissato dal gioco. Adamantio, Adamantio Temprato e acceleratori di costruzione prendono il loro ✅ nel giorno di costruzione, Polvere di Adamantio e acceleratori di ricerca nel giorno di ricerca; gli altri due giorni di punteggio sono 🆗.",
@@ -1324,7 +1445,7 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     fr: "Inscris-toi comme chef de ralliement avec ton nom et ton temps de marche jusqu'au château. Ta participation s'affiche ensuite ici : appuie sur {{ui:sync.edit}} pour changer ton temps de marche ou pour passer un ralliement.",
     it: "Unisciti come leader dell'adunata con il tuo nome e il tuo tempo di marcia fino al castello. La tua iscrizione compare poi qui: tocca {{ui:sync.edit}} per cambiare il tempo di marcia o per saltare un'adunata.",
     tr: "Adın ve şatoya sefer sürenle seferberlik lideri olarak katıl. Kaydın sonra burada görünür: sefer süreni değiştirmek ya da bir seferberliği pas geçmek için {{ui:sync.edit}} düğmesine dokun.",
-    ja: "名前と城までの行軍時間を入力して、集結リーダーとして参加してください。参加するとここに表示されます。行軍時間を変えるときや集結を休むときは「{{ui:sync.edit}}」をタップしてください。",
+    ja: "名前と王城までの行軍時間を入力して、集結リーダーとして参加してください。参加するとここに表示されます。行軍時間を変えるときや集結を休むときは「{{ui:sync.edit}}」をタップしてください。",
     "zh-TW": "以集結隊長身分加入，填寫你的名字和到王城的行軍時間。之後你的登錄資料會顯示在這裡：點「{{ui:sync.edit}}」即可修改行軍時間，或選擇不參加某次集結。",
   },
   "tour.sync.resync.body": {
