@@ -143,7 +143,7 @@ async function PrintView({ locale, searchParams }: { locale: string; searchParam
               <section className="space-y-3">
                 <h2 className="break-after-avoid text-lg font-extrabold">Players who can play ({playing.length}, by alliance)</h2>
                 <p className="text-xs font-semibold text-ink-muted">
-                  Per troop type: tier · Truegold level. &lt;T10 is below T10, &lt;TG5 is below TG5. ✓ after a name: the Governor ID was confirmed.
+                  Per troop type: tier · Truegold level. &lt;T10 is below T10, &lt;TG5 is below TG5. Auto-Help: Alliance Auto-Help. ✓ after a name: the Governor ID was confirmed.
                 </p>
                 <div className="overflow-x-auto">
                   <table className="w-full border-collapse text-xs">
@@ -158,6 +158,7 @@ async function PrintView({ locale, searchParams }: { locale: string; searchParam
                           </th>
                         ))}
                         {heroes.length > 0 && <th className="px-2 py-1.5 text-start">Heroes ready</th>}
+                        <th className="px-2 py-1.5 text-start">Auto-Help</th>
                         <th className="py-1.5 ps-2 text-start">Note</th>
                       </tr>
                     </thead>
@@ -186,6 +187,7 @@ async function PrintView({ locale, searchParams }: { locale: string; searchParam
                               </td>
                             ))}
                             {heroes.length > 0 && <td className="px-2 py-1.5">{ready.length > 0 ? ready.map((hero) => hero.name).join(", ") : "None"}</td>}
+                            <td className="px-2 py-1.5">{response.autoHelp ? "Yes" : "No"}</td>
                             <td className="py-1.5 ps-2 wrap-break-word whitespace-pre-line text-ink-muted" dir="auto">
                               {response.note}
                             </td>

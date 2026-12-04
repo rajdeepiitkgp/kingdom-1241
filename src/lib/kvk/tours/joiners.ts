@@ -16,6 +16,7 @@ export const KVK_JOINERS_TOUR: Tour<UiKey> = {
     uiStep("joiners-hours", "joiners.hours", "joiners.hours.title"),
     uiStep("joiners-troops", "joiners.troops", "joiners.troops.title"),
     uiStep("joiners-heroes", "joiners.heroes", "joiners.heroes.title"),
+    uiStep("joiners-auto-help", "joiners.autoHelp", "joiners.autoHelp.title"),
     uiStep("joiners-note", "joiners.note", "joiners.note.title"),
     uiStep("joiners-send", "joiners.send", "joiners.submit"),
   ],

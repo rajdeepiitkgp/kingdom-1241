@@ -8,6 +8,7 @@ import {
   hoursIn,
   KEEP_PLANS,
   matchesFilter,
+  parseAutoHelp,
   MAX_SLOTS,
   MAX_SURVEY_HEROES,
   CANT_PLAY,
@@ -134,10 +135,10 @@ describe("the council's settings form", () => {
 });
 
 const PLAYERS = [
-  { hours: [720, 780, 840, 900, 960], troops: troops(["t11", 8], ["t11", 7], ["t10", 6]), heroes: ["a", "b"], allianceTag: null },
-  { hours: [720, 780], troops: troops(["t10", 6], ["t10", 5], ["t10", 5]), heroes: ["b"], allianceTag: null },
-  { hours: [900, 960], troops: troops(["t11", 5], ["below", 0], ["t10", 8]), heroes: [], allianceTag: null },
-  { hours: [780], troops: troops(["below", 0], ["below", 0], ["below", 0]), heroes: ["gone"], allianceTag: null },
+  { hours: [720, 780, 840, 900, 960], troops: troops(["t11", 8], ["t11", 7], ["t10", 6]), heroes: ["a", "b"], allianceTag: null, autoHelp: true },
+  { hours: [720, 780], troops: troops(["t10", 6], ["t10", 5], ["t10", 5]), heroes: ["b"], allianceTag: null, autoHelp: false },
+  { hours: [900, 960], troops: troops(["t11", 5], ["below", 0], ["t10", 8]), heroes: [], allianceTag: null, autoHelp: true },
+  { hours: [780], troops: troops(["below", 0], ["below", 0], ["below", 0]), heroes: ["gone"], allianceTag: null, autoHelp: false },
 ];
 
 describe("the overview", () => {
@@ -162,6 +163,19 @@ describe("the overview", () => {
     expect(summary.wholeBattle).toBe(1);
     // A hero no longer on the list isn't counted.
     expect(summary.heroes).toEqual({ a: 1, b: 2 });
+  });
+
+  it("counts who has Alliance Auto-Help, and the filter narrows to either side", () => {
+    expect(summary.autoHelp).toEqual({ yes: 2, no: 2 });
+    const having = (autoHelp: boolean) => PLAYERS.map((row, index) => (matchesFilter(row, { ...NO_FILTER, autoHelp }) ? index : -1)).filter((index) => index >= 0);
+    expect(having(true)).toEqual([0, 2]);
+    expect(having(false)).toEqual([1, 3]);
+  });
+
+  it("reads a row from before the question as no", () => {
+    expect(parseAutoHelp(undefined)).toBe(false);
+    expect(parseAutoHelp(null)).toBe(false);
+    expect(parseAutoHelp(true)).toBe(true);
   });
 });
 
@@ -188,7 +202,7 @@ describe("alliances in the overview and the filter", () => {
 });
 
 describe("players who can't play", () => {
-  const away = { hours: [], troops: troops(["below", 0], ["below", 0], ["below", 0]), heroes: [], allianceTag: "NAM" };
+  const away = { hours: [], troops: troops(["below", 0], ["below", 0], ["below", 0]), heroes: [], allianceTag: "NAM", autoHelp: false };
   const all = [...PLAYERS, away];
 
   it("are counted apart and left out of every other count", () => {
@@ -256,8 +270,8 @@ describe("the sheet", () => {
       allianceTag: "NAM",
     };
     const [header, row] = responseRows([response], STANDARD.slots, [{ id: "a", name: "Amadeus" }, { id: "b", name: "Chenko" }]);
-    expect(header).toEqual(["governor_id", "name", "alliance", "verified", "power", "can_play", "12:00–13:00 UTC", "13:00–14:00 UTC", "14:00–15:00 UTC", "15:00–16:00 UTC", "16:00–17:00 UTC", "infantry_tier", "infantry_truegold", "cavalry_tier", "cavalry_truegold", "archers_tier", "archers_truegold", "Amadeus (skill 5)", "Chenko (skill 5)", "note", "answered_utc"]);
-    expect(row).toEqual(["40000001", "Aurelia", "NAM", "yes", 182_400_000, "yes", "yes", "yes", "", "", "", "T10", "TG6", "T10", "TG5", "T10", "TG5", "", "yes", "late", "2026-12-01T09:00:00.000Z"]);
+    expect(header).toEqual(["governor_id", "name", "alliance", "verified", "power", "can_play", "12:00–13:00 UTC", "13:00–14:00 UTC", "14:00–15:00 UTC", "15:00–16:00 UTC", "16:00–17:00 UTC", "infantry_tier", "infantry_truegold", "cavalry_tier", "cavalry_truegold", "archers_tier", "archers_truegold", "Amadeus (skill 5)", "Chenko (skill 5)", "auto_help", "note", "answered_utc"]);
+    expect(row).toEqual(["40000001", "Aurelia", "NAM", "yes", 182_400_000, "yes", "yes", "yes", "", "", "", "T10", "TG6", "T10", "TG5", "T10", "TG5", "", "yes", "no", "late", "2026-12-01T09:00:00.000Z"]);
   });
 });
 

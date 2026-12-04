@@ -206,6 +206,16 @@ export const GLOSSARY: GlossaryEntry[] = [
     translations: { de: "Truegold-Staub", pl: "Pył Truegold", ko: "트루골드 가루", ar: "غبار الذهب الحقيقي", fr: "Poussière de Truegold", it: "Polvere di Truegold", tr: "Truegold Tozu", ja: "トゥルーゴールドの粉", "zh-TW": "真金粉塵" },
   },
   {
+    term: "Alliance Auto-Help",
+    translations: { de: "Allianz-Auto-Hilfe", pl: "auto-pomoc Sojuszu", ko: "연맹 자동 도움", ar: "المساعدة التلقائية للتحالف", fr: "Aide Auto de l'Alliance", it: "auto-aiuto alleanza", tr: "İttifak Oto-Yardımı", ja: "同盟の自動支援", "zh-TW": "聯盟自動幫助" },
+    note: "Feature of the Ultra Value Monthly Card: helps allies by itself while the player is online. The game's own wording (its Help screen, Dec 2026).",
+  },
+  {
+    term: "Ultra Value Monthly Card",
+    translations: { de: "Ultra-Wert-Monatskarte", pl: "Miesięczna karta o ultra wartości", ko: "특가 월간 카드", ar: "بطاقة القيمة الفائقة الشهرية", fr: "Carte Mensuelle de Valeur Ultra", it: "carta mensile super convenienza", tr: "Ultra Kazanç Aylık Kartı", ja: "超得マンスリーカード", "zh-TW": "超值月卡" },
+    note: "A monthly pack in the game's shop. The game's own wording (its Help screen, Dec 2026).",
+  },
+  {
     term: "Watchtower",
     translations: { de: "Wachturm", pl: "Strażnica", ko: "망루", ar: "برج المراقبة", fr: "Tour de guet", it: "Torre di guardia", tr: "Gözetleme Kulesi", ja: "監視塔", "zh-TW": "瞭望塔" },
     note: "Building that gives the daily intel missions.",

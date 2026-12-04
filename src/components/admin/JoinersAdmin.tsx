@@ -107,6 +107,7 @@ export interface AnswerRow {
   hours: number[];
   troops: Troops;
   heroes: string[];
+  autoHelp: boolean;
   note: string;
 }
 
@@ -202,6 +203,14 @@ export function AnswerList({
             ))}
           </select>
         </label>
+        <label className="flex min-w-0 flex-col gap-1">
+          <span className="label mb-0">Alliance Auto-Help</span>
+          <select className={selectClass} value={filter.autoHelp === null ? "" : filter.autoHelp ? "yes" : "no"} onChange={(event) => setFilter({ ...filter, autoHelp: event.target.value === "" ? null : event.target.value === "yes" })}>
+            <option value="">Any</option>
+            <option value="yes">Has it</option>
+            <option value="no">Doesn&apos;t have it</option>
+          </select>
+        </label>
       </div>
       <p className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm font-bold text-ink-muted" role="status">
         <span data-tour="joiners-admin-count">
@@ -259,6 +268,7 @@ function Answer({ row, slots, heroes, locale }: { row: AnswerRow; slots: HourSlo
           </p>
         )}
         {!away && heroes.length > 0 && <p className="font-semibold wrap-break-word text-ink-muted">{ready.length > 0 ? `Heroes ready: ${ready.map((hero) => hero.name).join(", ")}` : "No listed hero ready"}</p>}
+        {!away && <p className="font-semibold text-ink-muted">Alliance Auto-Help: {row.autoHelp ? "yes" : "no"}</p>}
         {row.note && (
           <p className="rounded-lg bg-card-soft px-2.5 py-1.5 font-semibold wrap-break-word whitespace-pre-line text-ink" dir="auto">
             {row.note}

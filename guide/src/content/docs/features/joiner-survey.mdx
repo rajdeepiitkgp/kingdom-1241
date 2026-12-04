@@ -54,6 +54,7 @@ The settings are one value in `app_config`, `joiner_survey`: `{ plans: { "<plan 
 | Hours | The hours of the battle they can play, or "I can't play in this battle" | `hours`, a JSON list like `[720, 780]`; an empty list means can't play |
 | Troops | Per troop type a tier (below T10, T10, T11) and a Truegold level (below TG5, TG5 to TG8) | `troops`, JSON |
 | Heroes | The listed joiner heroes they have at 4 stars or more with the top-right skill at level 5, or "None of these" | `heroes`, a JSON list of hero ids |
+| Alliance Auto-Help | Yes or no: whether they have the game's Alliance Auto-Help, which comes with the Ultra Value Monthly Card and helps allies by itself while the player is online | `auto_help`, true or false; an answer from before the question counts as no |
 | Note | Up to 500 characters | `note` |
 
 Tier and Truegold level are two separate picks, because they are two separate things in the game: a player can have T10 troops at TG8.
@@ -92,6 +93,8 @@ The filter (`matchesFilter`) narrows the list by name, alliance, hour, troops an
 
 The filter runs in the browser over the rows the page already has, so changing a dropdown reads nothing from the database. The CSV download has one column per hour and per hero, for planning in a spreadsheet; it carries names and Governor IDs, since the council needs to know whom to place.
 
+The Auto-Help question was added while a survey was running, which shows how a question is added without breaking anything. The column is new and starts as "no" for every answer given before it. That was the owner's call: a third state, "not asked", would have to be shown, counted and filtered everywhere, for a gap that only exists in one battle. The price is that an early player who has Auto-Help reads as "no" until a moderator removes the answer and the player sends it again. The deploy and the migration of one commit run side by side, so for a moment the new code meets the old table. The store therefore reads rows with `*` instead of a list that names the new column, and when an insert is refused because the column is missing it stores the answer once more without it.
+
 *Print or save as PDF* opens `/admin/joiners/print`: the same overview tables (one component, `JoinerOverview`, draws them on both pages) and under them every player on one sheet, for the people who plan the rallies but don't sign in to the admin area. `printOrder` sorts the players alliance by alliance, then by name, with players without an alliance last; those who can play come as a table (hours as runs in UTC, each troop type as tier and Truegold level, the heroes ready, the note), those who can't as a short list at the end. Names are on the sheet; Governor IDs only after *Show Governor IDs*. That switch and the paper (light or dark) travel in the URL (`parsePrintView`, `printViewQuery`), and the ID is left out on the server, so a sheet printed without IDs has none in it. The paper classes and the print button are the feedback printout's; the browser's print dialog makes the PDF.
 
 ## Where to look in the code
@@ -105,6 +108,7 @@ The filter runs in the browser over the rows the page already has, so changing a
 - <CodeLink path="src/lib/admin/joiners-actions.ts" /> and <CodeLink path="src/components/admin/JoinersAdmin.tsx" />: the council's side.
 - <CodeLink path="supabase/migrations/0032_joiner_survey.sql" />: the table.
 - <CodeLink path="supabase/migrations/0033_joiner_notices.sql" />: the translated copy of the council's note.
+- <CodeLink path="supabase/migrations/0034_joiner_auto_help.sql" />: the column of the Alliance Auto-Help question.
 
 <TryIt>
 1. Open <CodeLink path="tests/lib/joiners/survey.test.ts" /> and find the test "an answer keeps meaning the same clock time when the battle's start moves". Work out by hand what `hoursIn([720, 780], …)` returns for a battle from 13:00 to 18:00.

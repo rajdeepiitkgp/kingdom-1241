@@ -27,16 +27,16 @@ const heroId = (slug: string): string => SEED_HEROES.find((hero) => hero.slug ==
 /** The demo survey's heroes. */
 export const DEMO_HEROES = ["amadeus", "chenko", "amane", "yeonwoo"].map(heroId);
 
-type Demo = { name: string; tag: string | null; power: number; hours: number[]; troops: Array<[Tier, TgLevel]>; heroes: string[]; note?: string };
+type Demo = { name: string; tag: string | null; power: number; hours: number[]; troops: Array<[Tier, TgLevel]>; heroes: string[]; autoHelp: boolean; note?: string };
 
 const ALL = [720, 780, 840, 900, 960];
 const DEMO: Demo[] = [
-  { name: "Aurelia", tag: "NAM", power: 182_400_000, hours: ALL, troops: [["t11", 8], ["t11", 7], ["t10", 6]], heroes: ["amadeus", "chenko"] },
-  { name: "Borin", tag: "NAM", power: 96_300_000, hours: [720, 780, 840], troops: [["t10", 6], ["t10", 5], ["t10", 5]], heroes: ["chenko"], note: "Demo note: I have to leave after the third hour." },
-  { name: "Cyra", tag: "Nam", power: 61_750_000, hours: [840, 900, 960], troops: [["t10", 5], ["below", 0], ["t10", 5]], heroes: ["amane"] },
-  { name: "Dmitri", tag: "NAM", power: 143_900_000, hours: ALL, troops: [["t11", 7], ["t11", 8], ["t11", 7]], heroes: ["chenko", "amane", "yeonwoo"] },
-  { name: "Eun-ji", tag: null, power: 38_200_000, hours: [780, 840], troops: [["below", 0], ["t10", 0], ["below", 0]], heroes: [] },
-  { name: "Farid", tag: "Nam", power: 77_000_000, hours: [720, 960], troops: [["t10", 6], ["t10", 6], ["t11", 5]], heroes: ["yeonwoo"] },
+  { name: "Aurelia", tag: "NAM", power: 182_400_000, hours: ALL, troops: [["t11", 8], ["t11", 7], ["t10", 6]], heroes: ["amadeus", "chenko"], autoHelp: true },
+  { name: "Borin", tag: "NAM", power: 96_300_000, hours: [720, 780, 840], troops: [["t10", 6], ["t10", 5], ["t10", 5]], heroes: ["chenko"], autoHelp: false, note: "Demo note: I have to leave after the third hour." },
+  { name: "Cyra", tag: "Nam", power: 61_750_000, hours: [840, 900, 960], troops: [["t10", 5], ["below", 0], ["t10", 5]], heroes: ["amane"], autoHelp: false },
+  { name: "Dmitri", tag: "NAM", power: 143_900_000, hours: ALL, troops: [["t11", 7], ["t11", 8], ["t11", 7]], heroes: ["chenko", "amane", "yeonwoo"], autoHelp: true },
+  { name: "Eun-ji", tag: null, power: 38_200_000, hours: [780, 840], troops: [["below", 0], ["t10", 0], ["below", 0]], heroes: [], autoHelp: false },
+  { name: "Farid", tag: "Nam", power: 77_000_000, hours: [720, 960], troops: [["t10", 6], ["t10", 6], ["t11", 5]], heroes: ["yeonwoo"], autoHelp: true },
 ];
 
 function demoResponses(): StoredResponse[] {
@@ -54,6 +54,7 @@ function demoResponses(): StoredResponse[] {
       hours: player.hours,
       troops: { infantry, cavalry, archers },
       heroes: player.heroes.map(heroId),
+      autoHelp: player.autoHelp,
       note: player.note ?? "",
       deviceHash: null,
       locale: "en",

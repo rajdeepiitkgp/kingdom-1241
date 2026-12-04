@@ -5,7 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseAdminConfigured } from "@/lib/supabase/env";
 import { memoryJoinerStore } from "./memory-store";
 import type { JoinerStore, NewResponse, ResponsePatch, StoredResponse } from "./store-types";
-import { MAX_RESPONSES_PER_PLAN, parseHeroAnswers, parseHours, parseSurveySettings, parseTroops } from "./survey";
+import { MAX_RESPONSES_PER_PLAN, parseAutoHelp, parseHeroAnswers, parseHours, parseSurveySettings, parseTroops } from "./survey";
 
 export * from "./store-types";
 
@@ -24,7 +24,10 @@ export function joinerStore(): JoinerStore | null {
 
 export const joinerMemory = (): boolean => process.env.JOINER_STORE === "memory" && !process.env.VERCEL;
 
-const COLUMNS = "id, plan_id, governor_id, game_name, alliance_tag, verified, power, hours, troops, heroes, note, device_hash, locale, created_at, updated_at";
+/** Every column: a deploy may run ahead of migration 0034, and a list that names `auto_help` would fail until it lands. Server only; nothing of a row leaves it unmapped. */
+const COLUMNS = "*";
+/** PostgREST and Postgres for "no such column". */
+const columnMissing = (error: { code?: string }): boolean => error.code === "PGRST204" || error.code === "42703";
 const TABLE = "kvk_joiner_responses";
 
 type Row = Record<string, unknown>;
@@ -43,6 +46,7 @@ export function mapResponseRow(row: Row): StoredResponse {
     hours: parseHours(row.hours),
     troops: parseTroops(row.troops),
     heroes: parseHeroAnswers(row.heroes),
+    autoHelp: parseAutoHelp(row.auto_help),
     note: text(row.note),
     deviceHash: typeof row.device_hash === "string" && row.device_hash ? row.device_hash : null,
     locale: text(row.locale) || "en",
@@ -62,6 +66,7 @@ function columnsOf(patch: ResponsePatch | NewResponse): Row {
   if (patch.hours !== undefined) columns.hours = patch.hours;
   if (patch.troops !== undefined) columns.troops = patch.troops;
   if (patch.heroes !== undefined) columns.heroes = patch.heroes;
+  if (patch.autoHelp !== undefined) columns.auto_help = patch.autoHelp;
   if (patch.note !== undefined) columns.note = patch.note;
   if (patch.locale !== undefined) columns.locale = patch.locale;
   if (patch.deviceHash !== undefined) columns.device_hash = patch.deviceHash;
@@ -103,7 +108,13 @@ function supabaseStore(supabase: SupabaseClient): JoinerStore {
       return (data ?? []).map((row) => mapResponseRow(row as unknown as Row));
     },
     async insert(row) {
-      const { data, error } = await supabase.from(TABLE).insert(columnsOf(row)).select(COLUMNS).single();
+      const columns = columnsOf(row);
+      let { data, error } = await supabase.from(TABLE).insert(columns).select(COLUMNS).single();
+      if (error && columnMissing(error)) {
+        // Before migration 0034: the answer is stored without the Auto-Help pick rather than refused.
+        const rest = Object.fromEntries(Object.entries(columns).filter(([name]) => name !== "auto_help"));
+        ({ data, error } = await supabase.from(TABLE).insert(rest).select(COLUMNS).single());
+      }
       if (error) {
         if (error.code === "23505") return "duplicate";
         throw error;

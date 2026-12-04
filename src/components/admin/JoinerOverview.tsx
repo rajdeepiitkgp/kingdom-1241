@@ -28,6 +28,14 @@ export function JoinerOverview({ summary, slots, heroes }: { summary: SurveySumm
       ) : (
         <EmptyRow>No joiner heroes are picked yet, so the survey doesn&apos;t ask about heroes.</EmptyRow>
       )}
+      <CountTable
+        caption="Alliance Auto-Help (Ultra Value Monthly Card)"
+        columns={["Players"]}
+        rows={[
+          { label: "Has it", counts: [summary.autoHelp.yes] },
+          { label: "Doesn't have it", counts: [summary.autoHelp.no] },
+        ]}
+      />
       {summary.alliances.length > 0 && (
         <CountTable caption="Players by alliance" columns={["Players"]} rows={summary.alliances.map(({ tag, count }) => ({ label: tag === null ? "No alliance" : `[${tag}]`, counts: [count] }))} />
       )}

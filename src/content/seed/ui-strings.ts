@@ -3231,6 +3231,23 @@ export const UI_STRINGS = {
     pl: "Żadnego z nich z 4★ i umiejętnością w prawym górnym rogu na poziomie 5",
     ar: "لا أحد منهم بـ4★ ومهارته في أعلى اليمين عند المستوى 5",
   },
+  "joiners.autoHelp.title": { en: "Alliance Auto-Help", de: "Allianz-Auto-Hilfe", ko: "연맹 자동 도움", pl: "Auto-pomoc Sojuszu", ar: "المساعدة التلقائية للتحالف" },
+  "joiners.autoHelp.hint": {
+    en: "Do you have **Alliance Auto-Help**? It comes with the **Ultra Value Monthly Card** and helps your allies by itself while you are online, so their wounded troops heal faster during the battle.",
+    de: "Hast du die **Allianz-Auto-Hilfe**? Sie gehört zur **Ultra-Wert-Monatskarte** und hilft deinen Verbündeten von selbst, solange du online bist. So heilen ihre verwundeten Truppen in der Schlacht schneller.",
+    ko: "**연맹 자동 도움** 기능이 있나요? **특가 월간 카드**에 포함된 기능으로, 접속해 있는 동안 연맹원을 자동으로 도와 전투 중 부상병 치료가 빨라집니다.",
+    pl: "Czy masz **auto-pomoc Sojuszu**? Jest częścią **Miesięcznej karty o ultra wartości** i sama pomaga sojusznikom, gdy jesteś online, dzięki czemu ich ranne wojska szybciej się leczą w trakcie bitwy.",
+    ar: "هل لديك **المساعدة التلقائية للتحالف**؟ تأتي مع **بطاقة القيمة الفائقة الشهرية** وتساعد حلفاءك تلقائيًا ما دمت متصلًا، فتُشفى قواتهم الجريحة أسرع خلال المعركة.",
+  },
+  "joiners.autoHelp.yes": { en: "Yes, I have it", de: "Ja, habe ich", ko: "네, 있습니다", pl: "Tak, mam", ar: "نعم، لديّ" },
+  "joiners.autoHelp.no": { en: "No", de: "Nein", ko: "아니요", pl: "Nie", ar: "لا" },
+  "joiners.error.autoHelp": {
+    en: "Pick yes or no.",
+    de: "Wähle Ja oder Nein.",
+    ko: "예 또는 아니요를 선택하세요.",
+    pl: "Wybierz tak lub nie.",
+    ar: "اختر نعم أو لا.",
+  },
   "joiners.error.heroes": {
     en: "Tick the heroes you have, or tick that you have none of them.",
     de: "Wähle die Helden, die du hast, oder dass du keinen davon hast.",
@@ -3340,6 +3357,13 @@ export const UI_STRINGS = {
     ko: "보병, 기병, 궁병 각각에 대해 가장 좋은 병력의 티어와, 그와 별도로 트루골드 레벨을 고르세요. 운영진은 이를 집계해 누가 어느 집결에 참여할지 정합니다.",
     pl: "Dla piechoty, kawalerii i łuczników wybierz tier swoich najlepszych jednostek oraz, osobno, ich poziom Truegold. Rada zlicza to, by zdecydować, kto dołącza do którego rajdu.",
     ar: "للمشاة والفرسان والرماة، اختر فئة أفضل قواتك، وبشكل منفصل مستوى الذهب الحقيقي لها. يحصي المجلس ذلك ليقرر من ينضم إلى أي حشد.",
+  },
+  "tour.joiners.autoHelp.body": {
+    en: "Say whether you have Alliance Auto-Help, which comes with the Ultra Value Monthly Card. With it you help your allies by yourself while you are online, and their wounded troops heal faster. The council counts who has it.",
+    de: "Gib an, ob du die Allianz-Auto-Hilfe hast, die zur Ultra-Wert-Monatskarte gehört. Damit hilfst du deinen Verbündeten von selbst, solange du online bist, und ihre verwundeten Truppen heilen schneller. Der Rat zählt, wer sie hat.",
+    ko: "특가 월간 카드에 포함된 연맹 자동 도움 기능이 있는지 알려 주세요. 이 기능이 있으면 접속해 있는 동안 연맹원을 자동으로 도와 부상병 치료가 빨라집니다. 운영진은 누가 가지고 있는지 집계합니다.",
+    pl: "Podaj, czy masz auto-pomoc Sojuszu, która jest częścią Miesięcznej karty o ultra wartości. Dzięki niej sam pomagasz sojusznikom, gdy jesteś online, a ich ranne wojska leczą się szybciej. Rada zlicza, kto ją ma.",
+    ar: "اذكر هل لديك المساعدة التلقائية للتحالف التي تأتي مع بطاقة القيمة الفائقة الشهرية. بها تساعد حلفاءك تلقائيًا ما دمت متصلًا، فتُشفى قواتهم الجريحة أسرع. يحصي المجلس من يملكها.",
   },
   "tour.joiners.heroes.body": {
     en: "The joiner heroes the council wants for this battle. Tick the ones you have at 4 stars or more with the top-right skill at level 5. If you have none of them, tick {{ui:joiners.heroes.none}}.",
