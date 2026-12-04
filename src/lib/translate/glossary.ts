@@ -49,17 +49,17 @@ export const GLOSSARY: GlossaryEntry[] = [
   },
   {
     term: "Town Center",
-    translations: { de: "Stadtzentrum", pl: "Centrum miasta", ko: "도시 센터", ar: "مركز المدينة", fr: "Centre", it: "Centro città", tr: "Şehir Merkezi", ja: "役場", "zh-TW": "城鎮中心" },
+    translations: { de: "Stadtzentrum", pl: "Centrum miasta", ko: "도시 센터", ar: "مركز البلدة", fr: "Centre", it: "Centro città", tr: "Şehir Merkezi", ja: "役場", "zh-TW": "城鎮中心" },
     note: "The main building; its level is the player's level (TC 25 etc.).",
   },
   {
     term: "Bear Hunt",
-    translations: { de: "Bärenjagd", pl: "Polowanie na niedźwiedzie", ko: "자이언트 베어 사냥", ar: "صيد الدب", fr: "Chasse à l'ours", it: "Caccia all'Orso", tr: "Ayı Avı", ja: "巨熊狩猟", "zh-TW": "狩獵巨熊" },
+    translations: { de: "Bärenjagd", pl: "Polowanie na niedźwiedzie", ko: "자이언트 베어 사냥", ar: "صيد الدببة", fr: "Chasse à l'ours", it: "Caccia all'Orso", tr: "Ayı Avı", ja: "巨熊狩猟", "zh-TW": "狩獵巨熊" },
     note: "Alliance rally event against a bear.",
   },
   {
     term: "Viking Vengeance",
-    translations: { de: "Wikinger-Rache", pl: "Zemsta Wikingów", ko: "바이킹의 약탈", ar: "انتقام الفايكنج", fr: "Vengeance Viking", it: "Vendetta vichinga", tr: "Viking İntikamı", ja: "バイキングの略奪", "zh-TW": "維京人的掠奪" },
+    translations: { de: "Wikinger-Rache", pl: "Zemsta Wikingów", ko: "바이킹의 약탈", ar: "انتقام الفايكنغ", fr: "Vengeance Viking", it: "Vendetta vichinga", tr: "Viking İntikamı", ja: "バイキングの略奪", "zh-TW": "維京人的掠奪" },
     note: "Alliance defence event with waves of Vikings.",
   },
   {
@@ -69,7 +69,7 @@ export const GLOSSARY: GlossaryEntry[] = [
   },
   {
     term: "Alliance Championship",
-    translations: { de: "Allianzmeisterschaft", pl: "Mistrzostwa Sojuszu", ko: "연맹 챔피언십", ar: "بطولة التحالفات", fr: "Championnat de l'Alliance", it: "Campionato dell'Alleanza", tr: "İttifak Şampiyonası", ja: "同盟争覇戦", "zh-TW": "聯盟爭霸賽" },
+    translations: { de: "Allianzmeisterschaft", pl: "Mistrzostwa Sojuszu", ko: "연맹 챔피언십", ar: "بطولة التحالف", fr: "Championnat de l'Alliance", it: "Campionato dell'Alleanza", tr: "İttifak Şampiyonası", ja: "同盟争覇戦", "zh-TW": "聯盟爭霸賽" },
   },
   {
     term: "Kingdom of Power",
@@ -195,15 +195,15 @@ export const GLOSSARY: GlossaryEntry[] = [
   },
   {
     term: "Truegold",
-    translations: { de: "Echtgold", pl: "Adamantyt", ko: "순금", ar: "الذهب الحقيقي", fr: "Or Véritable", it: "Adamantio", tr: "Hasaltın", ja: "黄金", "zh-TW": "黃金" },
+    translations: { de: "Echtgold", pl: "Adamantyt", ko: "순금", ar: "الذهب الخالص", fr: "Or Véritable", it: "Adamantio", tr: "Hasaltın", ja: "黄金", "zh-TW": "黃金" },
   },
   {
     term: "Tempered Truegold",
-    translations: { de: "Gehärtetes Echtgold", pl: "Oczyszczony Adamantyt", ko: "정제 순금", ar: "الذهب الحقيقي المُقسّى", fr: "Or Véritable Trempé", it: "Adamantio Temprato", tr: "Tavlı Hasaltın", ja: "精製黄金", "zh-TW": "精煉黃金" },
+    translations: { de: "Gehärtetes Echtgold", pl: "Oczyszczony Adamantyt", ko: "정제 순금", ar: "الذهب الخالص المعدل", fr: "Or Véritable Trempé", it: "Adamantio Temprato", tr: "Tavlı Hasaltın", ja: "精製黄金", "zh-TW": "精煉黃金" },
   },
   {
     term: "Truegold Dust",
-    translations: { de: "Echtgold-Staub", pl: "Odłamki Adamantytu", ko: "순금 조각", ar: "غبار الذهب الحقيقي", fr: "Poussière d'Or Véritable", it: "Polvere di Adamantio", tr: "Hasaltın Tozu", ja: "黄金微粒子", "zh-TW": "黃金微粒" },
+    translations: { de: "Echtgold-Staub", pl: "Odłamki Adamantytu", ko: "순금 조각", ar: "غبار الذهب الخالص", fr: "Poussière d'Or Véritable", it: "Polvere di Adamantio", tr: "Hasaltın Tozu", ja: "黄金微粒子", "zh-TW": "黃金微粒" },
   },
   {
     term: "Alliance Auto-Help",
@@ -222,7 +222,7 @@ export const GLOSSARY: GlossaryEntry[] = [
   },
   {
     term: "Intel mission",
-    translations: { de: "Geheimdienst-Mission", pl: "Misja wywiadowcza", ko: "정보 이벤트", ar: "مهمة استخبارات", fr: "Mission de Renseignements", it: "Missione Intel", tr: "Bilgi Görevi", ja: "情報イベント", "zh-TW": "情報事件" },
+    translations: { de: "Geheimdienst-Mission", pl: "Misja wywiadowcza", ko: "정보 이벤트", ar: "مهمة المعلومات", fr: "Mission de Renseignements", it: "Missione Intel", tr: "Bilgi Görevi", ja: "情報イベント", "zh-TW": "情報事件" },
   },
   {
     term: "Governor Charm",
@@ -234,7 +234,7 @@ export const GLOSSARY: GlossaryEntry[] = [
   },
   {
     term: "Hero Roulette",
-    translations: { de: "Helden Roulette", pl: "Ruletka Bohaterów", ko: "영웅 룰렛", ar: "روليت الأبطال", fr: "Roulette des héros", it: "Roulette degli Eroi", tr: "Kahraman Ruleti", ja: "英雄ルーレット", "zh-TW": "英雄轉盤" },
+    translations: { de: "Helden Roulette", pl: "Ruletka Bohaterów", ko: "영웅 룰렛", ar: "روليت البطل", fr: "Roulette des héros", it: "Roulette degli Eroi", tr: "Kahraman Ruleti", ja: "英雄ルーレット", "zh-TW": "英雄轉盤" },
   },
   {
     term: "Hero Shard",
@@ -242,15 +242,15 @@ export const GLOSSARY: GlossaryEntry[] = [
   },
   {
     term: "Widget",
-    translations: { de: "Element (Exklusive Ausrüstung)", pl: "Część (Ekskluzywny Ekwipunek)", ko: "부속품", ar: "أداة (Widget)", fr: "Composant (Équipement Exclusif)", it: "Gadget (Equipaggiamento Esclusivo)", tr: "Alet (Özel Donanım)", ja: "英雄専用装備対応パーツ", "zh-TW": "英雄專屬裝備零件" },
+    translations: { de: "Element (Exklusive Ausrüstung)", pl: "Część (Ekskluzywny Ekwipunek)", ko: "부속품", ar: "قطعة فولاذ العتاد الحصري", fr: "Composant (Équipement Exclusif)", it: "Gadget (Equipaggiamento Esclusivo)", tr: "Alet (Özel Donanım)", ja: "英雄専用装備対応パーツ", "zh-TW": "英雄專屬裝備零件" },
   },
   {
     term: "Master Emblem",
-    translations: { de: "Meister-Emblem", pl: "Emblemat Mistrza", ko: "거장 배지", ar: "شعار المعلّم", fr: "Emblème d'expert", it: "Emblema Maestro", tr: "Usta Amblemi", ja: "マスターバッジ", "zh-TW": "大師徽記" },
+    translations: { de: "Meister-Emblem", pl: "Emblemat Mistrza", ko: "거장 배지", ar: "شعار المتخصص", fr: "Emblème d'expert", it: "Emblema Maestro", tr: "Usta Amblemi", ja: "マスターバッジ", "zh-TW": "大師徽記" },
   },
   {
     term: "Master's Manuscript",
-    translations: { de: "Meister-Manuskript", pl: "Manuskrypt Mistrza", ko: "거장의 원고", ar: "مخطوطة المعلّم", fr: "Manuscrit d'expert", it: "Manoscritto del Maestro", tr: "Uzmanın El Yazması", ja: "マスターノート", "zh-TW": "大師手稿" },
+    translations: { de: "Meister-Manuskript", pl: "Manuskrypt Mistrza", ko: "거장의 원고", ar: "مخطوطة المتخصص", fr: "Manuscrit d'expert", it: "Manoscritto del Maestro", tr: "Uzmanın El Yazması", ja: "マスターノート", "zh-TW": "大師手稿" },
   },
   {
     term: "Taming Mark",
@@ -279,7 +279,7 @@ export const GLOSSARY: GlossaryEntry[] = [
   },
   {
     term: "State Medal",
-    translations: { de: "Medaille", pl: "Medal", ko: "훈장", ar: "وسام الدولة", fr: "Médaille", it: "Medaglia", tr: "Madalya", ja: "メダル", "zh-TW": "勳章" },
+    translations: { de: "Medaille", pl: "Medal", ko: "훈장", ar: "ميدالية", fr: "Médaille", it: "Medaglia", tr: "Madalya", ja: "メダル", "zh-TW": "勳章" },
   },
   {
     term: "Shield",
@@ -318,7 +318,7 @@ export const GLOSSARY: GlossaryEntry[] = [
   },
   {
     term: "Troop Ratio",
-    translations: { de: "Truppenrate", pl: "Wskaźnik oddziałów", ko: "병사 비율", ar: "نسبة توزيع القوات", fr: "Taux de Troupes", it: "Rateo truppe", tr: "Birlik Oranı", ja: "兵士比率", "zh-TW": "士兵比例" },
+    translations: { de: "Truppenrate", pl: "Wskaźnik oddziałów", ko: "병사 비율", ar: "نسبة القوات", fr: "Taux de Troupes", it: "Rateo truppe", tr: "Birlik Oranı", ja: "兵士比率", "zh-TW": "士兵比例" },
     note: "The in-game preset feature where formations are saved.",
   },
   {
@@ -341,7 +341,7 @@ export const GLOSSARY: GlossaryEntry[] = [
   },
   {
     term: "Deployment Capacity",
-    translations: { de: "Kapazität des Einsatzes", pl: "Limit rozmieszczanych wojsk", ko: "출정 부대 수용량", ar: "سعة الانتشار", fr: "Capacité de déploiement", it: "Capacità Schieramento Truppe", tr: "Birlik Kapasitesi", ja: "出征部隊容量", "zh-TW": "出征部隊容量" },
+    translations: { de: "Kapazität des Einsatzes", pl: "Limit rozmieszczanych wojsk", ko: "출정 부대 수용량", ar: "القدرة على نشر القوات", fr: "Capacité de déploiement", it: "Capacità Schieramento Truppe", tr: "Birlik Kapasitesi", ja: "出征部隊容量", "zh-TW": "出征部隊容量" },
     note: "A buff that lets a player send more troops.",
   },
 ];
