@@ -28,6 +28,18 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     en: "Transfers open",
     ja: "移民受付中",
   },
+  "joiners.error.troops": {
+    en: "Pick the tier and the Truegold level.",
+    fr: "Choisissez le palier et le niveau d'Or Véritable.",
+  },
+  "joiners.tg": {
+    en: "Truegold level",
+    fr: "Niveau d'Or Véritable",
+  },
+  "joiners.troops.hint": {
+    en: "For each troop type pick the tier and the Truegold level of your best troops. They are two separate things: pick both.",
+    fr: "Pour chaque type de troupe, choisissez le niveau et le niveau d'Or Véritable de vos meilleures troupes. Ce sont deux éléments distincts : choisissez les deux.",
+  },
   "kvk.coordinators": {
     en: "Coordinators",
     ja: "コーディネーター",
@@ -42,29 +54,71 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     en: "Prepare every formation below in advance and save each one in the game's Troop Ratio presets. The coordinators tell you which one to use.",
     ja: "以下の編成をすべて事前に準備し、ゲーム内の兵種比率プリセットにそれぞれ保存してね。どれを使うかはコーディネーターが伝えます。",
     "zh-TW": "請事先準備好以下所有陣容，並分別儲存在遊戲的部隊比例預設中。協調員會告訴你要用哪一個。",
+    fr: "Prépare à l'avance toutes les formations ci-dessous et enregistre chacune dans les préréglages de taux de troupes du jeu. Les coordinateurs t'indiqueront laquelle utiliser.",
+  },
+  "kvk.menu.leadersHint": {
+    en: "Who leads which rally",
+    fr: "Qui mène quel ralliement",
   },
   "kvk.menu.rallySync": {
     en: "Rally Sync",
     ja: "集結同期",
+  },
+  "kvk.menu.rallySyncHint": {
+    en: "Same-second hits for rally leaders",
+    fr: "Impacts à la même seconde pour les chefs de ralliement",
+  },
+  "kvk.role.join": {
+    en: "Rally or garrison join",
+    fr: "Rejoindre un ralliement ou une garnison",
+  },
+  "kvk.role.lead": {
+    en: "Rally or garrison lead",
+    fr: "Chef de ralliement ou de garnison",
+  },
+  "kvk.role.rally_join": {
+    en: "Rally join",
+    fr: "Rejoindre un ralliement",
+  },
+  "kvk.role.rally_lead": {
+    en: "Rally lead",
+    fr: "Chef de ralliement",
   },
   "kvk.subtitle": {
     en: "Formations, coordinators and instructions for the next castle battle or KvK. For governors of Kingdom 1241 only.",
     ja: "次の城争奪戦またはKvKの編成、コーディネーター、指示。Kingdom 1241の領主専用です。",
     "zh-TW": "下一場王城戰或 KvK 的陣容、協調員與說明。僅限 Kingdom 1241 的領主。",
   },
+  "kvk.troopRatio": {
+    en: "Troop ratio",
+    fr: "Taux de Troupes",
+  },
   "leaders.overview": {
     en: "Find your name below. Your card shows your battle team, where to teleport, when to start your rally (in UTC and in your own time) and when to activate your pets: their boost lasts two hours, so the council spreads the activations over the battle. Work out your march time before the battle.",
     it: "Trova il tuo nome qui sotto. La tua scheda mostra la tua squadra di battaglia, dove teletrasportarti, quando avviare il tuo raduno (in UTC e nel tuo orario locale) e quando attivare i tuoi pet: il loro potenziamento dura due ore, quindi il consiglio distribuisce le attivazioni durante la battaglia. Calcola il tempo di marcia prima della battaglia.",
+    fr: "Trouve ton nom ci-dessous. Ta carte indique ton équipe de bataille, où te téléporter, quand lancer ton ralliement (en UTC et à ton heure locale) et quand activer tes animaux : leur bonus dure deux heures, donc le conseil répartit les activations sur toute la bataille. Calcule ton temps de marche avant la bataille.",
   },
   "leaders.pets": {
     en: "Pets",
     it: "Pet",
+    fr: "Animaux",
+  },
+  "leaders.ralliesHint": {
+    en: "Each leader uses their own heroes and the troop ratio shown.",
+    fr: "Chaque leader utilise ses propres héros et le taux de troupes indiqué.",
+  },
+  "leaders.start": {
+    en: "Start the rally",
+    fr: "Lancer le ralliement",
   },
   "leaders.startCalled": {
     en: "When your coordinator calls it",
     "zh-TW": "當你的協調員下令時",
   },
-  // Set before the first machine run: the top bar's label threshold was measured with these words (NavLinks.tsx).
+  "leaders.subtitle": {
+    en: "Who leads which rally, with which heroes and troop ratio. For the kingdom's rally leaders only.",
+    fr: "Qui mène quel ralliement, avec quels héros et quel taux de troupes. Réservé aux chefs de ralliement du royaume.",
+  },
   "ministry.closedDay": {
     en: "Sign-ups for this day are closed. A moderator can still change your entry.",
     "zh-TW": "這一天的報名已截止。版主仍可以修改您的登記內容。",
@@ -160,6 +214,7 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     en: "Sign up",
     "zh-TW": "報名",
   },
+  // Set before the first machine run: the top bar's label threshold was measured with these words (NavLinks.tsx).
   "nav.transfers": {
     en: "Transfers",
     tr: "Transferler",
@@ -172,6 +227,7 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     tr: "Truegold, Temperlenmiş Truegold ve inşaat hızlandırmaları 1., 2. ve 5. günlerde puan kazandırır; Truegold Tozu ve araştırma hızlandırmaları da öyledir. Her grubu kendi güçlendirme gününde kullanın, ✅ ile işaretli. Diğer iki gün 🆗. Birlikler yalnızca 4. günde eğitilir ve puan kazandıran tek gün odur.",
     ja: "純金、錬成純金、建設加速は1日目、2日目、5日目に得点対象となり、純金の粉と研究加速も同じです。各グループは、✅の付いたそれぞれのバフの日に使用してください。残りの2日は🆗です。兵士の訓練は4日目に行います。得点になるのはその日だけです。",
     "zh-TW": "純金、淬鍊純金和建設加速在第1、2、5天計分，純金粉塵和研究加速也一樣。請在各組標記為✅的增益日使用；其餘兩天為🆗。士兵在第4天訓練，只有這一天計分。",
+    fr: "Or Véritable, Or Véritable Trempé et accélérateurs de construction rapportent des points les jours 1, 2 et 5, tout comme la Poussière d'Or Véritable et les accélérateurs de recherche. Utilisez chaque groupe le jour de son bonus, marqué ✅ ; les deux autres jours sont 🆗. L'entraînement des troupes se fait le jour 4, le seul jour où il rapporte des points.",
   },
   "prep.group.best": {
     en: "Use today",
@@ -193,18 +249,47 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     en: "Day {day} begins: claim the saved 08:00 rewards, then complete every intel mission available: the waiting ones, the fresh ones and Master Pan's new set.",
     it: "Inizia il giorno {day}: riscatta le ricompense delle 08:00 messe da parte, poi completa tutte le missioni di intel disponibili: quelle in attesa, quelle nuove e il nuovo set di Master Pan.",
   },
+  "prep.item.charms": {
+    en: "Governor Charms",
+    fr: "Talismans du Gouverneur",
+  },
+  "prep.item.emblem": {
+    en: "Master Emblems",
+    fr: "Emblèmes d'expert",
+  },
+  "prep.item.intel": {
+    en: "Watchtower intel",
+    fr: "Renseignements de l'Observatoire",
+  },
   "prep.item.manuscript": {
     en: "Master's Manuscripts",
     ja: "マスターの写本",
+    fr: "Manuscrits d'expert",
+  },
+  "prep.item.pets": {
+    en: "Pet XP & taming marks",
+    fr: "XP d'animal et marques de dressage",
+  },
+  "prep.item.research": {
+    en: "Research & speedups",
+    fr: "Recherche et accélérateurs",
   },
   "prep.item.temperedTruegold": {
     en: "Tempered Truegold",
     it: "Truegold temprato",
-    fr: "Truegold trempé",
+    fr: "Or Véritable Trempé",
   },
   "prep.item.tgDust": {
     en: "Truegold Dust",
-    fr: "Poussière de Truegold",
+    fr: "Poussière d'Or Véritable",
+  },
+  "prep.item.truegold": {
+    en: "Truegold",
+    fr: "Or Véritable",
+  },
+  "prep.item.widgets": {
+    en: "Widgets",
+    fr: "Composants (Équipement Exclusif)",
   },
   "prep.mark.ok": {
     en: "OK",
@@ -214,9 +299,42 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     en: "{n} pts per +1 score",
     "zh-TW": "每 +1 評分得 {n} 分",
   },
+  "prep.points.pets": {
+    en: "Advanced mark {advanced} · Common mark {common} · {advancement} per +1 pet advancement",
+    fr: "Marque avancée {advanced} · Marque commune {common} · {advancement} par +1 d'évolution d'animal",
+  },
+  "prep.save.emblems": {
+    en: "Master Emblems",
+    fr: "Emblèmes d'expert",
+  },
+  "prep.save.manuscripts": {
+    en: "Master's Manuscripts",
+    fr: "Manuscrits d'expert",
+  },
+  "prep.save.pets": {
+    en: "Pet upgrade items",
+    fr: "Objets d'amélioration d'animal",
+  },
   "prep.save.truegold": {
     en: "Truegold",
     "zh-TW": "純金",
+    fr: "Or Véritable",
+  },
+  "prep.save.widgets": {
+    en: "Widgets",
+    fr: "Composants (Équipement Exclusif)",
+  },
+  "prep.theme.3": {
+    en: "Pet Training",
+    fr: "Entraînement Animalier",
+  },
+  "prep.theme.5": {
+    en: "Power Boost",
+    fr: "Boost de Puissance",
+  },
+  "prep.themeAlt.2": {
+    en: "Basic Skills Up",
+    fr: "Amélioration des Compétences Basiques",
   },
   "prep.tip.gatherRecallInvasion": {
     en: "Recall your gatherers before the invasion at {invasion} on Saturday: resources count when the march comes home, and nothing scores after it.",
@@ -227,7 +345,7 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
   "prep.tip.warAcademy": {
     en: "Do both kinds of research today: normal research and War Academy research. Research speedups work for both; War Academy research also needs Truegold Dust.",
     it: "Fai oggi entrambi i tipi di ricerca: la ricerca normale e la ricerca dell'Accademia di Guerra. Gli acceleratori di ricerca valgono per entrambe; la ricerca dell'Accademia di Guerra richiede anche Polvere di Truegold.",
-    fr: "Fais les deux types de recherche aujourd'hui : la recherche normale et la recherche de l'Académie de guerre. Les accélérations de recherche fonctionnent pour les deux ; la recherche de l'Académie de guerre nécessite aussi de la Poussière de Truegold.",
+    fr: "Fais les deux types de recherche aujourd'hui : la recherche normale et la recherche de l'Académie de guerre. Les accélérateurs de recherche fonctionnent pour les deux ; la recherche de l'Académie de guerre nécessite aussi de la Poussière d'Or Véritable.",
   },
   "retro.error.duplicate": {
     en: "Feedback for this Governor ID has already been recorded. If that wasn't you, tell the council on Discord.",
@@ -249,6 +367,14 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     en: "About you",
     tr: "Senin hakkında",
   },
+  "sync.alert.goHint": {
+    en: "Start the rally now",
+    fr: "Lance le ralliement maintenant",
+  },
+  "sync.alert.now": {
+    en: "Start your rally in",
+    fr: "Lance ton ralliement dans",
+  },
   "sync.back": {
     en: "Back to Rally Sync",
     ja: "集結同期に戻る",
@@ -261,6 +387,14 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     "zh-TW": "重新參加",
     fr: "Revenir",
   },
+  "sync.chat.counterGapTitle": {
+    en: "Counter order, start this long after that rally started:",
+    fr: "Ordre du contre-ralliement, à lancer ce délai après le début de ce ralliement :",
+  },
+  "sync.chat.counterTitle": {
+    en: "Counter order ({wait} timer), start when that rally shows:",
+    fr: "Ordre de contre-ralliement (minuteur {wait}), lance dès que ce ralliement apparaît :",
+  },
   "sync.chat.hint": {
     en: "Everyone in the room reads this; the messages go when the room closes. Your browser can translate the page, chat included.",
     tr: "Odadaki herkes bunu okur; oda kapandığında mesajlar silinir. Tarayıcınız sayfayı, sohbet dahil, çevirebilir.",
@@ -272,6 +406,14 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
   "sync.coord.badge": {
     en: "Coordinator",
     "zh-TW": "協調員",
+  },
+  "sync.coord.bufferHint": {
+    en: "How long the leader with the longest march has to get ready before starting (Re-sync: now + rally timer + longest march + buffer). 0–{max} s.",
+    fr: "Temps dont dispose le leader avec la marche la plus longue pour se préparer avant de lancer (Re-sync : maintenant + minuteur du ralliement + marche la plus longue + marge). 0–{max} s.",
+  },
+  "sync.coord.counterOrder": {
+    en: "The order updates itself when a march time changes (pets). Edit or sit out a leader in the list below, and copy the order for the game chat.",
+    fr: "L'ordre se met à jour automatiquement quand un temps de marche change (animaux). Modifie ou retire un leader dans la liste ci-dessous, puis copie l'ordre pour le chat du jeu.",
   },
   "sync.coord.minuteHint": {
     en: "The slowest leader starts at :00 of the first minute at least the buffer {buffer} away, the others after them by the difference in march, so all land together.",
@@ -288,9 +430,25 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     fr: "Copier l'ordre de départ (n'importe quelle minute)",
     "zh-TW": "複製出發順序（任何分鐘）",
   },
+  "sync.counter.empty": {
+    en: "No counter leaders yet. Join with your march time to get your place in the order.",
+    fr: "Pas encore de leaders de contre-ralliement. Inscris-toi avec ton temps de marche pour obtenir ta place dans l'ordre.",
+  },
   "sync.counter.orWhen": {
     en: "or when {name}'s shows {time}",
     tr: "veya {name} rallisi {time} gösterdiğinde",
+  },
+  "sync.counter.title": {
+    en: "Counter order · {wait} rally timer",
+    fr: "Ordre de contre · {wait} minuteur de ralliement",
+  },
+  "sync.counter.when": {
+    en: "Start when {name}'s rally shows",
+    fr: "Lancer quand le ralliement de {name} apparaît",
+  },
+  "sync.error.launched": {
+    en: "That rally has launched: only “Correct landing time” can change it now.",
+    fr: "Ce ralliement est déjà lancé : seul « Corriger l’heure d’arrivée » peut encore le modifier.",
   },
   "sync.form.marchHint": {
     en: "The march time the game shows for your rally to the target. Minutes and seconds add up (1 min + 12 s = 72 s).",
@@ -304,6 +462,10 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     "zh-TW": "修正抵達時間",
     fr: "Corriger l'heure d'arrivée",
   },
+  "sync.gar.enemiesHint": {
+    en: "Untick a leader who doesn't rally this time. March times are to our castle, from earlier hits.",
+    fr: "Décoche un leader qui ne lance pas de ralliement cette fois. Les temps de marche indiqués sont vers notre château, d'après les attaques précédentes.",
+  },
   "sync.gar.enemyMarch": {
     en: "March to our castle",
     tr: "Kalemize sefer süresi",
@@ -312,10 +474,12 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
   "sync.gar.enemyMarchHint": {
     en: "A guess is fine for a new leader: once their rally launches, “Correct landing time” fixes it.",
     tr: "Yeni bir lider için tahmin yeterli: Rallisi başladığında “Varış zamanını düzelt” bunu düzeltir.",
+    fr: "Une estimation suffit pour un nouveau leader : une fois son ralliement lancé, « Corriger l'heure d'arrivée » ajuste le tout.",
   },
   "sync.gar.landsInHint": {
     en: "Type it, then tap Now when the game shows it. This also saves their real march time (a new leader, or pets) for the next waves.",
     ja: "入力して、ゲームに表示されたら「今」をタップしてね。これで実際の行軍時間（新しいリーダーやペットの影響）も次のウェーブ用に保存されるよ。",
+    fr: "Saisis-le, puis appuie sur « Maintenant » quand le jeu l'affiche. Cela enregistre aussi leur vrai temps de marche (nouveau leader ou animaux) pour les prochaines vagues.",
   },
   "sync.gar.landsInTime": {
     en: "Lands in {time}",
@@ -324,11 +488,24 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
   "sync.gar.marchLaunchedHint": {
     en: "This rally has launched: the new time counts from their next rally. To fix this one, use “Correct landing time”.",
     tr: "Bu ralli başladı: yeni süre bir sonraki rallilerinden itibaren geçerli. Bunu düzeltmek için “Varış zamanını düzelt” seçeneğini kullan.",
+    fr: "Ce ralliement est déjà lancé : le nouveau temps compte à partir de son prochain ralliement. Pour corriger celui-ci, utilise « Corriger l'heure d'arrivée ».",
   },
   "sync.gar.marchOf": {
     en: "march {march}",
     ja: "行軍 {march}",
     "zh-TW": "行軍 {march}",
+  },
+  "sync.gar.noEnemies": {
+    en: "Add the enemy rally leaders first, with their march time to our castle.",
+    fr: "Ajoute d'abord les chefs de ralliement ennemis, avec leur temps de marche jusqu'à notre château.",
+  },
+  "sync.gar.rallyStarted": {
+    en: "Rally started",
+    fr: "Ralliement lancé",
+  },
+  "sync.gar.when": {
+    en: "Tap when the game's rally countdown shows",
+    fr: "Appuie quand le compte à rebours du ralliement s'affiche dans le jeu",
   },
   "sync.hero.nextRally": {
     en: "You're in from the next rally: this one (lands {time}) was already under way. Your start time appears when the coordinator sets the next hit time.",
@@ -337,15 +514,21 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
   "sync.hero.tooLateHint": {
     en: "Your rally can't make this hit time. Ask the coordinator to re-sync.",
     "zh-TW": "你的集結無法趕上這個命中時間。請聯絡協調員重新同步。",
+    fr: "Ton ralliement ne peut pas frapper à cette heure. Demande au coordinateur de resynchroniser.",
   },
   "sync.history": {
     en: "Previous hit times ({n})",
     it: "Orari d'impatto precedenti ({n})",
     ja: "過去の着弾時刻（{n}）",
   },
+  "sync.how.2": {
+    en: "Rally leaders enter their in-game name and their march time to the target.",
+    fr: "Les chefs de ralliement saisissent leur pseudo en jeu et le temps de marche de leur troupe jusqu'à la cible.",
+  },
   "sync.how.3": {
     en: "The coordinator sets the hit time. Everyone sees their own start time in UTC and starts the rally when the in-game clock shows it.",
     "zh-TW": "協調員設定命中時間。每個人都會看到自己以 UTC 顯示的出發時間，當遊戲內時鐘顯示該時間時就發起集結。",
+    fr: "Le coordinateur fixe l'heure d'impact. Chacun voit sa propre heure de départ en UTC et lance le ralliement quand l'horloge du jeu l'affiche.",
   },
   "sync.invite.coordLink": {
     en: "Coordinator link",
@@ -359,6 +542,10 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     en: "Are you a rally leader?",
     "zh-TW": "你是集結隊長嗎？",
   },
+  "sync.join.leaderSubmit": {
+    en: "Join as rally leader",
+    fr: "Rejoindre en tant que chef de ralliement",
+  },
   "sync.leader.tooLate": {
     en: "Too late for this hit time",
     "zh-TW": "已來不及趕上這次的命中時間",
@@ -371,10 +558,34 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     en: "Live",
     "zh-TW": "已連線",
   },
+  "sync.march.next": {
+    en: "next rally {time}",
+    fr: "prochain ralliement {time}",
+  },
+  "sync.me.hint": {
+    en: "Changed your march time (pets, new position)? Update it here; your start time moves with it.",
+    fr: "Ton temps de marche a changé (animaux, nouvelle position) ? Mets-le à jour ici ; ton heure de départ s'ajustera en conséquence.",
+  },
+  "sync.me.running": {
+    en: "A rally is under way (lands {time}). A new march time is saved for the next rally; this one keeps {march}.",
+    fr: "Un ralliement est en cours (arrivée à {time}). Un nouveau temps de marche est enregistré pour le prochain ralliement ; celui-ci garde {march}.",
+  },
   "sync.missing": {
     en: "There is no room with this ID. Check it with your coordinator.",
     fr: "Il n'existe aucun salon avec cet ID. Vérifie-le auprès de ton coordinateur.",
     ja: "このIDのルームはありません。コーディネーターに確認してください。",
+  },
+  "sync.mode.rally": {
+    en: "Rally",
+    fr: "Ralliement",
+  },
+  "sync.roomSubtitle": {
+    en: "Start your rally when the in-game clock shows your start time.",
+    fr: "Lance ton ralliement quand l'horloge du jeu affiche ton heure de départ.",
+  },
+  "sync.row.nextRally": {
+    en: "Next rally",
+    fr: "Prochain ralliement",
   },
   "sync.sound.off": {
     en: "Sound off",
@@ -392,6 +603,14 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
   "sync.yourStart": {
     en: "Your start",
     "zh-TW": "你的出發時間",
+  },
+  "tools.pack.category.pets": {
+    en: "Pets",
+    fr: "Animaux",
+  },
+  "tools.pack.category.speedups": {
+    en: "Speedups",
+    fr: "Accélérateurs",
   },
   "tour.checklist.board.body": {
     en: "Everything to do, by phase. Tick tasks off as you go: ticks stay on this device, so every coordinator keeps their own.",
@@ -490,6 +709,10 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     en: "KvK prep days",
     ja: "KvK準備日",
   },
+  "tour.joiners.troops.body": {
+    en: "For infantry, cavalry and archers, pick the tier of your best troops and, apart from it, their Truegold level. The council counts these to decide who joins which rally.",
+    fr: "Pour l'infanterie, la cavalerie et les archers, indiquez le palier de vos meilleures troupes et, à part, leur niveau d'Or Véritable. Le conseil s'en sert pour décider qui rejoint quel ralliement.",
+  },
   "tour.kvk.feedback.body": {
     en: "After the battle: a few stars and short answers on how it went. It takes a minute.",
     ja: "戦闘後に、星といくつかの短い回答で、どうだったか教えてください。1分で終わります。",
@@ -520,6 +743,10 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     fr: "Qui mène quel ralliement, par équipe de combat. Touche une ligne pour aller à ce ralliement.",
     it: "Chi guida quale rally, per squadra di battaglia. Tocca una riga per passare a quel rally.",
   },
+  "tour.leaders.rallies.body": {
+    en: "Target, where to stand, when to start (in your time zone), when to use pets, the heroes and the troop ratio.",
+    fr: "Cible, où te placer, quand commencer (dans ton fuseau horaire), quand utiliser les animaux, les héros et le taux de troupes.",
+  },
   "tour.leaders.rallies.title": {
     en: "Each rally",
     fr: "Chaque ralliement",
@@ -527,7 +754,7 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
   },
   "tour.leaders.rules.body": {
     en: "What every leader, or only the rally or garrison leads, should do: march times, when to start, pets, where to stand.",
-    fr: "Ce que chaque chef, ou seulement les chefs de ralliement ou de garnison, doit faire : temps de marche, moment du lancement, familiers, positionnement.",
+    fr: "Ce que chaque chef, ou seulement les chefs de ralliement ou de garnison, doit faire : temps de marche, moment du lancement, animaux, positionnement.",
     tr: "Her liderin ya da yalnızca ralli veya garnizon liderlerinin yapması gerekenler: sefer süreleri, ne zaman başlanacağı, evcil hayvanlar, nerede durulacağı.",
     "zh-TW": "每位隊長，或只有集結隊長或駐防隊長要做的事：行軍時間、何時出發、寵物、站位。",
   },
@@ -556,6 +783,7 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     tr: "Bu turun konseyin güçlendirme günleri ve oyunun belirlediği eğitim günü. Truegold, Temperlenmiş Truegold ve inşaat hızlandırmaları ✅ işaretini inşaat günü alır, Truegold Tozu ve araştırma hızlandırmaları ise araştırma günü alır; diğer iki puanlama günü 🆗 olarak işaretlenir.",
     ja: "今回のラウンドの評議会のバフ日と、ゲームで固定されている訓練日です。純金、錬成純金、建設加速は建設日に✅、純金の粉と研究加速は研究日に✅となります。残りの2つの得点日は🆗です。",
     "zh-TW": "本輪議會的增益日，以及遊戲固定的訓練日。純金、淬鍊純金與建設加速會在建設日標上✅，純金粉塵與研究加速則在研究日標上✅；另外兩個計分日為🆗。",
+    fr: "Les jours de bonus du conseil pour ce tour, ainsi que le jour d'entraînement fixé par le jeu. Or Véritable, Or Véritable Trempé et accélérateurs de construction obtiennent leur ✅ le jour de construction, la Poussière d'Or Véritable et les accélérateurs de recherche le jour de recherche ; les deux autres jours de points sont 🆗.",
   },
   "tour.prep.day.body": {
     en: "What to use, what also counts, what to get ready and what to keep, with the points each item scores and the council's tips.",
