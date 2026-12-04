@@ -14,6 +14,7 @@ function form(overrides: Record<string, string | string[] | null> = {}): FormDat
     [FIELD.locale]: "de",
     [FIELD.hours]: ["720", "780"],
     [FIELD.heroes]: ["b"],
+    [FIELD.autoHelp]: "yes",
     [FIELD.note]: "",
     ...Object.fromEntries(TROOP_TYPES.flatMap((type) => [[FIELD.tier(type), "t10"], [FIELD.tg(type), "6"]])),
     ...overrides,
@@ -38,6 +39,7 @@ describe("parseJoinerForm", () => {
         hours: [720, 780],
         troops: { infantry: { tier: "t11", tg: 8 }, cavalry: { tier: "t10", tg: 6 }, archers: { tier: "t10", tg: 0 } },
         heroes: ["b"],
+        autoHelp: true,
         note: "line one\nline two",
         locale: "de",
       },
@@ -70,6 +72,15 @@ describe("parseJoinerForm", () => {
     expect(parseJoinerForm(form({ [FIELD.tg("cavalry")]: null }), options)).toEqual({ ok: false, errors: { [troopError("cavalry")]: "required" } });
     expect(parseJoinerForm(form({ [FIELD.tier("archers")]: "t12" }), options)).toEqual({ ok: false, errors: { [troopError("archers")]: "invalid" } });
     expect(parseJoinerForm(form({ [FIELD.tg("infantry")]: "4" }), options)).toEqual({ ok: false, errors: { [troopError("infantry")]: "invalid" } });
+  });
+
+  it("wants yes or no for Alliance Auto-Help, and doesn't ask a player who can't play", () => {
+    expect(parseJoinerForm(form({ [FIELD.autoHelp]: null }), options)).toMatchObject({ ok: false, errors: { [FIELD.autoHelp]: "required" } });
+    expect(parseJoinerForm(form({ [FIELD.autoHelp]: "maybe" }), options)).toMatchObject({ ok: false, errors: { [FIELD.autoHelp]: "invalid" } });
+    const no = parseJoinerForm(form({ [FIELD.autoHelp]: "no" }), options);
+    expect(no.ok && no.value.autoHelp).toBe(false);
+    const away = parseJoinerForm(form({ [FIELD.away]: "on", [FIELD.autoHelp]: "yes" }), options);
+    expect(away.ok && away.value.autoHelp).toBe(false);
   });
 
   it("with heroes listed, wants a hero or None of these; without a list it asks nothing", () => {

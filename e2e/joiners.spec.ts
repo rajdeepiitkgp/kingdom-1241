@@ -38,7 +38,7 @@ async function fillAccount(page: Page, id: string, name: string) {
   await hydrated(idField);
   await idField.fill(id);
   await page.getByLabel(t("retro.name")).fill(name);
-  await page.getByLabel(t("retro.alliance")).selectOption({ index: 1 });
+  await page.getByLabel(t("retro.alliance"), { exact: true }).selectOption({ index: 1 });
 }
 
 async function pickTroops(page: Page) {
@@ -50,13 +50,16 @@ async function pickTroops(page: Page) {
   await troopCard(page, "archers").getByText(t("joiners.tg.below"), { exact: true }).click();
 }
 
-/** A whole answer: the first two hours, troops, the second listed hero. */
+const autoHelp = (page: Page, value: "yes" | "no") => page.locator(`[data-tour="joiners-auto-help"] label[data-auto-help="${value}"]`);
+
+/** A whole answer: the first two hours, troops, the second listed hero, Alliance Auto-Help. */
 async function answer(page: Page, id: string, name: string) {
   await fillAccount(page, id, name);
   await hourButtons(page).nth(0).click();
   await hourButtons(page).nth(1).click();
   await pickTroops(page);
   await heroButtons(page).nth(1).click();
+  await autoHelp(page, "yes").click();
   await sendForGood(page);
 }
 
@@ -93,6 +96,7 @@ test("JS-01 a player answers the joiner survey behind the battle plan's password
   await expect(mine).toContainText(`${t("joiners.troop.cavalry")}: T10 · TG6`);
   await expect(mine).toContainText(`${t("joiners.troop.archers")}: ${t("joiners.tier.below")} · ${t("joiners.tg.below")}`);
   await expect(mine).toContainText(hero);
+  await expect(mine).toContainText(t("joiners.autoHelp.yes"));
   await expect(mine.getByRole("status")).toBeVisible();
   await expectHealthyPage(page, "en");
 
@@ -130,6 +134,11 @@ test("JS-02 an answer needs at least one hour and an answer about the heroes; \"
   await expect(none).not.toBeChecked();
   await none.check();
   await expect(page.locator('[data-tour="joiners-heroes"]').getByText(t("joiners.error.heroes"))).toHaveCount(0);
+  // Alliance Auto-Help wants a yes or a no as well.
+  const helpCard = page.locator('[data-tour="joiners-auto-help"]');
+  await expect(helpCard.getByText(t("joiners.error.autoHelp"))).toBeVisible();
+  await autoHelp(page, "no").click();
+  await expect(helpCard.getByText(t("joiners.error.autoHelp"))).toHaveCount(0);
   // With the last message gone, the note above the button goes too.
   await expect(page.getByText(t("retro.error.fix"))).toHaveCount(0);
   await sendForGood(page);
@@ -138,6 +147,7 @@ test("JS-02 an answer needs at least one hour and an answer about the heroes; \"
   await expect(mine).toContainText(t("joiners.hours.all"));
   // None of the heroes: the card says so.
   await expect(mine).toContainText(t("joiners.mine.noHeroes"));
+  await expect(mine).toContainText(t("joiners.autoHelp.no"));
   await expectHealthyPage(page, "en");
 });
 
@@ -148,6 +158,7 @@ test("JS-03 a sent answer is final: the page asks before sending, the answer can
   await hourButtons(page).nth(0).click();
   await pickTroops(page);
   await heroButtons(page).nth(1).click();
+  await autoHelp(page, "yes").click();
 
   // The page asks first; Cancel sends nothing and leaves the form as it was.
   await send(page).click();
@@ -186,6 +197,7 @@ test("JS-06 a player who can't play says so: no hours, troops or heroes are aske
   await expect(hourButtons(page)).toHaveCount(0);
   await expect(page.locator('[data-tour="joiners-troops"]')).toHaveCount(0);
   await expect(page.locator('[data-tour="joiners-heroes"]')).toHaveCount(0);
+  await expect(page.locator('[data-tour="joiners-auto-help"]')).toHaveCount(0);
   // And the player is reminded to shield.
   await expect(page.locator('[data-tour="joiners-shield"]')).toHaveText(t("joiners.away.shield"));
   await sendForGood(page);

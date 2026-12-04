@@ -16,6 +16,7 @@ export interface NewResponse {
   hours: number[];
   troops: Troops;
   heroes: HeroAnswers;
+  autoHelp: boolean;
   note: string;
   locale: string;
   deviceHash: string | null;

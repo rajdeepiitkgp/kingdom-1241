@@ -81,6 +81,7 @@ async function Joiners({ locale, searchParams }: { locale: string; searchParams:
     hours: response.hours,
     troops: response.troops,
     heroes: response.heroes,
+    autoHelp: response.autoHelp,
     note: response.note,
   }));
 

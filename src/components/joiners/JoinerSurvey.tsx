@@ -2,7 +2,7 @@
 "use client";
 
 import clsx from "clsx";
-import { BadgeCheck, Check, CircleCheck, Flag, LoaderCircle, Plus, Send, ShieldCheck } from "lucide-react";
+import { BadgeCheck, Check, CircleCheck, Flag, HeartHandshake, LoaderCircle, Plus, Send, ShieldCheck } from "lucide-react";
 import { useEffect, useRef, useState, useTransition } from "react";
 import type { TroopType } from "@/lib/data/types";
 import { format, type Dictionary } from "@/lib/i18n/dictionary";
@@ -189,6 +189,12 @@ function MineRow({ row, hours, heroes, dict }: Common & { row: MyAnswer }) {
             </dd>
           </div>
         )}
+        {!row.away && (
+          <div className="min-w-0 sm:col-span-2">
+            <dt className="font-bold text-ink-faint">{dict["joiners.autoHelp.title"]}</dt>
+            <dd className="font-extrabold wrap-break-word text-ink">{dict[row.autoHelp ? "joiners.autoHelp.yes" : "joiners.autoHelp.no"]}</dd>
+          </div>
+        )}
         {row.note && (
           <div className="min-w-0 sm:col-span-2">
             <dt className="font-bold text-ink-faint">{dict["joiners.note.title"]}</dt>
@@ -236,10 +242,10 @@ function SurveyForm({
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
-    // An answer that still lacks its hours or heroes goes straight to the server's messages: the question comes with a whole answer.
+    // An answer that still lacks its hours, heroes or Auto-Help pick goes straight to the server's messages: the question comes with a whole answer.
     const troopsPicked = TROOP_TYPES.every((type) => data.get(FIELD.tier(type)) !== null && data.get(FIELD.tg(type)) !== null);
     const heroesAnswered = heroes.length === 0 || data.get(FIELD.noHeroes) === "on" || data.getAll(FIELD.heroes).length > 0;
-    const whole = data.get(FIELD.away) === "on" || (data.getAll(FIELD.hours).length > 0 && troopsPicked && heroesAnswered);
+    const whole = data.get(FIELD.away) === "on" || (data.getAll(FIELD.hours).length > 0 && troopsPicked && heroesAnswered && data.get(FIELD.autoHelp) !== null);
     if (armed || !whole) return send(data);
     const element = dialog.current;
     if (element && typeof element.showModal === "function") {
@@ -264,7 +270,7 @@ function SurveyForm({
   const touch = (...keys: string[]) => setTouched((previous) => (keys.every((key) => previous.has(key)) ? previous : new Set([...previous, ...keys])));
   const touchField = (event: React.FormEvent<HTMLFormElement>) => {
     const name = (event.target as { name?: string }).name ?? "";
-    if (name === FIELD.away) touch(FIELD.hours, FIELD.heroes, ...TROOP_TYPES.map(troopError));
+    if (name === FIELD.away) touch(FIELD.hours, FIELD.heroes, FIELD.autoHelp, ...TROOP_TYPES.map(troopError));
     else if (name === FIELD.noHeroes) touch(FIELD.heroes);
     else if (name.startsWith("tier.") || name.startsWith("tg.")) touch(troopError(name.slice(name.indexOf(".") + 1) as TroopType));
     else if (name) touch(name);
@@ -662,6 +668,42 @@ function SurveyForm({
           {errors[FIELD.heroes] && (
             <p className="text-xs font-bold text-danger" role="alert">
               {dict["joiners.error.heroes"]}
+            </p>
+          )}
+        </section>
+      )}
+
+      {!away && (
+        <section className={clsx("card space-y-4 p-5", errors[FIELD.autoHelp] && "border-2 border-danger")} data-tour="joiners-auto-help">
+          <div>
+            <h2 className="text-lg font-extrabold text-ink">{dict["joiners.autoHelp.title"]}</h2>
+            <p className="mt-1 flex items-start gap-2 text-sm font-semibold text-ink-muted">
+              <HeartHandshake className="mt-0.5 size-4 shrink-0 text-gold-strong" aria-hidden />
+              <span>
+                {emphasisParts(dict["joiners.autoHelp.hint"]).map((part, index) =>
+                  part.strong ? (
+                    <strong key={index} className="font-black text-gold-strong">
+                      {part.text}
+                    </strong>
+                  ) : (
+                    part.text
+                  ),
+                )}
+              </span>
+            </p>
+          </div>
+          {/* Hidden radio buttons, so no `required` (see the troop picks): a missing pick gets the card's message. */}
+          <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={dict["joiners.autoHelp.title"]}>
+            {(["yes", "no"] as const).map((value) => (
+              <label key={value} className={PILL} data-auto-help={value}>
+                <input type="radio" name={FIELD.autoHelp} value={value} className="sr-only" />
+                <span className="wrap-break-word">{dict[value === "yes" ? "joiners.autoHelp.yes" : "joiners.autoHelp.no"]}</span>
+              </label>
+            ))}
+          </div>
+          {errors[FIELD.autoHelp] && (
+            <p className="text-xs font-bold text-danger" role="alert">
+              {dict["joiners.error.autoHelp"]}
             </p>
           )}
         </section>

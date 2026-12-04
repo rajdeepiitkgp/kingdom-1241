@@ -34,6 +34,8 @@ export const FIELD = {
   heroes: "heroes",
   /** Ticked: "None of these". With heroes listed, the player ticks a hero or this, so "none" is an answer and not a gap. */
   noHeroes: "noHeroes",
+  /** "yes" or "no": Alliance Auto-Help (the game's Ultra Value Monthly Card). */
+  autoHelp: "autoHelp",
   note: "note",
 } as const;
 
@@ -48,6 +50,8 @@ export interface JoinerSubmission {
   hours: number[];
   troops: Troops;
   heroes: HeroAnswers;
+  /** false with "I can't play": not asked then. */
+  autoHelp: boolean;
   note: string;
   locale: string;
 }
@@ -117,10 +121,14 @@ export function parseJoinerForm(fd: FormData, options: ParseJoinerOptions): Join
   const heroes: HeroAnswers = away ? [] : options.heroIds.filter((id) => ticked.has(id));
   if (!away && options.heroIds.length > 0 && heroes.length === 0 && fd.get(FIELD.noHeroes) !== "on") errors[FIELD.heroes] = "required";
 
+  const helpRaw = text(fd, FIELD.autoHelp);
+  const autoHelp = !away && helpRaw === "yes";
+  if (!away && helpRaw !== "yes" && helpRaw !== "no") errors[FIELD.autoHelp] = helpRaw ? "invalid" : "required";
+
   const note = text(fd, FIELD.note).replace(/\r\n/g, "\n");
   if (note.length > NOTE_MAX) errors[FIELD.note] = "tooLong";
 
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   const locale = text(fd, FIELD.locale);
-  return { ok: true, value: { governorId, gameName, allianceTag, hours, troops, heroes, note, locale: isLocaleCode(locale) ? locale : "en" } };
+  return { ok: true, value: { governorId, gameName, allianceTag, hours, troops, heroes, autoHelp, note, locale: isLocaleCode(locale) ? locale : "en" } };
 }

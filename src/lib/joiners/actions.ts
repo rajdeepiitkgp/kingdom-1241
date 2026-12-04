@@ -47,6 +47,7 @@ export interface MyAnswer {
   hours: number[];
   troops: Troops;
   heroes: HeroAnswers;
+  autoHelp: boolean;
   note: string;
 }
 
@@ -92,6 +93,7 @@ function mineOf(rows: readonly StoredResponse[], survey: Survey): MyAnswer[] {
     hours: hoursIn(row.hours, survey.hours.slots),
     troops: row.troops,
     heroes: row.heroes.filter((id) => asked.includes(id)),
+    autoHelp: row.autoHelp,
     note: row.note,
   }));
 }
@@ -213,6 +215,7 @@ export async function submitJoinerAnswer(_previous: SubmitState, formData: FormD
       hours: answer.hours,
       troops: answer.troops,
       heroes: answer.heroes,
+      autoHelp: answer.autoHelp,
       note: answer.note,
       locale: answer.locale,
     };

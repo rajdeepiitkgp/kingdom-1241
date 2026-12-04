@@ -130,6 +130,9 @@ export function parseHeroAnswers(value: unknown): HeroAnswers {
   return [...new Set(value.filter((id): id is string => typeof id === "string" && id.length > 0 && id.length <= 64))].slice(0, MAX_SURVEY_HEROES * 4);
 }
 
+/** A stored Auto-Help answer: anything but true is "no" (a row from before the column included). */
+export const parseAutoHelp = (value: unknown): boolean => value === true;
+
 /* ───────────────────────────── the council's settings ───────────────────────────── */
 
 export interface SurveySettings {
@@ -186,13 +189,15 @@ export interface JoinerResponse {
   hours: number[];
   troops: Troops;
   heroes: HeroAnswers;
+  /** Alliance Auto-Help (the game's Ultra Value Monthly Card): yes or no. An answer from before the question counts as no (the owner's call: no third state), and so does "I can't play", which isn't asked. */
+  autoHelp: boolean;
   note: string;
   locale: string;
   createdAt: string;
   updatedAt: string;
 }
 
-type Counted = Pick<JoinerResponse, "hours" | "troops" | "heroes" | "allianceTag">;
+type Counted = Pick<JoinerResponse, "hours" | "troops" | "heroes" | "allianceTag" | "autoHelp">;
 
 /** What the filter looks at: the answer, and the name as the list shows it. */
 type Listed = Counted & { name?: string };
@@ -219,6 +224,8 @@ export interface SurveySummary {
   wholeBattle: number;
   /** Per listed hero: players who have it with the top-right skill at level 5. */
   heroes: Record<string, number>;
+  /** Players with and without Alliance Auto-Help. */
+  autoHelp: { yes: number; no: number };
   /** Players per alliance, most first (ties by tag); `tag` null = no alliance or another one. Tags are case-sensitive. */
   alliances: Array<{ tag: string | null; count: number }>;
 }
@@ -240,6 +247,7 @@ export function summarise(responses: readonly Counted[], slots: readonly HourSlo
     hours: slots.map(() => 0),
     wholeBattle: 0,
     heroes: Object.fromEntries(heroIds.map((id) => [id, 0])),
+    autoHelp: { yes: 0, no: 0 },
     alliances: [],
   };
   const byAlliance = new Map<string | null, number>();
@@ -258,6 +266,7 @@ export function summarise(responses: readonly Counted[], slots: readonly HourSlo
     for (const id of heroIds) {
       if (response.heroes.includes(id)) summary.heroes[id] += 1;
     }
+    summary.autoHelp[response.autoHelp ? "yes" : "no"] += 1;
   }
   summary.alliances = [...byAlliance]
     .map(([tag, count]) => ({ tag, count }))
@@ -276,6 +285,8 @@ export interface SurveyFilter {
   minTg: TgLevel;
   /** A hero the player must have ready (top-right skill at level 5); null = any. */
   hero: string | null;
+  /** Alliance Auto-Help: true = players who have it, false = players who said no; null = any. */
+  autoHelp: boolean | null;
   /** The player's alliance tag, exactly (tags are case-sensitive); `NO_ALLIANCE_FILTER` = players without one; null = any. */
   alliance: string | null;
   /** Part of the name, any case; "" = any. */
@@ -288,7 +299,7 @@ export const CANT_PLAY = -1;
 /** The alliance filter's value for players without an alliance. */
 export const NO_ALLIANCE_FILTER = "-";
 
-export const NO_FILTER: SurveyFilter = { hour: null, troop: null, minTier: "below", minTg: 0, hero: null, alliance: null, name: "" };
+export const NO_FILTER: SurveyFilter = { hour: null, troop: null, minTier: "below", minTg: 0, hero: null, autoHelp: null, alliance: null, name: "" };
 
 export function matchesFilter(response: Listed, filter: SurveyFilter): boolean {
   if (filter.hour === CANT_PLAY ? !cantPlay(response) : filter.hour !== null && !response.hours.includes(filter.hour)) return false;
@@ -296,10 +307,11 @@ export function matchesFilter(response: Listed, filter: SurveyFilter): boolean {
   const wanted = filter.name.trim().toLowerCase();
   if (wanted && !(response.name ?? "").toLowerCase().includes(wanted)) return false;
   const types = filter.troop ? [filter.troop] : TROOP_TYPES;
-  // A player who can't play gave no troops or heroes: any limit on those leaves them out.
-  if (cantPlay(response)) return filter.minTier === "below" && filter.minTg === 0 && filter.troop === null && filter.hero === null;
+  // A player who can't play gave no troops, heroes or Auto-Help: any limit on those leaves them out.
+  if (cantPlay(response)) return filter.minTier === "below" && filter.minTg === 0 && filter.troop === null && filter.hero === null && filter.autoHelp === null;
   // One troop type has to meet both limits: T11 infantry and TG8 archers don't make "T11 at TG8".
   if (!types.some((type) => tierRank(response.troops[type].tier) >= tierRank(filter.minTier) && response.troops[type].tg >= filter.minTg)) return false;
+  if (filter.autoHelp !== null && response.autoHelp !== filter.autoHelp) return false;
   return filter.hero === null || response.heroes.includes(filter.hero);
 }
 
@@ -334,6 +346,7 @@ export function responseRows(responses: readonly JoinerResponse[], slots: readon
     ...slots.map((slot) => `${slotLabel(slot)} UTC`),
     ...TROOP_TYPES.flatMap((type) => [`${type}_tier`, `${type}_truegold`]),
     ...heroes.map((hero) => `${hero.name} (skill 5)`),
+    "auto_help",
     "note",
     "answered_utc",
   ];
@@ -347,6 +360,7 @@ export function responseRows(responses: readonly JoinerResponse[], slots: readon
     ...slots.map((slot) => (response.hours.includes(slot.start) ? "yes" : "")),
     ...TROOP_TYPES.flatMap((type) => (cantPlay(response) ? ["", ""] : [TIER_NAME[response.troops[type].tier], tgName(response.troops[type].tg)])),
     ...heroes.map((hero) => (response.heroes.includes(hero.id) ? "yes" : "")),
+    cantPlay(response) ? "" : response.autoHelp ? "yes" : "no",
     response.note,
     response.updatedAt,
   ]);
