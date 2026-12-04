@@ -22,16 +22,19 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
   "checklist.commanderHint": {
     en: "How the battle commander runs the battle and keeps rally leaders and joiners on the plan.",
     it: "Come il comandante di battaglia gestisce lo scontro e mantiene leader delle adunate e partecipanti fedeli al piano.",
+    tr: "Savaş komutanı savaşı nasıl yönetir ve seferberlik liderleriyle katılımcıları plana nasıl bağlı tutar.",
   },
   "checklist.locked.body": {
     en: "Enter the commander checklist password from the council. It is not the battle-plan or rally-leader password.",
     it: "Inserisci la password della checklist dei comandanti fornita dal consiglio. Non è la password del piano di battaglia né quella dei leader delle adunate.",
+    tr: "Konseyden aldığın komutan kontrol listesi şifresini gir. Bu, savaş planı veya seferberlik lideri şifresi değildir.",
   },
   "home.kvkCard.body": {
     en: "Formations to prepare, coordinators and instructions for the next castle battle or KvK. Password protected — ask your R4/R5.",
     ja: "次の城戦またはKvKに向けて準備する編成、コーディネーター、指示。パスワード保護 — R4/R5に聞いてね。",
     "zh-TW": "下一場王城爭奪戰或 KvK 需準備的編隊、協調員與說明。受密碼保護——請向你的 R4/R5 索取。",
     it: "Formazioni da preparare, coordinatori e istruzioni per la prossima Battaglia del Castello o KvK. Protetto da password: chiedi al tuo R4/R5.",
+    tr: "Bir sonraki Şato Savaşı veya KvK için hazırlanacak dizilişler, koordinatörler ve talimatlar. Şifre korumalı — R4/R5'ine sor.",
   },
   "home.transfersOpen": {
     en: "Transfers open",
@@ -41,24 +44,37 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     en: "Pick the tier and the Truegold level.",
     fr: "Choisissez le palier et le niveau d'Or Véritable.",
     it: "Scegli il livello e il livello di Adamantio.",
+    tr: "Kademeyi ve Hasaltın seviyesini seç.",
+  },
+  "joiners.heroes.hint": {
+    en: "Do you have any of these heroes at **4 stars or more**, with the Top Expedition Skill (the top-right skill with the flag icon) at **level 5**? Tick each one you have like that.",
+    tr: "Bu kahramanlardan herhangi birine sahip misin; **4 yıldız veya üzeri** olan ve Ana Sefer Yeteneğine (sağ üstte bayraklı beceri) **5. seviyede** sahip olanlardan? Sahip olduğun her birini işaretle.",
+  },
+  "joiners.heroes.none": {
+    en: "None of these at 4★ with the top-right skill at level 5",
+    tr: "Hiçbiri 4★ değil ve Ana Sefer Yeteneği seviye 5 değil",
   },
   "joiners.how": {
     en: "One answer per account. The council uses the answers to place joiners with the rally leaders. Check it before you send: a sent answer can't be changed here.",
     it: "Una risposta per account. Il consiglio usa le risposte per assegnare chi si unisce ai leader delle adunate. Controllala prima di inviare: una risposta inviata non può essere modificata qui.",
+    tr: "Hesap başına bir cevap. Konsey, katılanları seferberlik liderleriyle eşleştirmek için cevapları kullanır. Göndermeden önce kontrol et: gönderilen cevap burada değiştirilemez.",
   },
   "joiners.subtitle": {
     en: "Tell the council when you can join rallies on battle day, and what you bring.",
     it: "Comunica al consiglio quando puoi unirti alle adunate il giorno della battaglia e cosa porti con te.",
+    tr: "Savaş günü hangi seferberliklere katılabileceğini ve neler getirebileceğini konseye bildir.",
   },
   "joiners.tg": {
     en: "Truegold level",
     fr: "Niveau d'Or Véritable",
     it: "Livello Adamantio",
+    tr: "Hasaltın seviyesi",
   },
   "joiners.troops.hint": {
     en: "For each troop type pick the tier and the Truegold level of your best troops. They are two separate things: pick both.",
     fr: "Pour chaque type de troupe, choisissez le niveau et le niveau d'Or Véritable de vos meilleures troupes. Ce sont deux éléments distincts : choisissez les deux.",
     it: "Per ogni tipo di truppa scegli il livello e il livello di Adamantio delle tue truppe migliori. Sono due cose separate: scegline entrambe.",
+    tr: "Her birlik türü için en iyi birliklerinizin kademesini ve Hasaltın seviyesini seçin. Bunlar iki ayrı şeydir: ikisini de seçin.",
   },
   "kvk.coordinators": {
     en: "Coordinators",
@@ -70,14 +86,21 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     ja: "コーディネーターが2つの戦闘同盟を率います：[KvK]は城に集結、[TMP]はカウンター集結を担当。決戦の日はコーディネーターの指示に従ってね — 誰がどこへ行き、どの編成を使うかはコーディネーターが決めます。",
     "zh-TW": "協調員負責帶領我們的兩個作戰聯盟：[KvK] 集結王城，[TMP] 負責反集結。開戰日請聽從他們的指示 — 由他們決定誰去哪裡、使用哪個陣容。",
     it: "I coordinatori guidano le nostre due alleanze di battaglia: [KvK] fa le adunate sul castello, [TMP] le contro-adunate. Segui le loro istruzioni nel giorno della battaglia: decidono loro chi va dove e quale formazione usare.",
+    tr: "Koordinatörler iki savaş ittifakımızı yönetir: [KvK] şatoya seferberlik yapar, [TMP] karşı seferberlik yapar. Savaş günü talimatlarına uy — kimin nereye gideceğine ve hangi dizilişin kullanılacağına onlar karar verir.",
+  },
+  "kvk.coordinators.kvk": {
+    en: "[KvK] alliance — castle rallies",
+    tr: "[KvK] ittifakı — şato seferberlikleri",
   },
   "kvk.cycle": {
     en: "Castle battle and KvK alternate every two weeks. This page always shows the plan for the next one.",
     it: "Battaglia del Castello e KvK si alternano ogni due settimane. Questa pagina mostra sempre il piano per la prossima.",
+    tr: "Şato Savaşı ve KvK iki haftada bir dönüşümlü yapılır. Bu sayfa her zaman bir sonrakinin planını gösterir.",
   },
   "kvk.event.castle_battle": {
     en: "Internal castle battle · practice",
     it: "Battaglia del Castello interna · allenamento",
+    tr: "İç Şato Savaşı · antrenman",
   },
   "kvk.formations.hint": {
     en: "Prepare every formation below in advance and save each one in the game's Troop Ratio presets. The coordinators tell you which one to use.",
@@ -88,25 +111,34 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
   "kvk.menu.joinersHint": {
     en: "Say when you can join rallies",
     it: "Indica quando puoi unirti alle adunate",
+    tr: "Seferberliğe ne zaman katılabileceğini belirt",
   },
   "kvk.menu.leaders": {
     en: "Rally leaders",
     it: "Leader delle adunate",
+    tr: "Seferberlik liderleri",
   },
   "kvk.menu.leadersHint": {
     en: "Who leads which rally",
     fr: "Qui mène quel ralliement",
     it: "Chi guida quale adunata",
+    tr: "Hangi seferberliği kim yönetiyor",
   },
   "kvk.menu.rallySync": {
     en: "Rally Sync",
     ja: "集結同期",
     it: "Sincronizzazione Adunate",
+    tr: "Seferberlik Senkronu",
   },
   "kvk.menu.rallySyncHint": {
     en: "Same-second hits for rally leaders",
     fr: "Impacts à la même seconde pour les chefs de ralliement",
     it: "Colpi nello stesso secondo per i leader delle adunate",
+    tr: "Seferberlik liderleri için aynı saniyede vuruşlar",
+  },
+  "kvk.req.skill": {
+    en: "Only use heroes whose Top Expedition Skill (the top-right skill with the flag icon) is at level {level}.",
+    tr: "Yalnızca Ana Sefer Yeteneği (bayrak simgeli sağ üstteki beceri) {level} seviyesinde olan kahramanları kullan.",
   },
   "kvk.role.garrison_join": {
     en: "Garrison join",
@@ -120,11 +152,13 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     en: "Rally or garrison join",
     fr: "Rejoindre un ralliement ou une garnison",
     it: "Unisciti ad adunata o presidio",
+    tr: "Seferberliğe veya garnizona katıl",
   },
   "kvk.role.lead": {
     en: "Rally or garrison lead",
     fr: "Chef de ralliement ou de garnison",
     it: "Leader di adunata o presidio",
+    tr: "Seferberlik veya garnizon lideri",
   },
   "kvk.role.rally_join": {
     en: "Rally join",
@@ -136,15 +170,21 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     fr: "Chef de ralliement",
     it: "Guida adunata",
   },
+  "kvk.skillLevel": {
+    en: "Top Expedition Skill level",
+    tr: "Ana Sefer Yeteneği seviyesi",
+  },
   "kvk.subtitle": {
     en: "Formations, coordinators and instructions for the next castle battle or KvK. For governors of Kingdom 1241 only.",
     ja: "次の城争奪戦またはKvKの編成、コーディネーター、指示。Kingdom 1241の領主専用です。",
     "zh-TW": "下一場王城戰或 KvK 的陣容、協調員與說明。僅限 Kingdom 1241 的領主。",
     it: "Formazioni, coordinatori e istruzioni per la prossima Battaglia del Castello o KvK. Solo per i governatori di Kingdom 1241.",
+    tr: "Bir sonraki Şato Savaşı veya KvK için dizilişler, koordinatörler ve talimatlar. Yalnızca Kingdom 1241 valileri için.",
   },
   "kvk.troopRatio": {
     en: "Troop ratio",
     fr: "Taux de Troupes",
+    tr: "Birlik Oranı",
   },
   "leaders.audience.garrison": {
     en: "Garrison leads",
@@ -153,19 +193,23 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
   "leaders.audience.rally": {
     en: "Rally leads",
     it: "Leader delle adunate",
+    tr: "Seferberlik liderleri",
   },
   "leaders.locked.body": {
     en: "Enter the rally leaders' password from your coordinator. It is not the battle-plan password.",
     it: "Inserisci la password dei leader delle adunate che ti ha dato il tuo coordinatore. Non è la password del piano di battaglia.",
+    tr: "Koordinatöründen aldığın seferberlik liderleri şifresini gir. Bu, savaş planı şifresi değildir.",
   },
   "leaders.noPlan": {
     en: "No rally-leader plan has been published for the next battle yet.",
     it: "Non è ancora stato pubblicato nessun piano dei leader delle adunate per la prossima battaglia.",
+    tr: "Bir sonraki savaş için henüz seferberlik lideri planı yayınlanmadı.",
   },
   "leaders.overview": {
     en: "Find your name below. Your card shows your battle team, where to teleport, when to start your rally (in UTC and in your own time) and when to activate your pets: their boost lasts two hours, so the council spreads the activations over the battle. Work out your march time before the battle.",
     it: "Trova il tuo nome qui sotto. La tua scheda mostra la tua squadra di battaglia, dove teletrasportarti, quando avviare la tua adunata (in UTC e nel tuo orario locale) e quando attivare i tuoi animaletti: il loro potenziamento dura due ore, quindi il consiglio distribuisce le attivazioni durante la battaglia. Calcola il tempo di marcia prima della battaglia.",
     fr: "Trouve ton nom ci-dessous. Ta carte indique ton équipe de bataille, où te téléporter, quand lancer ton ralliement (en UTC et à ton heure locale) et quand activer tes animaux : leur bonus dure deux heures, donc le conseil répartit les activations sur toute la bataille. Calcule ton temps de marche avant la bataille.",
+    tr: "Aşağıda adını bul. Kartında savaş takımın, nereye ışınlanacağın, seferberliğini ne zaman başlatacağın (UTC ve kendi saatine göre) ve evcil hayvanlarını ne zaman etkinleştireceğin yazıyor: güçlendirmeleri iki saat sürer, bu yüzden konsey etkinleştirmeleri savaş boyunca dağıtır. Savaştan önce sefer süreni hesapla.",
   },
   "leaders.pets": {
     en: "Pets",
@@ -181,6 +225,7 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     en: "Start the rally",
     fr: "Lancer le ralliement",
     it: "Avvia l'adunata",
+    tr: "Seferberliği başlat",
   },
   "leaders.startCalled": {
     en: "When your coordinator calls it",
@@ -190,14 +235,17 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     en: "Who leads which rally, with which heroes and troop ratio. For the kingdom's rally leaders only.",
     fr: "Qui mène quel ralliement, avec quels héros et quel taux de troupes. Réservé aux chefs de ralliement du royaume.",
     it: "Chi guida quale adunata, con quali Eroi e quale rateo truppe. Solo per i leader delle adunate del Regno.",
+    tr: "Hangi seferberlikte kimin lider olduğu, hangi kahramanlar ve birlik oranıyla. Yalnızca krallığın seferberlik liderleri için.",
   },
   "leaders.title": {
     en: "Rally-leader plan",
     it: "Piano dei leader delle adunate",
+    tr: "Seferberlik lideri planı",
   },
   "leaders.unavailable": {
     en: "The rally-leader plan is not available right now. Try again later.",
     it: "Il piano dei leader delle adunate non è disponibile al momento. Riprova più tardi.",
+    tr: "Seferberlik lideri planı şu anda kullanılamıyor. Lütfen daha sonra tekrar dene.",
   },
   "ministry.closedDay": {
     en: "Sign-ups for this day are closed. A moderator can still change your entry.",
@@ -304,7 +352,7 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
   },
   "prep.council.hint": {
     en: "Truegold, Tempered Truegold and construction speedups score on Days 1, 2 and 5, and so do Truegold Dust and research speedups. Use each group on its buff day, marked ✅; the other two days are 🆗. Troops are trained on Day 4, the only day they score.",
-    tr: "Truegold, Temperlenmiş Truegold ve inşaat hızlandırmaları 1., 2. ve 5. günlerde puan kazandırır; Truegold Tozu ve araştırma hızlandırmaları da öyledir. Her grubu kendi güçlendirme gününde kullanın, ✅ ile işaretli. Diğer iki gün 🆗. Birlikler yalnızca 4. günde eğitilir ve puan kazandıran tek gün odur.",
+    tr: "Hasaltın, Tavlı Hasaltın ve inşaat hızlandırmaları 1., 2. ve 5. günlerde puan kazandırır; Hasaltın Tozu ve araştırma hızlandırmaları da öyledir. Her grubu kendi güçlendirme gününde kullanın, ✅ ile işaretli. Diğer iki gün 🆗. Birlikler yalnızca 4. günde eğitilir ve puan kazandıran tek gün odur.",
     ja: "純金、錬成純金、建設加速は1日目、2日目、5日目に得点対象となり、純金の粉と研究加速も同じです。各グループは、✅の付いたそれぞれのバフの日に使用してください。残りの2日は🆗です。兵士の訓練は4日目に行います。得点になるのはその日だけです。",
     "zh-TW": "純金、淬鍊純金和建設加速在第1、2、5天計分，純金粉塵和研究加速也一樣。請在各組標記為✅的增益日使用；其餘兩天為🆗。士兵在第4天訓練，只有這一天計分。",
     fr: "Or Véritable, Or Véritable Trempé et accélérateurs de construction rapportent des points les jours 1, 2 et 5, tout comme la Poussière d'Or Véritable et les accélérateurs de recherche. Utilisez chaque groupe le jour de son bonus, marqué ✅ ; les deux autres jours sont 🆗. L'entraînement des troupes se fait le jour 4, le seul jour où il rapporte des points.",
@@ -326,9 +374,14 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     en: "Complete",
     fr: "Terminer",
   },
+  "prep.intel.hint": {
+    en: "Save today's intel missions so Day {day} opens with three batches.",
+    tr: "Bugünkü Bilgi Görevlerini sakla, böylece {day}. Gün üç partiyle açılsın.",
+  },
   "prep.intel.step.open": {
     en: "Day {day} begins: claim the saved 08:00 rewards, then complete every intel mission available: the waiting ones, the fresh ones and Master Pan's new set.",
     it: "Inizia il giorno {day}: riscatta le ricompense delle 08:00 messe da parte, poi completa tutte le missioni di intel disponibili: quelle in attesa, quelle nuove e il nuovo set di Master Pan.",
+    tr: "{day}. gün başlıyor: biriktirdiğin 08:00 ödüllerini al, ardından mevcut tüm Bilgi Görevlerini tamamla: bekleyenleri, yenileri ve Master Pan'ın yeni setini.",
   },
   "prep.item.charms": {
     en: "Governor Charms",
@@ -340,19 +393,26 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     fr: "Emblèmes d'expert",
     it: "Emblemi Maestro",
   },
+  "prep.item.gear": {
+    en: "Governor Gear",
+    tr: "Vali Donanımı",
+  },
   "prep.item.hammers": {
     en: "Forgehammers",
     it: "Martelli da Forgia",
+    tr: "Demirci Çekiçleri",
   },
   "prep.item.intel": {
     en: "Watchtower intel",
     fr: "Renseignements de l'Observatoire",
     it: "Missioni Intel della Torre di Guardia",
+    tr: "Bekçi Kulesi Bilgi Görevleri",
   },
   "prep.item.manuscript": {
     en: "Master's Manuscripts",
     ja: "マスターの写本",
     fr: "Manuscrits d'expert",
+    tr: "Uzmanın El Yazmaları",
   },
   "prep.item.pets": {
     en: "Pet XP & taming marks",
@@ -371,21 +431,25 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     en: "Tempered Truegold",
     it: "Adamantio Temprato",
     fr: "Or Véritable Trempé",
+    tr: "Tavlı Hasaltın",
   },
   "prep.item.tgDust": {
     en: "Truegold Dust",
     fr: "Poussière d'Or Véritable",
     it: "Polvere di Adamantio",
+    tr: "Hasaltın Tozu",
   },
   "prep.item.truegold": {
     en: "Truegold",
     fr: "Or Véritable",
     it: "Adamantio",
+    tr: "Hasaltın",
   },
   "prep.item.widgets": {
     en: "Widgets",
     fr: "Composants (Équipement Exclusif)",
     it: "Gadget (Equipaggiamento Esclusivo)",
+    tr: "Aletler (Özel Donanım)",
   },
   "prep.mark.ok": {
     en: "OK",
@@ -407,14 +471,17 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
   "prep.save.governor": {
     en: "Governor Gear & Charm materials",
     it: "Materiali per Equipaggiamento e Talismani Governatore",
+    tr: "Vali Donanımı ve Tılsımı malzemeleri",
   },
   "prep.save.hammers": {
     en: "Forgehammers",
     it: "Martelli da Forgia",
+    tr: "Demirci Çekiçleri",
   },
   "prep.save.manuscripts": {
     en: "Master's Manuscripts",
     fr: "Manuscrits d'expert",
+    tr: "Uzmanın El Yazmaları",
   },
   "prep.save.pets": {
     en: "Pet upgrade items",
@@ -430,46 +497,60 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     "zh-TW": "純金",
     fr: "Or Véritable",
     it: "Adamantio",
+    tr: "Hasaltın",
   },
   "prep.save.widgets": {
     en: "Widgets",
     fr: "Composants (Équipement Exclusif)",
     it: "Gadget (Equipaggiamento Esclusivo)",
+    tr: "Aletler (Özel Donanım)",
+  },
+  "prep.status.afterBattle": {
+    en: "The castle battle is over",
+    tr: "Şato Savaşı sona erdi",
   },
   "prep.status.battle": {
     en: "Castle battle in progress",
     it: "Battaglia del Castello in corso",
+    tr: "Şato Savaşı devam ediyor",
   },
   "prep.status.battleIn": {
     en: "Castle battle starts in",
     it: "La Battaglia del Castello inizia tra",
+    tr: "Şato Savaşı'nın başlamasına kalan süre",
   },
   "prep.theme.1": {
     en: "Construction",
     it: "Costruzione città",
+    tr: "Şehir İnşaatı",
   },
   "prep.theme.3": {
     en: "Pet Training",
     fr: "Entraînement Animalier",
     it: "Addestramento Animaletti",
+    tr: "Pet Eğitimi",
   },
   "prep.theme.5": {
     en: "Power Boost",
     fr: "Boost de Puissance",
     it: "Aumento potere",
+    tr: "Güç Takviyesi",
   },
   "prep.themeAlt.2": {
     en: "Basic Skills Up",
     fr: "Amélioration des Compétences Basiques",
     it: "Potenziamento Abilità di Base",
+    tr: "Temel Yetenek Geliştirme",
   },
   "prep.themeAlt.4": {
     en: "Hero Development",
     it: "Sviluppo eroe",
+    tr: "Kahraman Geliştirme",
   },
   "prep.tip.battleNext": {
     en: "Castle battle next: Saturday {time} 🏰",
     it: "Prossima Battaglia del Castello: sabato {time} 🏰",
+    tr: "Sıradaki Şato Savaşı: Cumartesi {time} 🏰",
   },
   "prep.tip.gatherRecallInvasion": {
     en: "Recall your gatherers before the invasion at {invasion} on Saturday: resources count when the march comes home, and nothing scores after it.",
@@ -477,14 +558,20 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     ja: "土曜日の侵攻（{invasion}）の前に採集部隊を帰還させてください。資源は行軍が戻った時点でカウントされ、侵攻後は何も得点になりません。",
     "zh-TW": "週六入侵開始前（{invasion}），請召回你的採集部隊：資源在行軍返回時才會計入，入侵之後就不再計分。",
   },
+  "prep.tip.intelOpen": {
+    en: "At 00:00 UTC: claim the saved 08:00 intel rewards, then complete every intel mission available: the waiting 16:00 and Master Pan ones, the fresh ones and Master Pan's new set.",
+    tr: "00:00 UTC'de: biriktirdiğin 08:00 Bilgi Görevi ödüllerini al, ardından mevcut tüm Bilgi Görevlerini tamamla: bekleyen 16:00 ve Master Pan görevleri, yeni gelenler ve Master Pan'in yeni seti.",
+  },
   "prep.tip.shield": {
     en: "Shield up on Saturday from {from} to {to}. Fighting in the castle battle? Drop it only for the battle and put it back up afterwards.",
     it: "Attiva lo Scudo sabato dalle {from} alle {to}. Partecipi alla Battaglia del Castello? Toglilo solo per la battaglia e riattivalo subito dopo.",
+    tr: "Cumartesi günü {from} ile {to} arasında Kalkanını aç. Şato Savaşı'nda mı savaşıyorsun? Kalkanını sadece savaş için kaldır, sonrasında tekrar aç.",
   },
   "prep.tip.warAcademy": {
     en: "Do both kinds of research today: normal research and War Academy research. Research speedups work for both; War Academy research also needs Truegold Dust.",
     it: "Fai oggi entrambi i tipi di ricerca: la ricerca normale e la ricerca dell'Accademia di Guerra. Gli acceleratori di ricerca valgono per entrambe; la ricerca dell'Accademia di Guerra richiede anche Polvere di Adamantio.",
     fr: "Fais les deux types de recherche aujourd'hui : la recherche normale et la recherche de l'Académie de guerre. Les accélérateurs de recherche fonctionnent pour les deux ; la recherche de l'Académie de guerre nécessite aussi de la Poussière d'Or Véritable.",
+    tr: "Bugün her iki araştırma türünü de yap: normal araştırma ve Savaş Akademisi araştırması. Araştırma hızlandırmaları ikisinde de işe yarar; Savaş Akademisi araştırması ayrıca Hasaltın Tozu gerektirir.",
   },
   "retro.error.duplicate": {
     en: "Feedback for this Governor ID has already been recorded. If that wasn't you, tell the council on Discord.",
@@ -502,6 +589,7 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     en: "Rally calls, timing and the coordinators' instructions.",
     "zh-TW": "集結號召、時機與協調員的指示。",
     it: "Chiamate alle adunate, tempistiche e istruzioni dei coordinatori.",
+    tr: "Seferberlik çağrıları, zamanlama ve koordinatörlerin talimatları.",
   },
   "retro.you": {
     en: "About you",
@@ -511,20 +599,24 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     en: "Start the rally now",
     fr: "Lance le ralliement maintenant",
     it: "Avvia l'adunata ora",
+    tr: "Seferberliği şimdi başlat",
   },
   "sync.alert.now": {
     en: "Start your rally in",
     fr: "Lance ton ralliement dans",
     it: "Avvia la tua adunata tra",
+    tr: "Seferberliğini başlatmana kalan süre",
   },
   "sync.alert.ready": {
     en: "Get ready: open the rally screen",
     it: "Preparati: apri la schermata dell'adunata",
+    tr: "Hazırlan: seferberlik ekranını aç",
   },
   "sync.back": {
     en: "Back to Rally Sync",
     ja: "集結同期に戻る",
     it: "Torna a Sincronizzazione Adunate",
+    tr: "Seferberlik Senkronu'na geri dön",
   },
   "sync.backIn": {
     en: "Back in",
@@ -537,20 +629,24 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
   "sync.card.body": {
     en: "Coordinate rallies and counter-rallies so they all hit the target at the same second. Moderators open the rooms; rally leaders join with a link or with the room ID and password.",
     it: "Coordina le adunate e le contro-adunate in modo che colpiscano tutte il bersaglio nello stesso secondo. I moderatori aprono le stanze; i leader delle adunate entrano con un link oppure con l'ID della stanza e la password.",
+    tr: "Seferberlikleri ve karşı seferberlikleri koordine et, böylece hepsi hedefe aynı saniyede vursun. Odaları moderatörler açar; seferberlik liderleri bir bağlantıyla ya da oda ID'si ve şifreyle katılır.",
   },
   "sync.card.open": {
     en: "Open Rally Sync",
     it: "Apri Sincronizzazione Adunate",
+    tr: "Seferberlik Senkronu'nu Aç",
   },
   "sync.chat.counterGapTitle": {
     en: "Counter order, start this long after that rally started:",
     fr: "Ordre du contre-ralliement, à lancer ce délai après le début de ce ralliement :",
     it: "Ordine delle contro-adunate, parti a questa distanza dall'inizio di quell'adunata:",
+    tr: "Karşı seferberlik sırası, o seferberlik başladıktan bu kadar sonra başlat:",
   },
   "sync.chat.counterTitle": {
     en: "Counter order ({wait} timer), start when that rally shows:",
     fr: "Ordre de contre-ralliement (minuteur {wait}), lance dès que ce ralliement apparaît :",
     it: "Ordine delle contro-adunate (timer {wait}), parti quando appare quell'adunata:",
+    tr: "Karşı seferberlik sırası ({wait} sayacı), o seferberlik görününce başlat:",
   },
   "sync.chat.hint": {
     en: "Everyone in the room reads this; the messages go when the room closes. Your browser can translate the page, chat included.",
@@ -563,6 +659,7 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
   "sync.chat.start": {
     en: "Start your rally at:",
     it: "Avvia la tua adunata alle:",
+    tr: "Seferberliğini şu saatte başlat:",
   },
   "sync.coord.badge": {
     en: "Coordinator",
@@ -572,6 +669,7 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     en: "How long the leader with the longest march has to get ready before starting (Re-sync: now + rally timer + longest march + buffer). 0–{max} s.",
     fr: "Temps dont dispose le leader avec la marche la plus longue pour se préparer avant de lancer (Re-sync : maintenant + minuteur du ralliement + marche la plus longue + marge). 0–{max} s.",
     it: "Quanto tempo ha il leader con la marcia più lunga per prepararsi prima di partire (Risincronizzazione: ora + timer dell'adunata + marcia più lunga + margine). 0–{max} s.",
+    tr: "En uzun yürüyüşe sahip liderin başlamadan önce hazırlanmak için ne kadar süresi olduğu (Yeniden senkronizasyon: şimdi + seferberlik süresi + en uzun yürüyüş + tampon). 0–{max} sn.",
   },
   "sync.coord.counterOrder": {
     en: "The order updates itself when a march time changes (pets). Edit or sit out a leader in the list below, and copy the order for the game chat.",
@@ -585,6 +683,7 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
   "sync.coord.resyncHint": {
     en: "Sets the earliest hit everyone can make: now + rally timer {wait} + longest march {march} + buffer {buffer} (so the leader with the longest march has the buffer to get ready before starting; everyone else has longer).",
     it: "Imposta il primo impatto possibile per tutti: ora + timer dell'adunata {wait} + marcia più lunga {march} + margine {buffer} (così il leader con la marcia più lunga ha il margine per prepararsi prima di partire; tutti gli altri hanno più tempo).",
+    tr: "Herkesin yapabileceği en erken vuruşu belirler: şimdi + seferberlik süresi {wait} + en uzun yürüyüş {march} + tampon {buffer} (böylece en uzun yürüyüşe sahip lider başlamadan önce hazırlanmak için tampon süreye sahip olur; diğer herkesin daha fazla süresi olur).",
   },
   "sync.coord.title": {
     en: "Coordinator",
@@ -593,10 +692,12 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
   "sync.coord.wait": {
     en: "Rally timer (m:ss)",
     it: "Timer adunata (m:ss)",
+    tr: "Seferberlik sayacı (m:ss)",
   },
   "sync.coord.waitHint": {
     en: "The rally's wait in the game, usually 5:00.",
     it: "Il tempo di attesa dell'adunata nel gioco, di solito 5:00.",
+    tr: "Oyundaki seferberlik bekleme süresi, genelde 5:00.",
   },
   "sync.copyMinute": {
     en: "Copy start order (any minute)",
@@ -609,14 +710,17 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     en: "No counter leaders yet. Join with your march time to get your place in the order.",
     fr: "Pas encore de leaders de contre-ralliement. Inscris-toi avec ton temps de marche pour obtenir ta place dans l'ordre.",
     it: "Ancora nessun leader della contro-adunata. Unisciti con il tuo tempo di marcia per ottenere il tuo posto nell'ordine.",
+    tr: "Henüz karşı seferberlik lideri yok. Sıradaki yerini almak için yürüyüş sürenle katıl.",
   },
   "sync.counter.firstHint": {
     en: "Everyone else starts off your rally's countdown, so don't wait.",
     it: "Tutti gli altri partono dal countdown della tua adunata, quindi non aspettare.",
+    tr: "Diğer herkes kendi zamanlamasını senin seferberliğin geri sayımına göre ayarlıyor, o yüzden bekleme.",
   },
   "sync.counter.hint": {
     en: "Slowest march first, so every counter rally lands in the same second. Watch that leader's rally in the alliance war list and start when it shows your time.",
     it: "Prima la marcia più lenta, così ogni contro-adunata arriva nello stesso secondo. Tieni d'occhio l'adunata di quel leader nella lista guerra dell'alleanza e parti quando mostra il tuo tempo.",
+    tr: "Önce en yavaş yürüyüş başlar, böylece her karşı seferberlik aynı saniyede varır. O liderin seferberliğini ittifak savaş listesinden takip et ve senin süreni gösterdiğinde başlat.",
   },
   "sync.counter.orWhen": {
     en: "or when {name}'s shows {time}",
@@ -626,41 +730,54 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     en: "Counter order · {wait} rally timer",
     fr: "Ordre de contre · {wait} minuteur de ralliement",
     it: "Ordine counter · timer adunata {wait}",
+    tr: "Karşı seferberlik sırası · {wait} seferberlik sayacı",
   },
   "sync.counter.when": {
     en: "Start when {name}'s rally shows",
     fr: "Lancer quand le ralliement de {name} apparaît",
     it: "Parti quando appare l'adunata di {name}",
+    tr: "{name} adlı oyuncunun seferberliği görününce başlat",
   },
   "sync.device.leaderHint": {
     en: "Leave it empty to use your rally leader name. Change it if you run this entry for someone else.",
     it: "Lascia vuoto per usare il tuo nome da leader dell'adunata. Modificalo se gestisci questa voce per qualcun altro.",
+    tr: "Seferberlik lideri adını kullanmak için boş bırak. Bu kaydı başkası adına yönetiyorsan değiştir.",
   },
   "sync.error.invalidSettings": {
     en: "Rally timer 0:10–60:00, buffer 0–600 s, offset 0–10 s.",
     it: "Timer adunata 0:10–60:00, margine 0–600 s, offset 0–10 s.",
+    tr: "Seferberlik zamanlayıcısı 0:10–60:00, tampon 0–600 sn, sapma 0–10 sn.",
   },
   "sync.error.launched": {
     en: "That rally has launched: only “Correct landing time” can change it now.",
     fr: "Ce ralliement est déjà lancé : seul « Corriger l’heure d’arrivée » peut encore le modifier.",
     it: "L'adunata è già partita: ora solo “Correggi orario di arrivo” può modificarla.",
+    tr: "Bu seferberlik başladı: artık yalnızca “Varış zamanını düzelt” ile değiştirilebilir.",
   },
   "sync.error.running": {
     en: "A rally is running. Change the rally timer after it lands, or clear the hit time first.",
     it: "È in corso un'adunata. Modifica il timer dell'adunata dopo che è arrivata, oppure cancella prima l'orario d'impatto.",
+    tr: "Bir seferberlik devam ediyor. Seferberlik vurduktan sonra seferberlik zamanlayıcısını değiştirin veya önce vuruş zamanını temizleyin.",
   },
   "sync.error.unavailable": {
     en: "Rally Sync is not available right now. Try again in a moment.",
     it: "Sincronizzazione Adunate non è disponibile al momento. Riprova tra poco.",
+    tr: "Seferberlik Senkronu şu anda kullanılamıyor. Birazdan tekrar dene.",
   },
   "sync.form.marchHint": {
     en: "The march time the game shows for your rally to the target. Minutes and seconds add up (1 min + 12 s = 72 s).",
     fr: "Le temps de marche affiché par le jeu pour ton ralliement jusqu'à la cible. Les minutes et les secondes s'additionnent (1 min + 12 s = 72 s).",
     it: "Il tempo di marcia che il gioco mostra per la tua adunata verso l'obiettivo. Minuti e secondi si sommano (1 min + 12 s = 72 s).",
+    tr: "Oyunun, hedefe yaptığın seferberlik için gösterdiği yürüyüş süresi. Dakika ve saniyeler toplanır (1 dk + 12 sn = 72 sn).",
   },
   "sync.gar.cancelRally": {
     en: "Cancel rally",
     it: "Annulla adunata",
+    tr: "Seferberliği iptal et",
+  },
+  "sync.gar.chatHits": {
+    en: "Enemy rallies hit our castle ({clock}):",
+    tr: "Düşman seferberlikleri şatomuza vuruyor ({clock}):",
   },
   "sync.gar.correct": {
     en: "Correct landing time",
@@ -674,15 +791,16 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     en: "Untick a leader who doesn't rally this time. March times are to our castle, from earlier hits.",
     fr: "Décoche un leader qui ne lance pas de ralliement cette fois. Les temps de marche indiqués sont vers notre château, d'après les attaques précédentes.",
     it: "Togli la spunta a un leader che stavolta non avvia l'adunata. I tempi di marcia sono verso il nostro Castello, in base agli attacchi precedenti.",
+    tr: "Bu sefer seferberlik yapmayan liderin işaretini kaldır. Yürüyüş süreleri, önceki saldırılara göre şatomuza olan sürelerdir.",
   },
   "sync.gar.enemyMarch": {
     en: "March to our castle",
-    tr: "Kalemize sefer süresi",
+    tr: "Şatomuza sefer süresi",
     ja: "こちらの城までの行軍",
   },
   "sync.gar.enemyMarchHint": {
     en: "A guess is fine for a new leader: once their rally launches, “Correct landing time” fixes it.",
-    tr: "Yeni bir lider için tahmin yeterli: Rallisi başladığında “Varış zamanını düzelt” bunu düzeltir.",
+    tr: "Yeni bir lider için tahmin yeterli: seferberliği başladığında “Varış zamanını düzelt” bunu düzeltir.",
     fr: "Une estimation suffit pour un nouveau leader : une fois son ralliement lancé, « Corriger l'heure d'arrivée » ajuste le tout.",
     it: "Per un nuovo leader dell'adunata va bene anche una stima: appena la sua adunata parte, «Correggi orario di arrivo» la sistema.",
   },
@@ -696,9 +814,13 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     en: "Lands in {time}",
     ja: "{time}後に到着",
   },
+  "sync.gar.march": {
+    en: "Your march to the castle",
+    tr: "Şatoya yürüyüşün",
+  },
   "sync.gar.marchLaunchedHint": {
     en: "This rally has launched: the new time counts from their next rally. To fix this one, use “Correct landing time”.",
-    tr: "Bu ralli başladı: yeni süre bir sonraki rallilerinden itibaren geçerli. Bunu düzeltmek için “Varış zamanını düzelt” seçeneğini kullan.",
+    tr: "Bu seferberlik başladı: yeni süre bir sonraki seferberliğinden itibaren geçerli. Bunu düzeltmek için “Varış zamanını düzelt” seçeneğini kullan.",
     fr: "Ce ralliement est déjà lancé : le nouveau temps compte à partir de son prochain ralliement. Pour corriger celui-ci, utilise « Corriger l'heure d'arrivée ».",
     it: "Questa adunata è già partita: il nuovo orario vale dalla sua prossima adunata. Per correggere questa, usa “Correggi orario d'arrivo”.",
   },
@@ -707,15 +829,21 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     ja: "行軍 {march}",
     "zh-TW": "行軍 {march}",
   },
+  "sync.gar.needMarch": {
+    en: "Enter your march time to the castle to see when to send.",
+    tr: "Ne zaman göndereceğini görmek için şatoya yürüyüş süreni gir.",
+  },
   "sync.gar.noEnemies": {
     en: "Add the enemy rally leaders first, with their march time to our castle.",
     fr: "Ajoute d'abord les chefs de ralliement ennemis, avec leur temps de marche jusqu'à notre château.",
     it: "Aggiungi prima i leader delle adunate nemiche, con il loro tempo di marcia fino al nostro Castello.",
+    tr: "Önce düşman seferberlik liderlerini, şatomuza yürüyüş süreleriyle birlikte ekle.",
   },
   "sync.gar.rallyStarted": {
     en: "Rally started",
     fr: "Ralliement lancé",
     it: "Adunata avviata",
+    tr: "Seferberlik başlatıldı",
   },
   "sync.gar.tip": {
     en: "Tip: save a garrison formation in the game, so every send is a single tap.",
@@ -724,26 +852,31 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
   "sync.gar.waiting": {
     en: "No enemy rallies marked yet. Keep this page open: your send times appear here on their own.",
     it: "Ancora nessuna adunata nemica segnata. Tieni aperta questa pagina: i tuoi orari di invio appariranno qui automaticamente.",
+    tr: "Henüz işaretlenmiş düşman seferberliği yok. Bu sayfayı açık tut: gönderme zamanların burada kendiliğinden görünecek.",
   },
   "sync.gar.when": {
     en: "Tap when the game's rally countdown shows",
     fr: "Appuie quand le compte à rebours du ralliement s'affiche dans le jeu",
     it: "Tocca quando appare il conto alla rovescia dell'adunata nel gioco",
+    tr: "Oyundaki seferberlik geri sayımı göründüğünde dokun",
   },
   "sync.gar.windowsSoon": {
     en: "Refill windows appear here once two rallies are marked.",
     it: "Le finestre di rinforzo appariranno qui quando avrai segnato due adunate.",
+    tr: "İki seferberlik işaretlendiğinde yeniden doldurma aralıkları burada görünür.",
   },
   "sync.hero.nextRally": {
     en: "You're in from the next rally: this one (lands {time}) was already under way. Your start time appears when the coordinator sets the next hit time.",
     "zh-TW": "你將從下一次集結開始加入：這次集結（{time} 抵達）已在進行中。協調員設定下一次攻擊時間後，就會顯示你的出發時間。",
     it: "Parteciperai dalla prossima adunata: questa (arriva alle {time}) era già in corso. Il tuo orario di partenza apparirà quando il coordinatore imposterà l'orario del prossimo colpo.",
+    tr: "Bir sonraki seferberlikte yer alıyorsun: bu seferberlik ({time} tarihinde ulaşıyor) zaten başlamıştı. Koordinatör bir sonraki vuruş zamanını belirlediğinde başlangıç zamanın görünecek.",
   },
   "sync.hero.tooLateHint": {
     en: "Your rally can't make this hit time. Ask the coordinator to re-sync.",
     "zh-TW": "你的集結無法趕上這個命中時間。請聯絡協調員重新同步。",
     fr: "Ton ralliement ne peut pas frapper à cette heure. Demande au coordinateur de resynchroniser.",
     it: "La tua adunata non può rispettare questo orario d'impatto. Chiedi al coordinatore di risincronizzare.",
+    tr: "Seferberliğin bu vuruş zamanına yetişemiyor. Koordinatörden yeniden senkronize etmesini iste.",
   },
   "sync.history": {
     en: "Previous hit times ({n})",
@@ -754,12 +887,14 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     en: "Rally leaders enter their in-game name and their march time to the target.",
     fr: "Les chefs de ralliement saisissent leur pseudo en jeu et le temps de marche de leur troupe jusqu'à la cible.",
     it: "I leader delle adunate inseriscono il loro nome in gioco e il tempo di marcia fino al bersaglio.",
+    tr: "Seferberlik liderleri oyun içi adlarını ve hedefe olan sefer sürelerini girer.",
   },
   "sync.how.3": {
     en: "The coordinator sets the hit time. Everyone sees their own start time in UTC and starts the rally when the in-game clock shows it.",
     "zh-TW": "協調員設定命中時間。每個人都會看到自己以 UTC 顯示的出發時間，當遊戲內時鐘顯示該時間時就發起集結。",
     fr: "Le coordinateur fixe l'heure d'impact. Chacun voit sa propre heure de départ en UTC et lance le ralliement quand l'horloge du jeu l'affiche.",
     it: "Il coordinatore stabilisce l'orario d'impatto. Ognuno vede il proprio orario di partenza in UTC e avvia l'adunata quando l'orologio di gioco lo mostra.",
+    tr: "Koordinatör vuruş zamanını belirler. Herkes kendi başlangıç zamanını UTC olarak görür ve oyun içi saat bu zamanı gösterdiğinde seferberliği başlatır.",
   },
   "sync.invite.coordLink": {
     en: "Coordinator link",
@@ -768,6 +903,7 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
   "sync.invite.text": {
     en: "Rally Sync room {code}, password {password}: {url}",
     it: "Stanza Sincronizzazione Adunate {code}, password {password}: {url}",
+    tr: "Seferberlik Senkronu odası {code}, şifre {password}: {url}",
   },
   "sync.join.body": {
     en: "Your coordinator shares the room ID and password on Discord, or sends an invite link that opens the room directly.",
@@ -777,15 +913,18 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     en: "Are you a rally leader?",
     "zh-TW": "你是集結隊長嗎？",
     it: "Sei un leader dell'adunata?",
+    tr: "Seferberlik lideri misin?",
   },
   "sync.join.leaderSubmit": {
     en: "Join as rally leader",
     fr: "Rejoindre en tant que chef de ralliement",
     it: "Unisciti come leader dell'adunata",
+    tr: "Seferberlik lideri olarak katıl",
   },
   "sync.join.toggle": {
     en: "I'm a rally leader: add my march time",
     it: "Sono un leader dell'adunata: aggiungi il mio tempo di marcia",
+    tr: "Seferberlik lideriyim: yürüyüş süremi ekle",
   },
   "sync.leader.tooLate": {
     en: "Too late for this hit time",
@@ -794,11 +933,13 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
   "sync.leaders.empty": {
     en: "No rally leaders yet: join with your march time, or ask the coordinator to add you.",
     it: "Ancora nessun leader dell'adunata: unisciti indicando il tempo della tua marcia, o chiedi al coordinatore di aggiungerti.",
+    tr: "Henüz seferberlik lideri yok: yürüyüş sürenle katıl veya koordinatörden seni eklemesini iste.",
   },
   "sync.leaders.title": {
     en: "Rally leaders",
     fr: "Chefs de ralliement",
     it: "Leader delle adunate",
+    tr: "Seferberlik liderleri",
   },
   "sync.link.live": {
     en: "Live",
@@ -808,6 +949,7 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     en: "next rally {time}",
     fr: "prochain ralliement {time}",
     it: "prossima adunata {time}",
+    tr: "sonraki seferberlik {time}",
   },
   "sync.me.hint": {
     en: "Changed your march time (pets, new position)? Update it here; your start time moves with it.",
@@ -818,10 +960,12 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     en: "A rally is under way (lands {time}). A new march time is saved for the next rally; this one keeps {march}.",
     fr: "Un ralliement est en cours (arrivée à {time}). Un nouveau temps de marche est enregistré pour le prochain ralliement ; celui-ci garde {march}.",
     it: "È in corso un'adunata (arriva alle {time}). Il nuovo tempo di Marcia verrà usato per la prossima adunata; questa mantiene {march}.",
+    tr: "Bir seferberlik devam ediyor (varış {time}). Yeni yürüyüş süresi bir sonraki seferberlik için kaydedildi; bu seferberlik {march} ile devam ediyor.",
   },
   "sync.me.sitOutRunning": {
     en: "Sitting out takes you out of this rally at once; coming back while it runs counts from the next one.",
     it: "Se ti metti in pausa, esci subito da questa adunata; se rientri mentre è in corso, verrai conteggiato dalla prossima.",
+    tr: "Ara verirsen bu seferberliğin dışında hemen kalırsın; seferberlik sürerken geri dönersen bir sonrakinden itibaren sayılırsın.",
   },
   "sync.missing": {
     en: "There is no room with this ID. Check it with your coordinator.",
@@ -831,6 +975,7 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
   "sync.mode.counter": {
     en: "Counter-rally",
     it: "Contro-adunata",
+    tr: "Karşı seferberlik",
   },
   "sync.mode.garrison": {
     en: "Garrison refill",
@@ -840,6 +985,7 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     en: "Rally",
     fr: "Ralliement",
     it: "Adunata",
+    tr: "Seferberlik",
   },
   "sync.roomSubtitle": {
     en: "Start your rally when the in-game clock shows your start time.",
@@ -850,6 +996,7 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     en: "Next rally",
     fr: "Prochain ralliement",
     it: "Prossima adunata",
+    tr: "Sonraki seferberlik",
   },
   "sync.sound.off": {
     en: "Sound off",
@@ -863,18 +1010,22 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
   "sync.subtitle": {
     en: "Every rally lands at the same second. Each rally leader gets their own UTC start time, worked out from their march time.",
     it: "Ogni adunata arriva nello stesso secondo. Ogni leader dell'adunata riceve il proprio orario di partenza in UTC, calcolato in base al suo tempo di marcia.",
+    tr: "Her seferberlik aynı saniyede varır. Her seferberlik lideri, yürüyüş süresine göre hesaplanmış kendi UTC başlangıç saatini alır.",
   },
   "sync.title": {
     en: "Rally Sync",
     it: "Sincronizzazione Adunate",
+    tr: "Seferberlik Senkronu",
   },
   "sync.unavailable": {
     en: "Rally Sync is not available right now. Try again in a moment.",
     it: "Sincronizzazione Adunate non è disponibile al momento. Riprova tra poco.",
+    tr: "Seferberlik Senkronu şu anda kullanılamıyor. Birazdan tekrar dene.",
   },
   "sync.untitled": {
     en: "Rally room",
     it: "Sala adunate",
+    tr: "Seferberlik odası",
   },
   "sync.watching.label": {
     en: "Your name in this room (optional)",
@@ -887,6 +1038,7 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
   "tools.pack.category.governorGear": {
     en: "Governor gear & charms",
     it: "Equipaggiamento e Talismani Governatore",
+    tr: "Vali Donanımı ve Tılsımları",
   },
   "tools.pack.category.pets": {
     en: "Pets",
@@ -900,26 +1052,32 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
   "tools.refill.capacity": {
     en: "Rally capacity",
     it: "Capacità dell'adunata",
+    tr: "Seferberlik kapasitesi",
   },
   "tools.refill.current": {
     en: "In rally",
     it: "Nell'adunata",
+    tr: "Seferberlikte",
   },
   "tools.refill.description": {
     en: "Work out how many troops of each type still need to be sent to reach the target ratio of a rally.",
     it: "Calcola quante truppe di ogni tipo mancano ancora per raggiungere la proporzione obiettivo di un'adunata.",
+    tr: "Seferberliğin hedef oranına ulaşmak için her türden kaç asker daha gönderilmesi gerektiğini hesapla.",
   },
   "tools.refill.fullWarning": {
     en: "The rally is already full.",
     it: "L'adunata è già piena.",
+    tr: "Seferberlik zaten dolu.",
   },
   "tools.refill.inRally": {
     en: "Troops already in the rally",
     it: "Truppe già nell'adunata",
+    tr: "Seferberlikte zaten olan askerler",
   },
   "tools.refill.title": {
     en: "Rally troop refill",
     it: "Rifornimento truppe dell'adunata",
+    tr: "Seferberlik asker tamamlama",
   },
   "tour.checklist.board.body": {
     en: "Everything to do, by phase. Tick tasks off as you go: ticks stay on this device, so every coordinator keeps their own.",
@@ -935,17 +1093,19 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     en: "How the commander runs the battle and directs the rally leaders and joiners.",
     "zh-TW": "指揮官如何主導戰鬥，並指揮集結隊長與參與集結的玩家。",
     it: "Come il comandante gestisce la battaglia e coordina i leader delle adunate e chi si unisce.",
+    tr: "Komutanın savaşı nasıl yönettiği ve seferberlik liderlerine ve katılımcılara nasıl yön verdiği.",
   },
   "tour.counter.copy.body": {
     en: "Two versions of the order: the countdown each leader watches, or the seconds to count after the rally before.",
     fr: "Deux versions de l'ordre : le compte à rebours que chaque chef surveille, ou les secondes à compter après le ralliement précédent.",
     it: "Due versioni dell'ordine: il conto alla rovescia che ogni leader osserva, oppure i secondi da contare dopo l'adunata precedente.",
-    tr: "Sıralamanın iki versiyonu: her liderin takip ettiği geri sayım ya da bir önceki ralliden sonra sayılacak saniyeler.",
+    tr: "Sıralamanın iki versiyonu: her liderin takip ettiği geri sayım ya da bir önceki seferberlikten sonra sayılacak saniyeler.",
   },
   "tour.counter.focus.body": {
     en: "Start your counter rally when the earlier rally named here shows this countdown in the alliance war list. Or count the seconds after it started.",
     fr: "Lance ton contre-ralliement quand le ralliement indiqué ici affiche ce compte à rebours dans la liste de guerre de l'alliance. Ou compte les secondes depuis son lancement.",
     it: "Avvia la tua contro-adunata quando l'adunata precedente indicata qui mostra questo conto alla rovescia nella lista di guerra dell'alleanza. Oppure conta i secondi dal suo avvio.",
+    tr: "Burada adı geçen önceki seferberlik, ittifak savaş listesinde bu geri sayımı gösterdiğinde karşı seferberliğini başlat. Ya da o seferberlik başladıktan sonra saniyeleri say.",
   },
   "tour.counter.focus.title": {
     en: "Your cue",
@@ -968,12 +1128,13 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
   "tour.gar.edit.body": {
     en: "Add enemy leaders with their march time to our castle, or untick those who aren't fighting today.",
     "zh-TW": "新增敵方集結隊長及他們行軍到我方王城的時間，或取消勾選今天沒有參戰的人。",
+    tr: "Düşman liderlerini şatomuza sefer süreleriyle birlikte ekle ya da bugün savaşmayanların işaretini kaldır.",
   },
   "tour.gar.enemies.body": {
     en: "When one of them starts a rally on us, tap {{ui:sync.gar.rallyStarted}} on their card, then the countdown value the moment the game shows it. Once it launches, the card counts down to the hit.",
     fr: "Quand l'un d'eux lance un ralliement contre nous, appuie sur {{ui:sync.gar.rallyStarted}} sur sa carte, puis sur la valeur du compte à rebours dès que le jeu l'affiche. Une fois le ralliement parti, la carte décompte jusqu'à l'impact.",
     it: "Quando uno di loro avvia un'adunata contro di noi, tocca {{ui:sync.gar.rallyStarted}} sulla sua scheda, poi il valore del conto alla rovescia nel momento in cui il gioco lo mostra. Una volta partita, la scheda conta alla rovescia fino all'impatto.",
-    tr: "Biri bize ralli başlattığında kartındaki {{ui:sync.gar.rallyStarted}} düğmesine dokun, ardından oyun geri sayımı gösterdiği anda o değere dokun. Ralli yola çıkınca kart vuruşa kadar geri sayar.",
+    tr: "Biri bize seferberlik başlattığında kartındaki {{ui:sync.gar.rallyStarted}} düğmesine dokun, ardından oyun geri sayımı gösterdiği anda o değere dokun. Seferberlik yola çıkınca kart vuruşa kadar geri sayar.",
     ja: "相手の誰かがこちらに集結を始めたら、そのカードの「{{ui:sync.gar.rallyStarted}}」をタップし、ゲームにカウントダウンの値が出た瞬間にその値をタップしてください。集結が出発すると、カードは着弾までカウントダウンします。",
     "zh-TW": "當其中一人對我們發起集結時，點他卡片上的「{{ui:sync.gar.rallyStarted}}」，再在遊戲顯示倒數的那一刻點選該數值。集結出發後，卡片會倒數到命中。",
   },
@@ -981,11 +1142,13 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     en: "Enemy rally leaders",
     fr: "Chefs de ralliement ennemis",
     it: "Leader delle adunate nemiche",
+    tr: "Düşman seferberlik liderleri",
   },
   "tour.gar.march.body": {
     en: "Type your march time to the castle and how many seconds you need between two sends. Both stay on this device.",
     ja: "城までの行軍時間と、2回の出発の間に必要な秒数を入力してください。どちらもこの端末にのみ保存されます。",
     "zh-TW": "輸入你行軍到王城所需的時間，以及兩次出兵之間需要間隔的秒數。兩項資料都只會保存在此裝置上。",
+    tr: "Şatoya olan sefer süreni ve iki gönderim arasında kaç saniyeye ihtiyacın olduğunu yaz. İkisi de bu cihazda kalır.",
   },
   "tour.gar.march.title": {
     en: "Your march",
@@ -1024,6 +1187,7 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     en: "For infantry, cavalry and archers, pick the tier of your best troops and, apart from it, their Truegold level. The council counts these to decide who joins which rally.",
     fr: "Pour l'infanterie, la cavalerie et les archers, indiquez le palier de vos meilleures troupes et, à part, leur niveau d'Or Véritable. Le conseil s'en sert pour décider qui rejoint quel ralliement.",
     it: "Per fanteria, cavalleria e arcieri, scegli il livello più alto delle tue truppe migliori e, a parte, il loro livello di Adamantio. Il consiglio conta questi dati per decidere chi si unisce a quale adunata.",
+    tr: "Piyade, süvari ve okçular için en iyi birliklerinizin kademesini ve bunun yanı sıra Hasaltın seviyelerini seçin. Konsey, hangi seferberliğe kimin katılacağına karar verirken bunları dikkate alır.",
   },
   "tour.kvk.feedback.body": {
     en: "After the battle: a few stars and short answers on how it went. It takes a minute.",
@@ -1054,21 +1218,24 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     en: "Who leads which rally, by battle team. Tap a row to jump to that rally.",
     fr: "Qui mène quel ralliement, par équipe de combat. Touche une ligne pour aller à ce ralliement.",
     it: "Chi guida quale adunata, per squadra di battaglia. Tocca una riga per passare a quell'adunata.",
+    tr: "Savaş ekibine göre hangi seferberliği kimin yönettiği. İlgili seferberliğe gitmek için bir satıra dokun.",
   },
   "tour.leaders.rallies.body": {
     en: "Target, where to stand, when to start (in your time zone), when to use pets, the heroes and the troop ratio.",
     fr: "Cible, où te placer, quand commencer (dans ton fuseau horaire), quand utiliser les animaux, les héros et le taux de troupes.",
     it: "Obiettivo, dove posizionarti, quando iniziare (nel tuo fuso orario), quando usare gli animaletti, gli eroi e il rateo truppe.",
+    tr: "Hedef, nerede duracağın, ne zaman başlayacağın (kendi saat diliminde), evcil hayvanları ne zaman kullanacağın, kahramanlar ve birlik oranı.",
   },
   "tour.leaders.rallies.title": {
     en: "Each rally",
     fr: "Chaque ralliement",
     it: "Ogni adunata",
+    tr: "Her seferberlik",
   },
   "tour.leaders.rules.body": {
     en: "What every leader, or only the rally or garrison leads, should do: march times, when to start, pets, where to stand.",
     fr: "Ce que chaque chef, ou seulement les chefs de ralliement ou de garnison, doit faire : temps de marche, moment du lancement, animaux, positionnement.",
-    tr: "Her liderin ya da yalnızca ralli veya garnizon liderlerinin yapması gerekenler: sefer süreleri, ne zaman başlanacağı, evcil hayvanlar, nerede durulacağı.",
+    tr: "Her liderin ya da yalnızca seferberlik veya garnizon liderlerinin yapması gerekenler: sefer süreleri, ne zaman başlanacağı, evcil hayvanlar, nerede durulacağı.",
     "zh-TW": "每位隊長，或只有集結隊長或駐防隊長要做的事：行軍時間、何時出發、寵物、站位。",
     it: "Cosa deve fare ogni leader, o solo i leader delle adunate o del presidio: tempi di marcia, quando iniziare, animaletti, dove posizionarsi.",
   },
@@ -1083,6 +1250,7 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     it: "Questa pagina è solo per i leader delle adunate e ha una password propria, diversa da quella del piano di battaglia. Chiedila al tuo coordinatore.",
     ja: "このページは集結リーダー専用で、作戦プランとは別の専用パスワードがあります。コーディネーターに聞いてください。",
     "zh-TW": "此頁面僅限集結隊長使用，並有獨立密碼（與作戰計畫的密碼不同）。請向你的協調員索取。",
+    tr: "Bu sayfa yalnızca seferberlik liderleri içindir ve savaş planınınkinden farklı, kendine ait bir şifresi vardır. Şifreyi koordinatörüne sor.",
   },
   "tour.leaders.unlock.title": {
     en: "Leaders' password",
@@ -1094,7 +1262,7 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
   },
   "tour.prep.council.body": {
     en: "The council's buff days for this round, and the training day the game fixes. Truegold, Tempered Truegold and construction speedups take their ✅ on the construction day, Truegold Dust and research speedups on the research day; the other two scoring days are 🆗.",
-    tr: "Bu turun konseyin güçlendirme günleri ve oyunun belirlediği eğitim günü. Truegold, Temperlenmiş Truegold ve inşaat hızlandırmaları ✅ işaretini inşaat günü alır, Truegold Tozu ve araştırma hızlandırmaları ise araştırma günü alır; diğer iki puanlama günü 🆗 olarak işaretlenir.",
+    tr: "Bu turun konseyin güçlendirme günleri ve oyunun belirlediği eğitim günü. Hasaltın, Tavlı Hasaltın ve inşaat hızlandırmaları ✅ işaretini inşaat günü alır, Hasaltın Tozu ve araştırma hızlandırmaları ise araştırma günü alır; diğer iki puanlama günü 🆗 olarak işaretlenir.",
     ja: "今回のラウンドの評議会のバフ日と、ゲームで固定されている訓練日です。純金、錬成純金、建設加速は建設日に✅、純金の粉と研究加速は研究日に✅となります。残りの2つの得点日は🆗です。",
     "zh-TW": "本輪議會的增益日，以及遊戲固定的訓練日。純金、淬鍊純金與建設加速會在建設日標上✅，純金粉塵與研究加速則在研究日標上✅；另外兩個計分日為🆗。",
     fr: "Les jours de bonus du conseil pour ce tour, ainsi que le jour d'entraînement fixé par le jeu. Or Véritable, Or Véritable Trempé et accélérateurs de construction obtiennent leur ✅ le jour de construction, la Poussière d'Or Véritable et les accélérateurs de recherche le jour de recherche ; les deux autres jours de points sont 🆗.",
@@ -1131,6 +1299,7 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
   "tour.sync.focus.body": {
     en: "When all rallies land and, once you've joined, your own start time. Start your rally when the game clock shows it; the countdown turns amber in the last minute, red in the last 15 seconds and green at GO.",
     it: "Quando arrivano tutte le adunate e, una volta che ti sei unito, il tuo orario di partenza. Avvia la tua adunata quando l'orologio di gioco lo indica; il conto alla rovescia diventa ambra nell'ultimo minuto, rosso negli ultimi 15 secondi e verde al VIA.",
+    tr: "Tüm seferberliklerin ne zaman ineceği ve katıldıktan sonra senin kendi başlama zamanın. Oyun saati bu zamanı gösterdiğinde seferberliğini başlat; geri sayım son dakikada turuncuya, son 15 saniyede kırmızıya ve GO anında yeşile döner.",
   },
   "tour.sync.focus.title": {
     en: "Hit and start time",
@@ -1154,14 +1323,14 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     en: "Join as a rally leader with your name and your march time to the castle. Your entry then shows here: tap {{ui:sync.edit}} to change your march time or to sit a rally out.",
     fr: "Inscris-toi comme chef de ralliement avec ton nom et ton temps de marche jusqu'au château. Ta participation s'affiche ensuite ici : appuie sur {{ui:sync.edit}} pour changer ton temps de marche ou pour passer un ralliement.",
     it: "Unisciti come leader dell'adunata con il tuo nome e il tuo tempo di marcia fino al castello. La tua iscrizione compare poi qui: tocca {{ui:sync.edit}} per cambiare il tempo di marcia o per saltare un'adunata.",
-    tr: "Adın ve kaleye sefer sürenle ralli lideri olarak katıl. Kaydın sonra burada görünür: sefer süreni değiştirmek ya da bir ralliyi pas geçmek için {{ui:sync.edit}} düğmesine dokun.",
+    tr: "Adın ve şatoya sefer sürenle seferberlik lideri olarak katıl. Kaydın sonra burada görünür: sefer süreni değiştirmek ya da bir seferberliği pas geçmek için {{ui:sync.edit}} düğmesine dokun.",
     ja: "名前と城までの行軍時間を入力して、集結リーダーとして参加してください。参加するとここに表示されます。行軍時間を変えるときや集結を休むときは「{{ui:sync.edit}}」をタップしてください。",
     "zh-TW": "以集結隊長身分加入，填寫你的名字和到王城的行軍時間。之後你的登錄資料會顯示在這裡：點「{{ui:sync.edit}}」即可修改行軍時間，或選擇不參加某次集結。",
   },
   "tour.sync.resync.body": {
     en: "Sets the earliest hit time every leader can still make. While a rally runs it asks for a second tap, so a stray tap can't change it.",
     fr: "Définit l'heure d'impact la plus tôt que chaque chef de ralliement peut encore tenir. Pendant un ralliement en cours, un second appui est demandé, pour qu'un appui accidentel ne puisse pas la changer.",
-    tr: "Her liderin hâlâ yetişebileceği en erken vuruş zamanını ayarlar. Bir ralli sürerken ikinci bir dokunuş ister; böylece yanlışlıkla yapılan bir dokunuş onu değiştiremez.",
+    tr: "Her liderin hâlâ yetişebileceği en erken vuruş zamanını ayarlar. Bir seferberlik sürerken ikinci bir dokunuş ister; böylece yanlışlıkla yapılan bir dokunuş onu değiştiremez.",
     "zh-TW": "設定所有集結隊長都還能趕上的最早命中時間。集結進行中時需要再點一次確認，避免誤觸更改。",
     it: "Imposta l'orario d'impatto più vicino che ogni leader può ancora rispettare. Mentre un'adunata è in corso, chiede un secondo tocco, così un tocco accidentale non può modificarlo.",
   },

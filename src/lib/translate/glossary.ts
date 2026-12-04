@@ -64,7 +64,7 @@ export const GLOSSARY: GlossaryEntry[] = [
   },
   {
     term: "Swordland Showdown",
-    translations: { de: "Schwertland-Showdown", pl: "Rozgrywka w Krainie Mieczy", ko: "검의 땅 결전", ar: "مواجهة أرض السيوف", fr: "Choc du Glaive", it: "Resa dei conti di Spadalandia", tr: "Kılıç Diyarı Hesaplaşması", ja: "ソードランド決戦", "zh-TW": "劍境對決" },
+    translations: { de: "Schwertland-Showdown", pl: "Rozgrywka w Krainie Mieczy", ko: "검의 땅 결전", ar: "مواجهة أرض السيوف", fr: "Choc du Glaive", it: "Resa dei conti di Spadalandia", tr: "Kılıçdiyarı Hesaplaşması", ja: "ソードランド決戦", "zh-TW": "劍境對決" },
     note: "Cross-kingdom alliance battle.",
   },
   {
@@ -73,7 +73,7 @@ export const GLOSSARY: GlossaryEntry[] = [
   },
   {
     term: "Kingdom of Power",
-    translations: { de: "Königreich der Macht", pl: "Królestwo Siły", ko: "권력의 왕국", ar: "مملكة القوة", fr: "Royaume au Pouvoir", it: "Regno del Potere", tr: "Güç Krallığı", ja: "力の王国", "zh-TW": "強權王國" },
+    translations: { de: "Königreich der Macht", pl: "Królestwo Siły", ko: "권력의 왕국", ar: "مملكة القوة", fr: "Royaume au Pouvoir", it: "Regno del Potere", tr: "En Güçlü Krallık", ja: "力の王国", "zh-TW": "強權王國" },
     note: "The official name of the KvK event.",
   },
   {
@@ -82,12 +82,12 @@ export const GLOSSARY: GlossaryEntry[] = [
   },
   {
     term: "Castle",
-    translations: { de: "Schloss", pl: "Zamek", ko: "성", ar: "القلعة", fr: "château", it: "castello", tr: "kale", ja: "城", "zh-TW": "王城" },
+    translations: { de: "Schloss", pl: "Zamek", ko: "성", ar: "القلعة", fr: "château", it: "castello", tr: "şato", ja: "城", "zh-TW": "王城" },
     note: "The central castle fought over in KvK.",
   },
   {
     term: "Rally",
-    translations: { de: "Rally", pl: "Rajd", ko: "집결", ar: "الحشد", fr: "ralliement", it: "adunata", tr: "ralli", ja: "集結", "zh-TW": "集結" },
+    translations: { de: "Rally", pl: "Rajd", ko: "집결", ar: "الحشد", fr: "ralliement", it: "adunata", tr: "seferberlik", ja: "集結", "zh-TW": "集結" },
     note: "A group attack started by one player that others join.",
   },
   {
@@ -101,11 +101,11 @@ export const GLOSSARY: GlossaryEntry[] = [
   },
   {
     term: "Reinforce",
-    translations: { de: "Verstärken", pl: "Wzmocnić", ko: "지원", ar: "تعزيز", fr: "Renforcer", it: "Rinforzare", tr: "Takviye etmek", ja: "増援する", "zh-TW": "增援" },
+    translations: { de: "Verstärken", pl: "Wzmocnić", ko: "지원", ar: "تعزيز", fr: "Renforcer", it: "Rinforzare", tr: "Güçlendirmek", ja: "増援する", "zh-TW": "增援" },
   },
   {
     term: "Rally leader",
-    translations: { de: "Rally-Leiter", pl: "lider rajdu", ko: "집결 대장", ar: "قائد الحشد", fr: "chef de ralliement", it: "leader dell'adunata", tr: "ralli lideri", ja: "集結リーダー", "zh-TW": "集結隊長" },
+    translations: { de: "Rally-Leiter", pl: "lider rajdu", ko: "집결 대장", ar: "قائد الحشد", fr: "chef de ralliement", it: "leader dell'adunata", tr: "seferberlik lideri", ja: "集結リーダー", "zh-TW": "集結隊長" },
     note: "The player who starts a rally; not an alliance leader.",
   },
   {
@@ -140,7 +140,7 @@ export const GLOSSARY: GlossaryEntry[] = [
   },
   {
     term: "Rally Sync",
-    translations: { de: "Rally-Sync", pl: "Rally Sync", ko: "집결 동기화", ar: "مزامنة الحشود", fr: "Synchro des ralliements", it: "Sincronizzazione Adunate", tr: "Ralli Senkronu", ja: "集結同期", "zh-TW": "集結同步" },
+    translations: { de: "Rally-Sync", pl: "Rally Sync", ko: "집결 동기화", ar: "مزامنة الحشود", fr: "Synchro des ralliements", it: "Sincronizzazione Adunate", tr: "Seferberlik Senkronu", ja: "集結同期", "zh-TW": "集結同步" },
     note: "The site's rally timing tool.",
   },
   {
@@ -161,11 +161,11 @@ export const GLOSSARY: GlossaryEntry[] = [
   },
   {
     term: "Expedition skill",
-    translations: { de: "Expeditionsfähigkeit", pl: "Umiejętność ekspedycyjna", ko: "원정 스킬", ar: "مهارة الحملة", fr: "Compétence d'expédition", it: "Abilità di spedizione", tr: "Sefer becerisi", ja: "遠征スキル", "zh-TW": "遠征技能" },
+    translations: { de: "Expeditionsfähigkeit", pl: "Umiejętność ekspedycyjna", ko: "원정 스킬", ar: "مهارة الحملة", fr: "Compétence d'expédition", it: "Abilità di spedizione", tr: "Sefer Yeteneği", ja: "遠征スキル", "zh-TW": "遠征技能" },
   },
   {
     term: "Top Expedition Skill",
-    translations: { de: "Oberste Expeditionsfähigkeit", pl: "Główna umiejętność ekspedycyjna", ko: "최상위 원정 스킬", ar: "مهارة الحملة العليا", fr: "Compétence d'expédition principale", it: "Abilità di spedizione principale", tr: "Ana sefer becerisi", ja: "最上位遠征スキル", "zh-TW": "首要遠征技能" },
+    translations: { de: "Oberste Expeditionsfähigkeit", pl: "Główna umiejętność ekspedycyjna", ko: "최상위 원정 스킬", ar: "مهارة الحملة العليا", fr: "Compétence d'expédition principale", it: "Abilità di spedizione principale", tr: "Ana Sefer Yeteneği", ja: "最上位遠征スキル", "zh-TW": "首要遠征技能" },
     note: "The hero's top-right skill, marked with a flag icon in the game.",
   },
   {
@@ -174,7 +174,7 @@ export const GLOSSARY: GlossaryEntry[] = [
   },
   {
     term: "Gems",
-    translations: { de: "Edelsteine", pl: "Kryształy", ko: "보석", ar: "الجواهر", fr: "Gemmes", it: "Gemme", tr: "Mücevher", ja: "ジェム", "zh-TW": "寶石" },
+    translations: { de: "Edelsteine", pl: "Kryształy", ko: "보석", ar: "الجواهر", fr: "Gemmes", it: "Gemme", tr: "Elmas", ja: "ジェム", "zh-TW": "寶石" },
     note: "Premium currency.",
   },
   {
@@ -183,7 +183,7 @@ export const GLOSSARY: GlossaryEntry[] = [
   },
   {
     term: "Gift code",
-    translations: { de: "Geschenkcode", pl: "Kod podarunkowy", ko: "선물 코드", ar: "رمز الهدية", fr: "Code cadeau", it: "Codice regalo", tr: "Hediye kodu", ja: "ギフトコード", "zh-TW": "禮包碼" },
+    translations: { de: "Geschenkcode", pl: "Kod podarunkowy", ko: "선물 코드", ar: "رمز الهدية", fr: "Code cadeau", it: "Codice regalo", tr: "Hediye Kodu", ja: "ギフトコード", "zh-TW": "禮包碼" },
   },
   {
     term: "Forgehammer",
@@ -195,15 +195,15 @@ export const GLOSSARY: GlossaryEntry[] = [
   },
   {
     term: "Truegold",
-    translations: { de: "Echtgold", pl: "Adamantyt", ko: "트루골드", ar: "الذهب الحقيقي", fr: "Or Véritable", it: "Adamantio", tr: "Truegold", ja: "トゥルーゴールド", "zh-TW": "真金" },
+    translations: { de: "Echtgold", pl: "Adamantyt", ko: "트루골드", ar: "الذهب الحقيقي", fr: "Or Véritable", it: "Adamantio", tr: "Hasaltın", ja: "トゥルーゴールド", "zh-TW": "真金" },
   },
   {
     term: "Tempered Truegold",
-    translations: { de: "Gehärtetes Echtgold", pl: "Oczyszczony Adamantyt", ko: "강화 트루골드", ar: "الذهب الحقيقي المُقسّى", fr: "Or Véritable Trempé", it: "Adamantio Temprato", tr: "Sertleştirilmiş Truegold", ja: "強化トゥルーゴールド", "zh-TW": "淬鍊真金" },
+    translations: { de: "Gehärtetes Echtgold", pl: "Oczyszczony Adamantyt", ko: "강화 트루골드", ar: "الذهب الحقيقي المُقسّى", fr: "Or Véritable Trempé", it: "Adamantio Temprato", tr: "Tavlı Hasaltın", ja: "強化トゥルーゴールド", "zh-TW": "淬鍊真金" },
   },
   {
     term: "Truegold Dust",
-    translations: { de: "Echtgold-Staub", pl: "Odłamki Adamantytu", ko: "트루골드 가루", ar: "غبار الذهب الحقيقي", fr: "Poussière d'Or Véritable", it: "Polvere di Adamantio", tr: "Truegold Tozu", ja: "トゥルーゴールドの粉", "zh-TW": "真金粉塵" },
+    translations: { de: "Echtgold-Staub", pl: "Odłamki Adamantytu", ko: "트루골드 가루", ar: "غبار الذهب الحقيقي", fr: "Poussière d'Or Véritable", it: "Polvere di Adamantio", tr: "Hasaltın Tozu", ja: "トゥルーゴールドの粉", "zh-TW": "真金粉塵" },
   },
   {
     term: "Alliance Auto-Help",
@@ -217,12 +217,12 @@ export const GLOSSARY: GlossaryEntry[] = [
   },
   {
     term: "Watchtower",
-    translations: { de: "Wachturm", pl: "Strażnica", ko: "망루", ar: "برج المراقبة", fr: "Observatoire", it: "Torre di Guardia", tr: "Gözetleme Kulesi", ja: "監視塔", "zh-TW": "瞭望塔" },
+    translations: { de: "Wachturm", pl: "Strażnica", ko: "망루", ar: "برج المراقبة", fr: "Observatoire", it: "Torre di Guardia", tr: "Bekçi Kulesi", ja: "監視塔", "zh-TW": "瞭望塔" },
     note: "Building that gives the daily intel missions.",
   },
   {
     term: "Intel mission",
-    translations: { de: "Geheimdienst-Mission", pl: "Misja wywiadowcza", ko: "첩보 임무", ar: "مهمة استخبارات", fr: "Mission de Renseignements", it: "Missione Intel", tr: "İstihbarat görevi", ja: "情報ミッション", "zh-TW": "情報任務" },
+    translations: { de: "Geheimdienst-Mission", pl: "Misja wywiadowcza", ko: "첩보 임무", ar: "مهمة استخبارات", fr: "Mission de Renseignements", it: "Missione Intel", tr: "Bilgi Görevi", ja: "情報ミッション", "zh-TW": "情報任務" },
   },
   {
     term: "Governor Charm",
@@ -230,7 +230,7 @@ export const GLOSSARY: GlossaryEntry[] = [
   },
   {
     term: "Governor Gear",
-    translations: { de: "Gouverneur-Ausrüstung", pl: "Ekwipunek Gubernatora", ko: "영주 장비", ar: "عتاد الحاكم", fr: "Équipement du Gouverneur", it: "Equipaggiamento Governatore", tr: "Vali Teçhizatı", ja: "領主装備", "zh-TW": "領主裝備" },
+    translations: { de: "Gouverneur-Ausrüstung", pl: "Ekwipunek Gubernatora", ko: "영주 장비", ar: "عتاد الحاكم", fr: "Équipement du Gouverneur", it: "Equipaggiamento Governatore", tr: "Vali Donanımı", ja: "領主装備", "zh-TW": "領主裝備" },
   },
   {
     term: "Hero Roulette",
@@ -242,7 +242,7 @@ export const GLOSSARY: GlossaryEntry[] = [
   },
   {
     term: "Widget",
-    translations: { de: "Element (Exklusive Ausrüstung)", pl: "Część (Ekskluzywny Ekwipunek)", ko: "위젯", ar: "أداة (Widget)", fr: "Composant (Équipement Exclusif)", it: "Gadget (Equipaggiamento Esclusivo)", tr: "Widget", ja: "ウィジェット", "zh-TW": "小工具" },
+    translations: { de: "Element (Exklusive Ausrüstung)", pl: "Część (Ekskluzywny Ekwipunek)", ko: "위젯", ar: "أداة (Widget)", fr: "Composant (Équipement Exclusif)", it: "Gadget (Equipaggiamento Esclusivo)", tr: "Alet (Özel Donanım)", ja: "ウィジェット", "zh-TW": "小工具" },
   },
   {
     term: "Master Emblem",
@@ -250,7 +250,7 @@ export const GLOSSARY: GlossaryEntry[] = [
   },
   {
     term: "Master's Manuscript",
-    translations: { de: "Meister-Manuskript", pl: "Manuskrypt Mistrza", ko: "마스터의 원고", ar: "مخطوطة المعلّم", fr: "Manuscrit d'expert", it: "Manoscritto del Maestro", tr: "Ustanın El Yazması", ja: "マスターの写本", "zh-TW": "大師手稿" },
+    translations: { de: "Meister-Manuskript", pl: "Manuskrypt Mistrza", ko: "마스터의 원고", ar: "مخطوطة المعلّم", fr: "Manuscrit d'expert", it: "Manoscritto del Maestro", tr: "Uzmanın El Yazması", ja: "マスターの写本", "zh-TW": "大師手稿" },
   },
   {
     term: "Taming Mark",
@@ -279,7 +279,7 @@ export const GLOSSARY: GlossaryEntry[] = [
   },
   {
     term: "State Medal",
-    translations: { de: "Medaille", pl: "Medal", ko: "국가 메달", ar: "وسام الدولة", fr: "Médaille", it: "Medaglia", tr: "Devlet Madalyası", ja: "国家勲章", "zh-TW": "國家勳章" },
+    translations: { de: "Medaille", pl: "Medal", ko: "국가 메달", ar: "وسام الدولة", fr: "Médaille", it: "Medaglia", tr: "Madalya", ja: "国家勲章", "zh-TW": "國家勳章" },
   },
   {
     term: "Shield",
@@ -303,12 +303,12 @@ export const GLOSSARY: GlossaryEntry[] = [
   { term: "TMP", keep: true, note: "Tag of one of Kingdom 1241's two battle alliances ([TMP] counter-rallies, [KvK] rallies the castle). Keep the tag." },
   {
     term: "Counter-rally",
-    translations: { de: "Gegen-Rally", pl: "Kontr-rajd", ko: "카운터 집결", ar: "حشد مضاد", fr: "Contre-ralliement", it: "Contro-adunata", tr: "Karşı toplanma", ja: "カウンター集結", "zh-TW": "反集結" },
+    translations: { de: "Gegen-Rally", pl: "Kontr-rajd", ko: "카운터 집결", ar: "حشد مضاد", fr: "Contre-ralliement", it: "Contro-adunata", tr: "Karşı seferberlik", ja: "カウンター集結", "zh-TW": "反集結" },
     note: "A rally launched against the enemy's rally or against the castle they hold.",
   },
   {
     term: "Castle Battle",
-    translations: { de: "Schlacht um das Schloss", pl: "Bitwa o Zamek", ko: "성 전투", ar: "معركة القلعة", fr: "Bataille du château", it: "Battaglia del Castello", tr: "Kale Savaşı", ja: "城の戦い", "zh-TW": "城堡戰" },
+    translations: { de: "Schlacht um das Schloss", pl: "Bitwa o Zamek", ko: "성 전투", ar: "معركة القلعة", fr: "Bataille du château", it: "Battaglia del Castello", tr: "Şato Savaşı", ja: "城の戦い", "zh-TW": "城堡戰" },
     note: "The fight for the castle on KvK battle day.",
   },
   {
@@ -323,7 +323,7 @@ export const GLOSSARY: GlossaryEntry[] = [
   },
   {
     term: "Rally lead",
-    translations: { de: "Rally-Leiter", pl: "Lider rajdu", ko: "집결 대장", ar: "قائد الحشد", fr: "chef de ralliement", it: "leader dell'adunata", tr: "Toplanma lideri", ja: "集結リーダー", "zh-TW": "集結隊長" },
+    translations: { de: "Rally-Leiter", pl: "Lider rajdu", ko: "집결 대장", ar: "قائد الحشد", fr: "chef de ralliement", it: "leader dell'adunata", tr: "Seferberlik lideri", ja: "集結リーダー", "zh-TW": "集結隊長" },
     note: "The player who starts a rally (attack). Others 'rally join'.",
   },
   {
@@ -341,7 +341,7 @@ export const GLOSSARY: GlossaryEntry[] = [
   },
   {
     term: "Deployment Capacity",
-    translations: { de: "Kapazität des Einsatzes", pl: "Limit rozmieszczanych wojsk", ko: "배치 수용량", ar: "سعة الانتشار", fr: "Capacité de déploiement", it: "Capacità Schieramento Truppe", tr: "Konuşlandırma Kapasitesi", ja: "出撃上限", "zh-TW": "出征容量" },
+    translations: { de: "Kapazität des Einsatzes", pl: "Limit rozmieszczanych wojsk", ko: "배치 수용량", ar: "سعة الانتشار", fr: "Capacité de déploiement", it: "Capacità Schieramento Truppe", tr: "Birlik Kapasitesi", ja: "出撃上限", "zh-TW": "出征容量" },
     note: "A buff that lets a player send more troops.",
   },
 ];
