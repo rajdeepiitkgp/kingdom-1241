@@ -54,26 +54,26 @@ export const GLOSSARY: GlossaryEntry[] = [
   },
   {
     term: "Bear Hunt",
-    translations: { de: "Bärenjagd", pl: "Polowanie na niedźwiedzie", ko: "자이언트 베어 사냥", ar: "صيد الدب", fr: "Chasse à l'ours", it: "Caccia all'Orso", tr: "Ayı Avı", ja: "巨熊狩猟", "zh-TW": "獵熊" },
+    translations: { de: "Bärenjagd", pl: "Polowanie na niedźwiedzie", ko: "자이언트 베어 사냥", ar: "صيد الدب", fr: "Chasse à l'ours", it: "Caccia all'Orso", tr: "Ayı Avı", ja: "巨熊狩猟", "zh-TW": "狩獵巨熊" },
     note: "Alliance rally event against a bear.",
   },
   {
     term: "Viking Vengeance",
-    translations: { de: "Wikinger-Rache", pl: "Zemsta Wikingów", ko: "바이킹의 약탈", ar: "انتقام الفايكنج", fr: "Vengeance Viking", it: "Vendetta vichinga", tr: "Viking İntikamı", ja: "バイキングの略奪", "zh-TW": "維京復仇" },
+    translations: { de: "Wikinger-Rache", pl: "Zemsta Wikingów", ko: "바이킹의 약탈", ar: "انتقام الفايكنج", fr: "Vengeance Viking", it: "Vendetta vichinga", tr: "Viking İntikamı", ja: "バイキングの略奪", "zh-TW": "維京人的掠奪" },
     note: "Alliance defence event with waves of Vikings.",
   },
   {
     term: "Swordland Showdown",
-    translations: { de: "Schwertland-Showdown", pl: "Rozgrywka w Krainie Mieczy", ko: "성검 쟁탈", ar: "مواجهة أرض السيوف", fr: "Choc du Glaive", it: "Resa dei conti di Spadalandia", tr: "Kılıçdiyarı Hesaplaşması", ja: "聖剣争奪", "zh-TW": "劍境對決" },
+    translations: { de: "Schwertland-Showdown", pl: "Rozgrywka w Krainie Mieczy", ko: "성검 쟁탈", ar: "مواجهة أرض السيوف", fr: "Choc du Glaive", it: "Resa dei conti di Spadalandia", tr: "Kılıçdiyarı Hesaplaşması", ja: "聖剣争奪", "zh-TW": "聖劍爭奪" },
     note: "Cross-kingdom alliance battle.",
   },
   {
     term: "Alliance Championship",
-    translations: { de: "Allianzmeisterschaft", pl: "Mistrzostwa Sojuszu", ko: "연맹 챔피언십", ar: "بطولة التحالفات", fr: "Championnat de l'Alliance", it: "Campionato dell'Alleanza", tr: "İttifak Şampiyonası", ja: "同盟争覇戦", "zh-TW": "聯盟錦標賽" },
+    translations: { de: "Allianzmeisterschaft", pl: "Mistrzostwa Sojuszu", ko: "연맹 챔피언십", ar: "بطولة التحالفات", fr: "Championnat de l'Alliance", it: "Campionato dell'Alleanza", tr: "İttifak Şampiyonası", ja: "同盟争覇戦", "zh-TW": "聯盟爭霸賽" },
   },
   {
     term: "Kingdom of Power",
-    translations: { de: "Königreich der Macht", pl: "Królestwo Siły", ko: "최강 왕국", ar: "مملكة القوة", fr: "Royaume au Pouvoir", it: "Regno del Potere", tr: "En Güçlü Krallık", ja: "最強王国", "zh-TW": "強權王國" },
+    translations: { de: "Königreich der Macht", pl: "Królestwo Siły", ko: "최강 왕국", ar: "مملكة القوة", fr: "Royaume au Pouvoir", it: "Regno del Potere", tr: "En Güçlü Krallık", ja: "最強王国", "zh-TW": "最強王國" },
     note: "The official name of the KvK event.",
   },
   {
@@ -101,7 +101,7 @@ export const GLOSSARY: GlossaryEntry[] = [
   },
   {
     term: "Reinforce",
-    translations: { de: "Verstärken", pl: "Wzmocnić", ko: "부대 지원", ar: "تعزيز", fr: "Renforcer", it: "Rinforzare", tr: "Güçlendirmek", ja: "部隊援助", "zh-TW": "增援" },
+    translations: { de: "Verstärken", pl: "Wzmocnić", ko: "부대 지원", ar: "تعزيز", fr: "Renforcer", it: "Rinforzare", tr: "Güçlendirmek", ja: "部隊援助", "zh-TW": "部隊援助" },
   },
   {
     term: "Rally leader",
@@ -174,7 +174,7 @@ export const GLOSSARY: GlossaryEntry[] = [
   },
   {
     term: "Gems",
-    translations: { de: "Edelsteine", pl: "Kryształy", ko: "다이아", ar: "الجواهر", fr: "Gemmes", it: "Gemme", tr: "Elmas", ja: "ダイヤ", "zh-TW": "寶石" },
+    translations: { de: "Edelsteine", pl: "Kryształy", ko: "다이아", ar: "الجواهر", fr: "Gemmes", it: "Gemme", tr: "Elmas", ja: "ダイヤ", "zh-TW": "鑽石" },
     note: "Premium currency.",
   },
   {
@@ -183,7 +183,7 @@ export const GLOSSARY: GlossaryEntry[] = [
   },
   {
     term: "Gift code",
-    translations: { de: "Geschenkcode", pl: "Kod podarunkowy", ko: "교환 코드", ar: "رمز الهدية", fr: "Code cadeau", it: "Codice regalo", tr: "Hediye Kodu", ja: "交換コード", "zh-TW": "禮包碼" },
+    translations: { de: "Geschenkcode", pl: "Kod podarunkowy", ko: "교환 코드", ar: "رمز الهدية", fr: "Code cadeau", it: "Codice regalo", tr: "Hediye Kodu", ja: "交換コード", "zh-TW": "兌換碼" },
   },
   {
     term: "Forgehammer",
@@ -195,15 +195,15 @@ export const GLOSSARY: GlossaryEntry[] = [
   },
   {
     term: "Truegold",
-    translations: { de: "Echtgold", pl: "Adamantyt", ko: "순금", ar: "الذهب الحقيقي", fr: "Or Véritable", it: "Adamantio", tr: "Hasaltın", ja: "黄金", "zh-TW": "真金" },
+    translations: { de: "Echtgold", pl: "Adamantyt", ko: "순금", ar: "الذهب الحقيقي", fr: "Or Véritable", it: "Adamantio", tr: "Hasaltın", ja: "黄金", "zh-TW": "黃金" },
   },
   {
     term: "Tempered Truegold",
-    translations: { de: "Gehärtetes Echtgold", pl: "Oczyszczony Adamantyt", ko: "정제 순금", ar: "الذهب الحقيقي المُقسّى", fr: "Or Véritable Trempé", it: "Adamantio Temprato", tr: "Tavlı Hasaltın", ja: "精製黄金", "zh-TW": "淬鍊真金" },
+    translations: { de: "Gehärtetes Echtgold", pl: "Oczyszczony Adamantyt", ko: "정제 순금", ar: "الذهب الحقيقي المُقسّى", fr: "Or Véritable Trempé", it: "Adamantio Temprato", tr: "Tavlı Hasaltın", ja: "精製黄金", "zh-TW": "精煉黃金" },
   },
   {
     term: "Truegold Dust",
-    translations: { de: "Echtgold-Staub", pl: "Odłamki Adamantytu", ko: "순금 조각", ar: "غبار الذهب الحقيقي", fr: "Poussière d'Or Véritable", it: "Polvere di Adamantio", tr: "Hasaltın Tozu", ja: "黄金微粒子", "zh-TW": "真金粉塵" },
+    translations: { de: "Echtgold-Staub", pl: "Odłamki Adamantytu", ko: "순금 조각", ar: "غبار الذهب الحقيقي", fr: "Poussière d'Or Véritable", it: "Polvere di Adamantio", tr: "Hasaltın Tozu", ja: "黄金微粒子", "zh-TW": "黃金微粒" },
   },
   {
     term: "Alliance Auto-Help",
@@ -222,11 +222,11 @@ export const GLOSSARY: GlossaryEntry[] = [
   },
   {
     term: "Intel mission",
-    translations: { de: "Geheimdienst-Mission", pl: "Misja wywiadowcza", ko: "정보 이벤트", ar: "مهمة استخبارات", fr: "Mission de Renseignements", it: "Missione Intel", tr: "Bilgi Görevi", ja: "情報イベント", "zh-TW": "情報任務" },
+    translations: { de: "Geheimdienst-Mission", pl: "Misja wywiadowcza", ko: "정보 이벤트", ar: "مهمة استخبارات", fr: "Mission de Renseignements", it: "Missione Intel", tr: "Bilgi Görevi", ja: "情報イベント", "zh-TW": "情報事件" },
   },
   {
     term: "Governor Charm",
-    translations: { de: "Gouverneur Talisman", pl: "Talizman Gubernatora", ko: "영주 보석", ar: "تميمة الحاكم", fr: "Talisman du Gouverneur", it: "Talismano Governatore", tr: "Vali Tılsımı", ja: "領主宝石", "zh-TW": "領主護符" },
+    translations: { de: "Gouverneur Talisman", pl: "Talizman Gubernatora", ko: "영주 보석", ar: "تميمة الحاكم", fr: "Talisman du Gouverneur", it: "Talismano Governatore", tr: "Vali Tılsımı", ja: "領主宝石", "zh-TW": "領主寶石" },
   },
   {
     term: "Governor Gear",
@@ -234,7 +234,7 @@ export const GLOSSARY: GlossaryEntry[] = [
   },
   {
     term: "Hero Roulette",
-    translations: { de: "Helden Roulette", pl: "Ruletka Bohaterów", ko: "영웅 룰렛", ar: "روليت الأبطال", fr: "Roulette des héros", it: "Roulette degli Eroi", tr: "Kahraman Ruleti", ja: "英雄ルーレット", "zh-TW": "英雄輪盤" },
+    translations: { de: "Helden Roulette", pl: "Ruletka Bohaterów", ko: "영웅 룰렛", ar: "روليت الأبطال", fr: "Roulette des héros", it: "Roulette degli Eroi", tr: "Kahraman Ruleti", ja: "英雄ルーレット", "zh-TW": "英雄轉盤" },
   },
   {
     term: "Hero Shard",
@@ -242,11 +242,11 @@ export const GLOSSARY: GlossaryEntry[] = [
   },
   {
     term: "Widget",
-    translations: { de: "Element (Exklusive Ausrüstung)", pl: "Część (Ekskluzywny Ekwipunek)", ko: "부속품", ar: "أداة (Widget)", fr: "Composant (Équipement Exclusif)", it: "Gadget (Equipaggiamento Esclusivo)", tr: "Alet (Özel Donanım)", ja: "英雄専用装備対応パーツ", "zh-TW": "小工具" },
+    translations: { de: "Element (Exklusive Ausrüstung)", pl: "Część (Ekskluzywny Ekwipunek)", ko: "부속품", ar: "أداة (Widget)", fr: "Composant (Équipement Exclusif)", it: "Gadget (Equipaggiamento Esclusivo)", tr: "Alet (Özel Donanım)", ja: "英雄専用装備対応パーツ", "zh-TW": "英雄專屬裝備零件" },
   },
   {
     term: "Master Emblem",
-    translations: { de: "Meister-Emblem", pl: "Emblemat Mistrza", ko: "거장 배지", ar: "شعار المعلّم", fr: "Emblème d'expert", it: "Emblema Maestro", tr: "Usta Amblemi", ja: "マスターバッジ", "zh-TW": "大師徽章" },
+    translations: { de: "Meister-Emblem", pl: "Emblemat Mistrza", ko: "거장 배지", ar: "شعار المعلّم", fr: "Emblème d'expert", it: "Emblema Maestro", tr: "Usta Amblemi", ja: "マスターバッジ", "zh-TW": "大師徽記" },
   },
   {
     term: "Master's Manuscript",
@@ -254,7 +254,7 @@ export const GLOSSARY: GlossaryEntry[] = [
   },
   {
     term: "Taming Mark",
-    translations: { de: "Zähmungszeichen", pl: "Znak oswajania", ko: "훈련 기록", ar: "علامة الترويض", fr: "Marque de Dressage", it: "Marchio del Domatore", tr: "Evcilleştirme İşareti", ja: "調教印", "zh-TW": "馴獸印記" },
+    translations: { de: "Zähmungszeichen", pl: "Znak oswajania", ko: "훈련 기록", ar: "علامة الترويض", fr: "Marque de Dressage", it: "Marchio del Domatore", tr: "Evcilleştirme İşareti", ja: "調教印", "zh-TW": "馴化印記" },
     note: "Pet upgrade item.",
   },
   {
@@ -279,21 +279,21 @@ export const GLOSSARY: GlossaryEntry[] = [
   },
   {
     term: "State Medal",
-    translations: { de: "Medaille", pl: "Medal", ko: "훈장", ar: "وسام الدولة", fr: "Médaille", it: "Medaglia", tr: "Madalya", ja: "メダル", "zh-TW": "國家勳章" },
+    translations: { de: "Medaille", pl: "Medal", ko: "훈장", ar: "وسام الدولة", fr: "Médaille", it: "Medaglia", tr: "Madalya", ja: "メダル", "zh-TW": "勳章" },
   },
   {
     term: "Shield",
-    translations: { de: "Schild", pl: "Tarcza", ko: "보호막", ar: "الدرع", fr: "Bouclier", it: "Scudo", tr: "Kalkan", ja: "シールド", "zh-TW": "護盾" },
+    translations: { de: "Schild", pl: "Tarcza", ko: "보호막", ar: "الدرع", fr: "Bouclier", it: "Scudo", tr: "Kalkan", ja: "シールド", "zh-TW": "防護罩" },
     note: "Protection that prevents attacks on a town (\"shield up\").",
   },
   {
     term: "Minister",
-    translations: { de: "Minister", pl: "Minister", ko: "관료", ar: "الوزير", fr: "Ministre", it: "Ministro", tr: "Bakan", ja: "官員", "zh-TW": "大臣" },
+    translations: { de: "Minister", pl: "Minister", ko: "관료", ar: "الوزير", fr: "Ministre", it: "Ministro", tr: "Bakan", ja: "官員", "zh-TW": "官員" },
     note: "Appointed kingdom position with buffs during KvK.",
   },
   {
     term: "Transfer",
-    translations: { de: "Transfer", pl: "Transfer", ko: "이민", ar: "الانتقال", fr: "Transfert", it: "Trasferimento", tr: "Transfer", ja: "移民", "zh-TW": "轉移" },
+    translations: { de: "Transfer", pl: "Transfer", ko: "이민", ar: "الانتقال", fr: "Transfert", it: "Trasferimento", tr: "Transfer", ja: "移民", "zh-TW": "移民" },
     note: "Moving a player to another kingdom.",
   },
   {
@@ -308,7 +308,7 @@ export const GLOSSARY: GlossaryEntry[] = [
   },
   {
     term: "Castle Battle",
-    translations: { de: "Schlacht um das Schloss", pl: "Bitwa o Zamek", ko: "캐슬 전투", ar: "معركة القلعة", fr: "Bataille du château", it: "Battaglia del Castello", tr: "Şato Savaşı", ja: "王城決戦", "zh-TW": "城堡戰" },
+    translations: { de: "Schlacht um das Schloss", pl: "Bitwa o Zamek", ko: "캐슬 전투", ar: "معركة القلعة", fr: "Bataille du château", it: "Battaglia del Castello", tr: "Şato Savaşı", ja: "王城決戦", "zh-TW": "決戰王城" },
     note: "The fight for the castle on KvK battle day.",
   },
   {
@@ -318,7 +318,7 @@ export const GLOSSARY: GlossaryEntry[] = [
   },
   {
     term: "Troop Ratio",
-    translations: { de: "Truppenrate", pl: "Wskaźnik oddziałów", ko: "병사 비율", ar: "نسبة توزيع القوات", fr: "Taux de Troupes", it: "Rateo truppe", tr: "Birlik Oranı", ja: "兵士比率", "zh-TW": "兵力比例" },
+    translations: { de: "Truppenrate", pl: "Wskaźnik oddziałów", ko: "병사 비율", ar: "نسبة توزيع القوات", fr: "Taux de Troupes", it: "Rateo truppe", tr: "Birlik Oranı", ja: "兵士比率", "zh-TW": "士兵比例" },
     note: "The in-game preset feature where formations are saved.",
   },
   {
@@ -341,7 +341,7 @@ export const GLOSSARY: GlossaryEntry[] = [
   },
   {
     term: "Deployment Capacity",
-    translations: { de: "Kapazität des Einsatzes", pl: "Limit rozmieszczanych wojsk", ko: "출정 부대 수용량", ar: "سعة الانتشار", fr: "Capacité de déploiement", it: "Capacità Schieramento Truppe", tr: "Birlik Kapasitesi", ja: "出征部隊容量", "zh-TW": "出征容量" },
+    translations: { de: "Kapazität des Einsatzes", pl: "Limit rozmieszczanych wojsk", ko: "출정 부대 수용량", ar: "سعة الانتشار", fr: "Capacité de déploiement", it: "Capacità Schieramento Truppe", tr: "Birlik Kapasitesi", ja: "出征部隊容量", "zh-TW": "出征部隊容量" },
     note: "A buff that lets a player send more troops.",
   },
 ];
