@@ -54,7 +54,7 @@ export const GLOSSARY: GlossaryEntry[] = [
   },
   {
     term: "Bear Hunt",
-    translations: { de: "Bärenjagd", pl: "Polowanie na niedźwiedzia", ko: "곰 사냥", ar: "صيد الدب", fr: "Chasse à l'ours", it: "Caccia all'Orso", tr: "Ayı Avı", ja: "クマ狩り", "zh-TW": "獵熊" },
+    translations: { de: "Bärenjagd", pl: "Polowanie na niedźwiedzie", ko: "곰 사냥", ar: "صيد الدب", fr: "Chasse à l'ours", it: "Caccia all'Orso", tr: "Ayı Avı", ja: "クマ狩り", "zh-TW": "獵熊" },
     note: "Alliance rally event against a bear.",
   },
   {
@@ -64,16 +64,16 @@ export const GLOSSARY: GlossaryEntry[] = [
   },
   {
     term: "Swordland Showdown",
-    translations: { de: "Schwertland-Showdown", pl: "Starcie w Krainie Mieczy", ko: "검의 땅 결전", ar: "مواجهة أرض السيوف", fr: "Choc du Glaive", it: "Resa dei conti di Spadalandia", tr: "Kılıç Diyarı Hesaplaşması", ja: "ソードランド決戦", "zh-TW": "劍境對決" },
+    translations: { de: "Schwertland-Showdown", pl: "Rozgrywka w Krainie Mieczy", ko: "검의 땅 결전", ar: "مواجهة أرض السيوف", fr: "Choc du Glaive", it: "Resa dei conti di Spadalandia", tr: "Kılıç Diyarı Hesaplaşması", ja: "ソードランド決戦", "zh-TW": "劍境對決" },
     note: "Cross-kingdom alliance battle.",
   },
   {
     term: "Alliance Championship",
-    translations: { de: "Allianzmeisterschaft", pl: "Mistrzostwa Sojuszy", ko: "연맹 챔피언십", ar: "بطولة التحالفات", fr: "Championnat de l'Alliance", it: "Campionato dell'Alleanza", tr: "İttifak Şampiyonası", ja: "同盟チャンピオンシップ", "zh-TW": "聯盟錦標賽" },
+    translations: { de: "Allianzmeisterschaft", pl: "Mistrzostwa Sojuszu", ko: "연맹 챔피언십", ar: "بطولة التحالفات", fr: "Championnat de l'Alliance", it: "Campionato dell'Alleanza", tr: "İttifak Şampiyonası", ja: "同盟チャンピオンシップ", "zh-TW": "聯盟錦標賽" },
   },
   {
     term: "Kingdom of Power",
-    translations: { de: "Königreich der Macht", pl: "Królestwo Potęgi", ko: "권력의 왕국", ar: "مملكة القوة", fr: "Royaume au Pouvoir", it: "Regno del Potere", tr: "Güç Krallığı", ja: "力の王国", "zh-TW": "強權王國" },
+    translations: { de: "Königreich der Macht", pl: "Królestwo Siły", ko: "권력의 왕국", ar: "مملكة القوة", fr: "Royaume au Pouvoir", it: "Regno del Potere", tr: "Güç Krallığı", ja: "力の王国", "zh-TW": "強權王國" },
     note: "The official name of the KvK event.",
   },
   {
@@ -174,7 +174,7 @@ export const GLOSSARY: GlossaryEntry[] = [
   },
   {
     term: "Gems",
-    translations: { de: "Edelsteine", pl: "Klejnoty", ko: "보석", ar: "الجواهر", fr: "Gemmes", it: "Gemme", tr: "Mücevher", ja: "ジェム", "zh-TW": "寶石" },
+    translations: { de: "Edelsteine", pl: "Kryształy", ko: "보석", ar: "الجواهر", fr: "Gemmes", it: "Gemme", tr: "Mücevher", ja: "ジェム", "zh-TW": "寶石" },
     note: "Premium currency.",
   },
   {
@@ -187,23 +187,23 @@ export const GLOSSARY: GlossaryEntry[] = [
   },
   {
     term: "Forgehammer",
-    translations: { de: "Schmiedehammer", pl: "Młot kowalski", ko: "단조 망치", ar: "مطرقة الحدادة", fr: "Marteau de forge", it: "Martello da Forgia", tr: "Demirci Çekici", ja: "鍛造ハンマー", "zh-TW": "鍛造錘" },
+    translations: { de: "Schmiedehammer", pl: "Młot Kuźniczy", ko: "단조 망치", ar: "مطرقة الحدادة", fr: "Marteau de forge", it: "Martello da Forgia", tr: "Demirci Çekici", ja: "鍛造ハンマー", "zh-TW": "鍛造錘" },
   },
   {
     term: "Mithril",
-    translations: { de: "Mithril", pl: "Mithril", ko: "미스릴", ar: "الميثريل", fr: "Mithril", it: "Mithril", tr: "Mithril", ja: "ミスリル", "zh-TW": "秘銀" },
+    translations: { de: "Mithril", pl: "Mitryl", ko: "미스릴", ar: "الميثريل", fr: "Mithril", it: "Mithril", tr: "Mithril", ja: "ミスリル", "zh-TW": "秘銀" },
   },
   {
     term: "Truegold",
-    translations: { de: "Echtgold", pl: "Truegold", ko: "트루골드", ar: "الذهب الحقيقي", fr: "Or Véritable", it: "Adamantio", tr: "Truegold", ja: "トゥルーゴールド", "zh-TW": "真金" },
+    translations: { de: "Echtgold", pl: "Adamantyt", ko: "트루골드", ar: "الذهب الحقيقي", fr: "Or Véritable", it: "Adamantio", tr: "Truegold", ja: "トゥルーゴールド", "zh-TW": "真金" },
   },
   {
     term: "Tempered Truegold",
-    translations: { de: "Gehärtetes Echtgold", pl: "hartowany Truegold", ko: "강화 트루골드", ar: "الذهب الحقيقي المُقسّى", fr: "Or Véritable Trempé", it: "Adamantio Temprato", tr: "Sertleştirilmiş Truegold", ja: "強化トゥルーゴールド", "zh-TW": "淬鍊真金" },
+    translations: { de: "Gehärtetes Echtgold", pl: "Oczyszczony Adamantyt", ko: "강화 트루골드", ar: "الذهب الحقيقي المُقسّى", fr: "Or Véritable Trempé", it: "Adamantio Temprato", tr: "Sertleştirilmiş Truegold", ja: "強化トゥルーゴールド", "zh-TW": "淬鍊真金" },
   },
   {
     term: "Truegold Dust",
-    translations: { de: "Echtgold-Staub", pl: "Pył Truegold", ko: "트루골드 가루", ar: "غبار الذهب الحقيقي", fr: "Poussière d'Or Véritable", it: "Polvere di Adamantio", tr: "Truegold Tozu", ja: "トゥルーゴールドの粉", "zh-TW": "真金粉塵" },
+    translations: { de: "Echtgold-Staub", pl: "Odłamki Adamantytu", ko: "트루골드 가루", ar: "غبار الذهب الحقيقي", fr: "Poussière d'Or Véritable", it: "Polvere di Adamantio", tr: "Truegold Tozu", ja: "トゥルーゴールドの粉", "zh-TW": "真金粉塵" },
   },
   {
     term: "Alliance Auto-Help",
@@ -226,31 +226,31 @@ export const GLOSSARY: GlossaryEntry[] = [
   },
   {
     term: "Governor Charm",
-    translations: { de: "Gouverneur Talisman", pl: "Amulet gubernatora", ko: "영주 부적", ar: "تميمة الحاكم", fr: "Talisman du Gouverneur", it: "Talismano Governatore", tr: "Vali Tılsımı", ja: "領主のお守り", "zh-TW": "領主護符" },
+    translations: { de: "Gouverneur Talisman", pl: "Talizman Gubernatora", ko: "영주 부적", ar: "تميمة الحاكم", fr: "Talisman du Gouverneur", it: "Talismano Governatore", tr: "Vali Tılsımı", ja: "領主のお守り", "zh-TW": "領主護符" },
   },
   {
     term: "Governor Gear",
-    translations: { de: "Gouverneur-Ausrüstung", pl: "Ekwipunek gubernatora", ko: "영주 장비", ar: "عتاد الحاكم", fr: "Équipement du Gouverneur", it: "Equipaggiamento Governatore", tr: "Vali Teçhizatı", ja: "領主装備", "zh-TW": "領主裝備" },
+    translations: { de: "Gouverneur-Ausrüstung", pl: "Ekwipunek Gubernatora", ko: "영주 장비", ar: "عتاد الحاكم", fr: "Équipement du Gouverneur", it: "Equipaggiamento Governatore", tr: "Vali Teçhizatı", ja: "領主装備", "zh-TW": "領主裝備" },
   },
   {
     term: "Hero Roulette",
-    translations: { de: "Helden Roulette", pl: "Ruletka bohaterów", ko: "영웅 룰렛", ar: "روليت الأبطال", fr: "Roulette des héros", it: "Roulette degli Eroi", tr: "Kahraman Ruleti", ja: "ヒーロールーレット", "zh-TW": "英雄輪盤" },
+    translations: { de: "Helden Roulette", pl: "Ruletka Bohaterów", ko: "영웅 룰렛", ar: "روليت الأبطال", fr: "Roulette des héros", it: "Roulette degli Eroi", tr: "Kahraman Ruleti", ja: "ヒーロールーレット", "zh-TW": "英雄輪盤" },
   },
   {
     term: "Hero Shard",
-    translations: { de: "Helden Fragmente", pl: "Odłamek bohatera", ko: "영웅 조각", ar: "شظية البطل", fr: "Fragment de héros", it: "Frammento di Eroe", tr: "Kahraman Parçası", ja: "ヒーローの欠片", "zh-TW": "英雄碎片" },
+    translations: { de: "Helden Fragmente", pl: "Fragment Bohatera", ko: "영웅 조각", ar: "شظية البطل", fr: "Fragment de héros", it: "Frammento di Eroe", tr: "Kahraman Parçası", ja: "ヒーローの欠片", "zh-TW": "英雄碎片" },
   },
   {
     term: "Widget",
-    translations: { de: "Element (Exklusive Ausrüstung)", pl: "Widżet", ko: "위젯", ar: "أداة (Widget)", fr: "Composant (Équipement Exclusif)", it: "Gadget (Equipaggiamento Esclusivo)", tr: "Widget", ja: "ウィジェット", "zh-TW": "小工具" },
+    translations: { de: "Element (Exklusive Ausrüstung)", pl: "Część (Ekskluzywny Ekwipunek)", ko: "위젯", ar: "أداة (Widget)", fr: "Composant (Équipement Exclusif)", it: "Gadget (Equipaggiamento Esclusivo)", tr: "Widget", ja: "ウィジェット", "zh-TW": "小工具" },
   },
   {
     term: "Master Emblem",
-    translations: { de: "Meister-Emblem", pl: "Emblemat mistrza", ko: "마스터 엠블럼", ar: "شعار المعلّم", fr: "Emblème d'expert", it: "Emblema Maestro", tr: "Usta Amblemi", ja: "マスターエンブレム", "zh-TW": "大師徽章" },
+    translations: { de: "Meister-Emblem", pl: "Emblemat Mistrza", ko: "마스터 엠블럼", ar: "شعار المعلّم", fr: "Emblème d'expert", it: "Emblema Maestro", tr: "Usta Amblemi", ja: "マスターエンブレム", "zh-TW": "大師徽章" },
   },
   {
     term: "Master's Manuscript",
-    translations: { de: "Meister-Manuskript", pl: "Manuskrypt mistrza", ko: "마스터의 원고", ar: "مخطوطة المعلّم", fr: "Manuscrit d'expert", it: "Manoscritto del Maestro", tr: "Ustanın El Yazması", ja: "マスターの写本", "zh-TW": "大師手稿" },
+    translations: { de: "Meister-Manuskript", pl: "Manuskrypt Mistrza", ko: "마스터의 원고", ar: "مخطوطة المعلّم", fr: "Manuscrit d'expert", it: "Manoscritto del Maestro", tr: "Ustanın El Yazması", ja: "マスターの写本", "zh-TW": "大師手稿" },
   },
   {
     term: "Taming Mark",
@@ -279,7 +279,7 @@ export const GLOSSARY: GlossaryEntry[] = [
   },
   {
     term: "State Medal",
-    translations: { de: "Medaille", pl: "Medal Państwowy", ko: "국가 메달", ar: "وسام الدولة", fr: "Médaille", it: "Medaglia", tr: "Devlet Madalyası", ja: "国家勲章", "zh-TW": "國家勳章" },
+    translations: { de: "Medaille", pl: "Medal", ko: "국가 메달", ar: "وسام الدولة", fr: "Médaille", it: "Medaglia", tr: "Devlet Madalyası", ja: "国家勲章", "zh-TW": "國家勳章" },
   },
   {
     term: "Shield",
@@ -318,7 +318,7 @@ export const GLOSSARY: GlossaryEntry[] = [
   },
   {
     term: "Troop Ratio",
-    translations: { de: "Truppenrate", pl: "Proporcje wojsk", ko: "병력 비율", ar: "نسبة توزيع القوات", fr: "Taux de Troupes", it: "Rateo truppe", tr: "Birlik Oranı", ja: "兵種比率", "zh-TW": "兵力比例" },
+    translations: { de: "Truppenrate", pl: "Wskaźnik oddziałów", ko: "병력 비율", ar: "نسبة توزيع القوات", fr: "Taux de Troupes", it: "Rateo truppe", tr: "Birlik Oranı", ja: "兵種比率", "zh-TW": "兵力比例" },
     note: "The in-game preset feature where formations are saved.",
   },
   {
@@ -341,7 +341,7 @@ export const GLOSSARY: GlossaryEntry[] = [
   },
   {
     term: "Deployment Capacity",
-    translations: { de: "Kapazität des Einsatzes", pl: "Pojemność rozmieszczenia", ko: "배치 수용량", ar: "سعة الانتشار", fr: "Capacité de déploiement", it: "Capacità Schieramento Truppe", tr: "Konuşlandırma Kapasitesi", ja: "出撃上限", "zh-TW": "出征容量" },
+    translations: { de: "Kapazität des Einsatzes", pl: "Limit rozmieszczanych wojsk", ko: "배치 수용량", ar: "سعة الانتشار", fr: "Capacité de déploiement", it: "Capacità Schieramento Truppe", tr: "Konuşlandırma Kapasitesi", ja: "出撃上限", "zh-TW": "出征容量" },
     note: "A buff that lets a player send more troops.",
   },
 ];
