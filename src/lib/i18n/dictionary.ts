@@ -1,4 +1,5 @@
 import type { UiKey } from "@/content/seed/ui-strings";
+import { type Localized, pick } from "./localized";
 
 /**
  * All interface strings for one locale. Serialisable — safe to pass from
@@ -35,6 +36,20 @@ export function pickDictionary(dictionary: Dictionary, prefixes: readonly string
   const picked = {} as Dictionary;
   for (const key of Object.keys(dictionary) as UiKey[]) if (coversKey(prefixes, key)) picked[key] = dictionary[key];
   return picked;
+}
+
+/**
+ * One language out of the stored interface strings: key → text, with `pick`'s
+ * fallback to English. A key without any text is left out, so the bundled text
+ * takes over. This is what the cached loader keeps, one language at a time.
+ */
+export function uiTextsFor(rows: ReadonlyArray<{ key: string; text: Localized }>, locale: string): Record<string, string> {
+  const texts: Record<string, string> = {};
+  for (const row of rows) {
+    const text = pick(row.text, locale);
+    if (text) texts[row.key] = text;
+  }
+  return texts;
 }
 
 /** Replace `{name}` placeholders in a string with the values given; any other name, `{constructor}` included, stays as it is. */

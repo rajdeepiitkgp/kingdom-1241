@@ -1,6 +1,7 @@
 import { cacheLife, cacheTag } from "next/cache";
 import { buildSeedContent, SEED_LANGUAGES, SEED_SETTINGS } from "@/content/seed";
 import { giftCodeState } from "@/lib/gift-codes/sync-plan";
+import { uiTextsFor } from "@/lib/i18n/dictionary";
 import { getLanguageInfo, type SiteLanguage } from "@/lib/i18n/languages";
 import { createLogger } from "@/lib/log";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -124,21 +125,42 @@ export async function getSettings(): Promise<SiteSettings> {
   }
 }
 
-export async function getUiStrings(): Promise<UiString[]> {
+/** Rows per request when reading `ui_strings`: PostgREST answers at most 1000 rows at once. */
+const UI_STRINGS_PAGE = 1000;
+
+/**
+ * The interface texts of ONE language, key → text (English where the language
+ * has none; keys the database lacks are left out and come from the bundle).
+ *
+ * One language per cache entry on purpose: a partially prerendered page keeps
+ * the result of every cached loader it used in its saved state, once per page
+ * and language. With the whole table in every language that was about 450 KB
+ * on each such page, three quarters of all ISR writes and of a deploy's size.
+ */
+export async function getUiTexts(locale: string): Promise<Record<string, string>> {
   "use cache";
   cacheLife("content");
   cacheTag(CACHE_TAGS.all, CACHE_TAGS.uiStrings);
 
-  if (!isSupabaseConfigured()) return buildSeedContent().uiStrings;
+  if (!isSupabaseConfigured()) return uiTextsFor(buildSeedContent().uiStrings, locale);
   try {
     const supabase = createPublicClient()!;
-    const { data, error } = await supabase.from("ui_strings").select("key, text");
-    if (error) throw error;
-    if (!data || data.length === 0) return buildSeedContent().uiStrings;
-    return data.map(mapUiString);
+    const rows: UiString[] = [];
+    for (let from = 0; ; from += UI_STRINGS_PAGE) {
+      const { data, error } = await supabase
+        .from("ui_strings")
+        .select("key, text")
+        .order("key")
+        .range(from, from + UI_STRINGS_PAGE - 1);
+      if (error) throw error;
+      rows.push(...(data ?? []).map(mapUiString));
+      if (!data || data.length < UI_STRINGS_PAGE) break;
+    }
+    if (rows.length === 0) return uiTextsFor(buildSeedContent().uiStrings, locale);
+    return uiTextsFor(rows, locale);
   } catch (error) {
     logFallback("ui strings", error);
-    return buildSeedContent().uiStrings;
+    return uiTextsFor(buildSeedContent().uiStrings, locale);
   }
 }
 

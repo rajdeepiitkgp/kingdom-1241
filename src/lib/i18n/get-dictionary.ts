@@ -1,6 +1,6 @@
 import { withReviewed } from "@/content/seed/ui-reviewed";
 import { UI_KEYS, UI_STRINGS } from "@/content/seed/ui-strings";
-import { getUiStrings } from "@/lib/data";
+import { getUiTexts } from "@/lib/data";
 import { type Dictionary, pickDictionary } from "./dictionary";
 import { pick } from "./localized";
 
@@ -13,12 +13,10 @@ export type { Dictionary } from "./dictionary";
  * checked by tests/architecture/page-strings.test.ts.
  */
 export async function getDictionary(locale: string, prefixes?: readonly string[]): Promise<Dictionary> {
-  const rows = await getUiStrings();
-  const byKey = new Map(rows.map((row) => [row.key, row.text]));
+  const texts = await getUiTexts(locale);
   const dictionary = {} as Dictionary;
   for (const key of UI_KEYS) {
-    const fromDb = pick(byKey.get(key), locale);
-    dictionary[key] = fromDb || pick(withReviewed(key, UI_STRINGS[key]), locale);
+    dictionary[key] = texts[key] || pick(withReviewed(key, UI_STRINGS[key]), locale);
   }
   return prefixes ? pickDictionary(dictionary, prefixes) : dictionary;
 }

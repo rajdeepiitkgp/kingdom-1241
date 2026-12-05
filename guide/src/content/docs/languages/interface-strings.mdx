@@ -51,11 +51,13 @@ Keys are dotted names. The first part is a namespace (`nav`, `kvk`, `prep`), whi
 `getDictionary(locale)` runs on the server. For every key it takes the table's text (the visitor's language, else the table's English) and, when the table has nothing for the key, the bundled text:
 
 ```ts
+const texts = await getUiTexts(locale);
 for (const key of UI_KEYS) {
-  const fromDb = pick(byKey.get(key), locale);
-  dictionary[key] = fromDb || pick(withReviewed(key, UI_STRINGS[key]), locale);
+  dictionary[key] = texts[key] || pick(withReviewed(key, UI_STRINGS[key]), locale);
 }
 ```
+
+`getUiTexts(locale)` is the cached loader. It reads the table (a thousand rows at a time, the most the database answers at once) and keeps one language of it, already with the fallback to the table's English. Keeping one language matters for the site's page-rebuild allowance: see "The copy nobody had asked for" in [ISR writes](/kingdom-1241/caching/isr-writes/).
 
 Two consequences follow from that one line:
 
