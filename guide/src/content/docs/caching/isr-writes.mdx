@@ -53,6 +53,7 @@ A timer and an event are two ways to keep a cache fresh. If you have reliable ev
 | Rebuild Home only when the gift-code plan changed something | `/api/gift-codes/sync` | Twenty-four checks a day, a rebuild only on news. |
 | The live check answers link prefetches itself | `e2e/live/` | A robot's visit no longer rebuilds every linked page. |
 | A page gets a slice of the interface strings | `getDictionary(locale, PAGE_STRINGS)` | Each stored page is smaller. |
+| The cached loader keeps one language of the interface strings | `getUiTexts(locale)` | The saved state of a partly prerendered page no longer holds the whole table in every language: one build went from about 47,000 write units to about 16,600. |
 
 ### The daily refresh needs a partner
 
@@ -78,6 +79,18 @@ Next.js prefetches the pages behind the links in view, so a tap feels instant. T
 
 The dictionary of interface strings travels inside every page's payload. Pages now receive only the keys they use (a list of prefixes at the top of each page file) instead of all of them. The code comments justify this by payload size: most pages use a few dozen keys. How Vercel counts a large page against the allowance is on its pricing page; this guide doesn't state it.
 
+### The copy nobody had asked for
+
+In December 2026 the owner wanted to go back to Vercel's free plan, and a month of the site ran close to its 200,000 write units. Measuring one local build explained it. A page with a part that is filled in at request time (every admin page, every KvK page, a Rally Sync room, a guide) is stored with a *saved state*: what the server needs to finish the page later. That state includes the result of every cached loader the page used.
+
+One of those loaders returned the whole `ui_strings` table, every key in every language. So each such page, in each language, carried its own copy of all interface strings: about 450 KB, three quarters of everything a build wrote. The slices from the section above only cut what goes to the browser; the saved copy was still whole.
+
+The loader is now `getUiTexts(locale)`: it reads the table and keeps one language (English where that language has no text), so the cache holds one small entry per language. The same build wrote about 16,600 units instead of about 47,000.
+
+<Aside type="tip" title="The rule that follows">
+What a cached loader returns is stored again with every partly prerendered page that calls it. A loader for such pages returns what one page in one language needs, not a table.
+</Aside>
+
 ## Where to look in the code
 
 - <CodeLink path="next.config.ts" />: the `content` profile and the comment with the numbers.
@@ -86,6 +99,7 @@ The dictionary of interface strings travels inside every page's payload. Pages n
 - <CodeLink path="src/app/api/gift-codes/sync/route.ts" />: the two `revalidateTag` lines, each behind an `if`.
 - <CodeLink path="e2e/live/smoke.spec.ts" />: the header comment about prefetches and ISR writes.
 - <CodeLink path="src/lib/i18n/dictionary.ts" />: `pickDictionary`, the slice.
+- <CodeLink path="src/lib/data/index.ts" />: `getUiTexts` and the comment on why it keeps one language.
 
 <TryIt>
 1. Open <CodeLink path="next.config.ts" /> and read the comment above `content`. Then do the arithmetic yourself: how many five-minute periods are in a day, and in a week?
