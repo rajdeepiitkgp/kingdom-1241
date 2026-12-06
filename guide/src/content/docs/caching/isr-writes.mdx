@@ -54,6 +54,7 @@ A timer and an event are two ways to keep a cache fresh. If you have reliable ev
 | The live check answers link prefetches itself | `e2e/live/` | A robot's visit no longer rebuilds every linked page. |
 | A page gets a slice of the interface strings | `getDictionary(locale, PAGE_STRINGS)` | Each stored page is smaller. |
 | The cached loader keeps one language of the interface strings | `getUiTexts(locale)` | The saved state of a partly prerendered page no longer holds the whole table in every language: one build went from about 47,000 write units to about 16,600. |
+| The admin area is built in English only | `generateStaticParams` in `admin/layout.tsx`, `adminAddressFor` in the proxy | One copy of each admin page instead of one per language: the same build went from about 16,600 write units to about 8,800. |
 
 ### The daily refresh needs a partner
 
@@ -86,6 +87,8 @@ In December 2026 the owner wanted to go back to Vercel's free plan, and a month 
 One of those loaders returned the whole `ui_strings` table, every key in every language. So each such page, in each language, carried its own copy of all interface strings: about 450 KB, three quarters of everything a build wrote. The slices from the section above only cut what goes to the browser; the saved copy was still whole.
 
 The loader is now `getUiTexts(locale)`: it reads the table and keeps one language (English where that language has no text), so the cache holds one small entry per language. The same build wrote about 16,600 units instead of about 47,000.
+
+The second largest part was the admin area: English only, yet built once for each of the ten site languages. It is now built for English alone, and its addresses in other languages lead there. That halved the build again, to about 8,800 units.
 
 <Aside type="tip" title="The rule that follows">
 What a cached loader returns is stored again with every partly prerendered page that calls it. A loader for such pages returns what one page in one language needs, not a table.

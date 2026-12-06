@@ -60,12 +60,17 @@ const step = (target: string | null, title: string, body: string) => ({ target, 
 export const ADMIN_TOURS: Record<AdminPage, Tour> = {
   overview: {
     id: "admin-overview",
-    version: 5,
+    version: 6,
     steps: [
       step(
         null,
         "Welcome to the admin area",
         "This is the council's tool: battle plans with their leader and commander pages, player feedback, Rally Sync rooms, the announcements, events and gift codes on Home, the rules and guides pages, and each alliance's page. This guide shows where everything is; every admin page has its own guide for the details.",
+      ),
+      step(
+        null,
+        "The admin area is in English",
+        "Every admin page is written in English, and what you type here is English too: the site translates it for players. If you read another language more easily, let your browser translate these pages. Most browsers offer it by themselves on an English page; if yours does not, look for Translate in the browser's menu.",
       ),
       step(
         "admin-role",
