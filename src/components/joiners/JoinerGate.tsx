@@ -23,7 +23,7 @@ import { JoinerSurvey } from "./JoinerSurvey";
  * is open. The plan's password never reaches a component.
  */
 export async function JoinerGate({ dict, locale }: { dict: Dictionary; locale: string }) {
-  const access = await joinerAccess();
+  const access = await joinerAccess(locale);
   if (!access.battle) return <Note text={dict["joiners.none"]} />;
   if (!access.unlocked) return <UnlockCard dict={dict} />;
 

@@ -11,7 +11,7 @@ import { UnlockCard } from "./UnlockCard";
  * <Suspense>). The password is stripped before the page data reaches a component.
  */
 export async function ChecklistGate({ dict, locale }: { dict: Dictionary; locale: string }) {
-  const [plan, cookieStore] = await Promise.all([getActiveChecklistPlan(), cookies()]);
+  const [plan, cookieStore] = await Promise.all([getActiveChecklistPlan(locale), cookies()]);
 
   if (!plan) {
     return (

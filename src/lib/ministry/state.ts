@@ -67,8 +67,8 @@ export function openDays(round: MinistryRound, now: Date): ScoringDay[] {
   return round.sections.filter(({ day }) => sectionState(now, round.deadlines[day] as Date) === "open").map(({ day }) => day);
 }
 
-/** The visitor has the battle plan unlocked (the cookie every player has). Reads the request: behind Suspense or in an action. */
-export async function ministryUnlocked(): Promise<{ plan: boolean; unlocked: boolean }> {
-  const [plan, store] = await Promise.all([getActiveKvkPlan(), cookies()]);
+/** The visitor has the battle plan unlocked (the cookie every player has). Reads the request: behind Suspense or in an action. A page passes its language, so its cached plan holds that language only (see `forLocale`); an action passes none. */
+export async function ministryUnlocked(locale?: string): Promise<{ plan: boolean; unlocked: boolean }> {
+  const [plan, store] = await Promise.all([getActiveKvkPlan(locale), cookies()]);
   return { plan: plan !== null, unlocked: plan !== null && isValidKvkToken(store.get(KVK_COOKIE)?.value, plan.id, plan.password) };
 }

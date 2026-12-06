@@ -19,7 +19,7 @@ import { PrepUnlock } from "./PrepUnlock";
  * nothing to unlock against.
  */
 export async function PrepGate({ dict, locale }: { dict: Dictionary; locale: string }) {
-  const [plan, cookieStore] = await Promise.all([getActiveKvkPlan(), cookies()]);
+  const [plan, cookieStore] = await Promise.all([getActiveKvkPlan(locale), cookies()]);
   const unlocked = plan !== null && isValidKvkToken(cookieStore.get(KVK_COOKIE)?.value, plan.id, plan.password);
 
   if (!unlocked) {

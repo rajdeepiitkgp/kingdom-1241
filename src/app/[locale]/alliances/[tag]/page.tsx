@@ -47,7 +47,7 @@ export default function AlliancePage(props: Props) {
  */
 async function AllianceArticle({ params }: Pick<Props, "params">) {
   const [{ tag: segment }, locale] = await Promise.all([params, rootLocale()]);
-  const [dict, alliances, guides, sections] = await Promise.all([getDictionary(locale, PAGE_STRINGS), getAlliances(), getGuides(), getGuideSections()]);
+  const [dict, alliances, guides, sections] = await Promise.all([getDictionary(locale, PAGE_STRINGS), getAlliances(), getGuides(locale), getGuideSections(locale)]);
   const tag = tagFromSegment(segment);
   const index = alliances.findIndex((a) => a.tag === tag);
   if (index < 0) notFound();

@@ -43,9 +43,9 @@ export interface JoinerAccess {
   unlocked: boolean;
 }
 
-/** Reads the request: behind Suspense or in an action. */
-export async function joinerAccess(): Promise<JoinerAccess> {
-  const [plan, store] = await Promise.all([getActiveKvkPlan(), cookies()]);
+/** Reads the request: behind Suspense or in an action. A page passes its language, so its cached plan holds that language only (see `forLocale`); an action passes none. */
+export async function joinerAccess(locale?: string): Promise<JoinerAccess> {
+  const [plan, store] = await Promise.all([getActiveKvkPlan(locale), cookies()]);
   if (!plan) return { battle: null, unlocked: false };
   return {
     battle: { planId: plan.id, eventType: plan.eventType, title: plan.title, battleAt: plan.battleAt, battleEndAt: plan.battleEndAt },

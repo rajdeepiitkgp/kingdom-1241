@@ -15,8 +15,9 @@ export interface RetroAccess {
   unlocked: boolean;
 }
 
-export async function retroAccess(): Promise<RetroAccess | null> {
-  const [retro, activePlan, store] = await Promise.all([getOpenRetrospective(), getActiveKvkPlan(), cookies()]);
+/** A page passes its language, so its cached plan holds that language only (see `forLocale`); an action passes none. */
+export async function retroAccess(locale?: string): Promise<RetroAccess | null> {
+  const [retro, activePlan, store] = await Promise.all([getOpenRetrospective(), getActiveKvkPlan(locale), cookies()]);
   if (!retro) return null;
   const token = store.get(KVK_COOKIE)?.value;
   const unlocked =

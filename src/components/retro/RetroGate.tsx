@@ -19,7 +19,7 @@ import { RetroForm } from "./RetroForm";
  * password never reaches a component.
  */
 export async function RetroGate({ dict, locale }: { dict: Dictionary; locale: string }) {
-  const access = await retroAccess();
+  const access = await retroAccess(locale);
   if (!access) return <Note icon="📝" text={dict["retro.none"]} />;
   const { retro, unlocked } = access;
   if (!unlocked) return <UnlockCard dict={dict} />;

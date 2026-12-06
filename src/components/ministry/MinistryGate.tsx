@@ -21,7 +21,7 @@ import { MinistrySignup, type RoundView } from "./MinistrySignup";
  * are open. The plan's password never reaches a component.
  */
 export async function MinistryGate({ dict, locale }: { dict: Dictionary; locale: string }) {
-  const access = await ministryUnlocked();
+  const access = await ministryUnlocked(locale);
   if (!access.plan) return <Note text={dict["ministry.none"]} />;
   if (!access.unlocked) return <UnlockCard dict={dict} />;
 

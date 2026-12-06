@@ -26,7 +26,7 @@ export async function generateStaticParams() {
 
 export async function generateMetadata({ params }: PageProps<"/[locale]/guides/[slug]">): Promise<Metadata> {
   const [{ slug }, locale] = await Promise.all([params, rootLocale()]);
-  const guide = await getGuideBySlug(slug);
+  const guide = await getGuideBySlug(slug, locale);
   if (!guide) return {};
   return { title: pick(guide.title, locale), description: pick(guide.summary, locale) };
 }
@@ -41,7 +41,7 @@ export default function GuidePage(props: PageProps<"/[locale]/guides/[slug]">) {
 
 async function GuideArticle({ params }: Pick<PageProps<"/[locale]/guides/[slug]">, "params">) {
   const [{ slug }, locale] = await Promise.all([params, rootLocale()]);
-  const [dict, guide, events, sections, alliances] = await Promise.all([getDictionary(locale, PAGE_STRINGS), getGuideBySlug(slug), getEvents(), getGuideSections(), getAlliances()]);
+  const [dict, guide, events, sections, alliances] = await Promise.all([getDictionary(locale, PAGE_STRINGS), getGuideBySlug(slug, locale), getEvents(), getGuideSections(locale), getAlliances()]);
   if (!guide || !guide.published) notFound();
 
   const relatedEvents = events.filter((e) => e.guideSlug === guide.slug);
