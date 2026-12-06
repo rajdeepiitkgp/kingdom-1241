@@ -18,6 +18,18 @@ export function switchLocaleInUrl(location: { pathname: string; search: string; 
   return `${switchLocaleInPath(location.pathname, newLocale)}${location.search}${location.hash}`;
 }
 
+/**
+ * Where the language menu leads. A public page opens as the same page in the
+ * chosen language; the admin area exists in English only, so from there the
+ * choice opens the site's Home in that language (its own address in another
+ * language would only lead back to the English one).
+ */
+export function languageSwitchTarget(location: { pathname: string; search: string; hash: string }, newLocale: string): string {
+  const [current, area] = location.pathname.split("/").filter(Boolean);
+  if (area === "admin" && current !== newLocale) return localePath(newLocale);
+  return switchLocaleInUrl(location, newLocale);
+}
+
 /** The path without its locale prefix (`/en/guides/kvk` → `/guides/kvk`). */
 export function stripLocale(pathname: string): string {
   const segments = pathname.split("/").filter(Boolean);

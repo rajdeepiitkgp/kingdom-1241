@@ -93,6 +93,7 @@ Found by the browser suite and not fixed yet. Each has a decision pending; the t
 | SITE-15 | Every public page sends only the interface strings its code can reach (the slice it declares); a key outside the slice fails the tests instead of rendering blank. | Unit: tests/architecture/page-strings.test.ts |
 | SITE-16 | No part of the site asks through the browser's own `confirm`, `alert` or `prompt` box (a browser may show it late or not at all, and the button then looks dead); questions are drawn by the page. | Unit: tests/architecture/native-dialogs.test.ts |
 | SITE-17 | A time on the visitor's own clock is written in their device's clock style, whatever language the page is in: AM and PM on a twelve-hour device, 24-hour elsewhere (midnight is 00:00); on the server the style is unknown and the language's own stays. UTC times are always 24-hour. | Unit: tests/lib/time.test.ts |
+| SITE-18 | There is one admin area, in English: an admin address in another language (`/de/admin/…`) leads to the English one with its path and query, and the language menu there opens Home in the chosen language. | Browser |
 
 ### Guided tours
 

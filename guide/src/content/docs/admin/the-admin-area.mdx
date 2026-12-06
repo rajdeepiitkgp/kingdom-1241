@@ -15,6 +15,18 @@ import CodeLink from "../../../components/CodeLink.astro";
 Everything under `/admin` is the council's tool: English only, signed in with Discord. One pure function lists its pages in groups and leaves out what a role may not open. Access is checked three times: the proxy sends signed-out visitors to the login page, every page calls `requireEditor` before it reads anything, and every loader and Server Action checks the role again. Reads are small uncached loaders, writes are Server Actions that answer with one shape, `ActionState`, built by a handful of shared helpers. Every write leaves a line in the audit log.
 </OneMinute>
 
+## One address, in English
+
+The admin area sits under `[locale]` like every page, so it once existed at `/en/admin`, `/de/admin` and so on: the same English pages, built once per site language. In December 2026 that was half of everything a deploy wrote to Vercel's page store (see [ISR writes](/kingdom-1241/caching/isr-writes/)).
+
+Now there is one admin area, at `/en/admin`. Three small pieces make that so:
+
+- A layout for the whole area exports `generateStaticParams` with English only, so the build makes one copy of each admin page.
+- `adminPath` ignores the language it is given and always answers an English address, so every link, redirect and `revalidatePath` points at the one copy.
+- The proxy leads an admin address in another language to the English one (`adminAddressFor`), path and query kept, so old bookmarks still work.
+
+A side effect helps moderators who read another language. The page now says truthfully that it is English (`<html lang="en">`), so the browser's own translation can offer itself. The language menu, used inside the admin area, opens Home in the chosen language (`languageSwitchTarget`).
+
 ## Three checks, not one
 
 ```mermaid
@@ -115,6 +127,8 @@ Every action ends with `audit(user, "announcement.edit", table, id, details)`: w
 ## Where to look in the code
 
 - <CodeLink path="src/app/[locale]/admin/" />: the route tree. `login/` sits outside the `(gated)` folder.
+- <CodeLink path="src/app/[locale]/admin/layout.tsx" />: the English-only build of the area.
+- <CodeLink path="src/lib/auth/paths.ts" />: `ADMIN_LOCALE`, `adminPath`, `adminAddressFor`.
 - <CodeLink path="src/app/[locale]/admin/(gated)/layout.tsx" />: the frame, and the comment on why it is not the gate.
 - <CodeLink path="src/lib/auth/server.ts" />: `requireEditor`, `checkAccess`, `checkOwner`.
 - <CodeLink path="src/lib/admin/nav.ts" />: the menu as data.

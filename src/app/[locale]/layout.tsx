@@ -12,6 +12,7 @@ import { SiteAnalytics } from "@/components/layout/SiteAnalytics";
 import { UiInit } from "@/components/layout/UiInit";
 import { BottomNav } from "@/components/layout/NavLinks";
 import { showAnalytics } from "@/lib/analytics";
+import { adminPath } from "@/lib/auth/paths";
 import { getLanguages, getSettings } from "@/lib/data";
 import { getDictionary } from "@/lib/i18n/get-dictionary";
 import { getLanguageInfo } from "@/lib/i18n/languages";
@@ -101,7 +102,7 @@ export default async function RootLayout({
             dict={dict}
             kingdomName={kingdomName}
             kingdomNumber={settings.kingdomNumber}
-            adminHref={`/${currentLocale}/admin`}
+            adminHref={adminPath()}
           />
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-6 md:pt-10 print:p-0">
             {/* Route changes crossfade through the <ViewTransition> in template.tsx; language
@@ -113,7 +114,7 @@ export default async function RootLayout({
             discordUrl={settings.discordInviteUrl}
             joinLabel={dict["home.joinDiscord"]}
             createdBy={settings.createdBy}
-            adminHref={`/${currentLocale}/admin`}
+            adminHref={adminPath()}
           />
         <BottomNav locale={currentLocale} dict={dict} />
         {/* Visitor counts and page speed, on Vercel only: elsewhere the scripts would 404 (src/lib/analytics.ts). */}

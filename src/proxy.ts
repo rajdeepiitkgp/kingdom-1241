@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { SEED_LANGUAGES } from "@/content/seed/languages";
 import { SESSION_COOKIE_OPTIONS } from "@/lib/auth/cookies";
 import { ADMIN_MARKER_COOKIE, markerCookieOptions } from "@/lib/auth/session-hint";
-import { loginPath } from "@/lib/auth/paths";
+import { adminAddressFor, loginPath } from "@/lib/auth/paths";
 import { isKnownLanguage, LOCALE_COOKIE } from "@/lib/i18n/languages";
 import { negotiateLocale, pathInLocale } from "@/lib/i18n/negotiate";
 import { createLogger, requestId } from "@/lib/log";
@@ -75,6 +75,15 @@ export async function proxy(request: NextRequest) {
 
   const first = segments[0];
   if (first && locales.some((l) => l === first)) {
+    // One admin area, in English: its address in another language leads there, query kept.
+    const adminAddress = adminAddressFor(pathname);
+    if (adminAddress) {
+      const url = request.nextUrl.clone();
+      url.pathname = adminAddress;
+      const redirect = NextResponse.redirect(url, 307);
+      redirect.headers.set("x-request-id", reqId);
+      return redirect;
+    }
     // Admin pages read the session on the server, and Server Components can't
     // write cookies, so expired tokens are refreshed here. Public pages skip it.
     const response =
