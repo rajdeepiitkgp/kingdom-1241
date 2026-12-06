@@ -3,6 +3,7 @@ import { buildSeedContent, SEED_LANGUAGES, SEED_SETTINGS } from "@/content/seed"
 import { giftCodeState } from "@/lib/gift-codes/sync-plan";
 import { uiTextsFor } from "@/lib/i18n/dictionary";
 import { getLanguageInfo, type SiteLanguage } from "@/lib/i18n/languages";
+import { forLocale } from "@/lib/i18n/localized";
 import { createLogger } from "@/lib/log";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseAdminConfigured, isSupabaseConfigured } from "@/lib/supabase/env";
@@ -44,6 +45,14 @@ import type {
 
 /**
  * Content loaders used by the pages.
+ *
+ * The large ones (the battle plan and its leader and checklist pages, the
+ * guides and their alliance sections) take the page's language: a partially
+ * prerendered page keeps every cached result it used in its saved state, which
+ * is also sent to the server each time the page is opened, so a page passes
+ * its `locale` and the entry holds that language and English only (`forLocale`).
+ * Without a language (actions, the admin pages, static params) the entry holds
+ * every language.
  *
  * Every loader is a `use cache` function: the result is part of the
  * prerendered page, refreshed in the background once a day
@@ -230,11 +239,16 @@ export async function getRuleTopics(): Promise<RuleTopic[]> {
   }
 }
 
-export async function getGuides(): Promise<Guide[]> {
+export async function getGuides(locale?: string): Promise<Guide[]> {
   "use cache";
   cacheLife("content");
   cacheTag(CACHE_TAGS.all, CACHE_TAGS.guides);
 
+  return forLocale(await loadGuides(), locale);
+}
+
+/** What `getGuides` reads, in every language; the cached entry keeps one (`forLocale`). */
+async function loadGuides(): Promise<Guide[]> {
   if (!isSupabaseConfigured()) return buildSeedContent().guides;
   try {
     const supabase = createPublicClient()!;
@@ -248,11 +262,16 @@ export async function getGuides(): Promise<Guide[]> {
 }
 
 /** Every published alliance section of every guide (a small table; the guide page picks its own). */
-export async function getGuideSections(): Promise<GuideSection[]> {
+export async function getGuideSections(locale?: string): Promise<GuideSection[]> {
   "use cache";
   cacheLife("content");
   cacheTag(CACHE_TAGS.all, CACHE_TAGS.guides);
 
+  return forLocale(await loadGuideSections(), locale);
+}
+
+/** What `getGuideSections` reads, in every language; the cached entry keeps one (`forLocale`). */
+async function loadGuideSections(): Promise<GuideSection[]> {
   // Alliance sections are written by moderators only: the seed has none.
   if (!isSupabaseConfigured()) return [];
   try {
@@ -267,8 +286,8 @@ export async function getGuideSections(): Promise<GuideSection[]> {
   }
 }
 
-export async function getGuideBySlug(slug: string): Promise<Guide | null> {
-  const guides = await getGuides();
+export async function getGuideBySlug(slug: string, locale?: string): Promise<Guide | null> {
+  const guides = await getGuides(locale);
   return guides.find((g) => g.slug === slug) ?? null;
 }
 
@@ -355,11 +374,16 @@ export async function getHeroes(): Promise<Hero[]> {
  * placeholder content with the default password. The seed plan is only used
  * when Supabase isn't configured at all (local design work).
  */
-export async function getActiveKvkPlan(): Promise<KvkPlanWithSecret | null> {
+export async function getActiveKvkPlan(locale?: string): Promise<KvkPlanWithSecret | null> {
   "use cache";
   cacheLife("content");
   cacheTag(CACHE_TAGS.all, CACHE_TAGS.kvk);
 
+  return forLocale(await loadActiveKvkPlan(), locale);
+}
+
+/** What `getActiveKvkPlan` reads, in every language; the cached entry keeps one (`forLocale`). */
+async function loadActiveKvkPlan(): Promise<KvkPlanWithSecret | null> {
   if (!isSupabaseConfigured()) return buildSeedContent().kvkPlan;
   if (!isSupabaseAdminConfigured()) {
     log.error("The KvK battle plan needs SUPABASE_SECRET_KEY on the server (see SETUP.md)");
@@ -402,11 +426,16 @@ export async function getActiveKvkPlan(): Promise<KvkPlanWithSecret | null> {
  * has no published leader brief: the page then says "no leader plan yet".
  * The battle plan's own password is not read here.
  */
-export async function getActiveLeaderPlan(): Promise<KvkLeaderPlanWithSecret | null> {
+export async function getActiveLeaderPlan(locale?: string): Promise<KvkLeaderPlanWithSecret | null> {
   "use cache";
   cacheLife("content");
   cacheTag(CACHE_TAGS.all, CACHE_TAGS.kvk);
 
+  return forLocale(await loadActiveLeaderPlan(), locale);
+}
+
+/** What `getActiveLeaderPlan` reads, in every language; the cached entry keeps one (`forLocale`). */
+async function loadActiveLeaderPlan(): Promise<KvkLeaderPlanWithSecret | null> {
   if (!isSupabaseConfigured()) return buildSeedContent().kvkLeaderPlan;
   if (!isSupabaseAdminConfigured()) return null;
   try {
@@ -450,11 +479,16 @@ export async function getActiveLeaderPlan(): Promise<KvkLeaderPlanWithSecret | n
  * or without a published checklist brief). Neither the battle plan's nor the
  * leaders' password is read here.
  */
-export async function getActiveChecklistPlan(): Promise<KvkChecklistPlanWithSecret | null> {
+export async function getActiveChecklistPlan(locale?: string): Promise<KvkChecklistPlanWithSecret | null> {
   "use cache";
   cacheLife("content");
   cacheTag(CACHE_TAGS.all, CACHE_TAGS.kvk);
 
+  return forLocale(await loadActiveChecklistPlan(), locale);
+}
+
+/** What `getActiveChecklistPlan` reads, in every language; the cached entry keeps one (`forLocale`). */
+async function loadActiveChecklistPlan(): Promise<KvkChecklistPlanWithSecret | null> {
   if (!isSupabaseConfigured()) return buildSeedContent().kvkChecklistPlan;
   if (!isSupabaseAdminConfigured()) return null;
   try {

@@ -18,7 +18,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function GuidesPage() {
   const locale = await rootLocale();
-  const [dict, guides] = await Promise.all([getDictionary(locale, PAGE_STRINGS), getGuides()]);
+  const [dict, guides] = await Promise.all([getDictionary(locale, PAGE_STRINGS), getGuides(locale)]);
 
   return (
     <div>

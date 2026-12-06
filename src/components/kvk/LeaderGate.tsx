@@ -11,7 +11,7 @@ import { UnlockCard } from "./UnlockCard";
  * is stripped before the page data reaches a component.
  */
 export async function LeaderGate({ dict, locale }: { dict: Dictionary; locale: string }) {
-  const [plan, cookieStore] = await Promise.all([getActiveLeaderPlan(), cookies()]);
+  const [plan, cookieStore] = await Promise.all([getActiveLeaderPlan(locale), cookies()]);
 
   if (!plan) {
     return (

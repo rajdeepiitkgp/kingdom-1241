@@ -55,6 +55,7 @@ A timer and an event are two ways to keep a cache fresh. If you have reliable ev
 | A page gets a slice of the interface strings | `getDictionary(locale, PAGE_STRINGS)` | Each stored page is smaller. |
 | The cached loader keeps one language of the interface strings | `getUiTexts(locale)` | The saved state of a partly prerendered page no longer holds the whole table in every language: one build went from about 47,000 write units to about 16,600. |
 | The admin area is built in English only | `generateStaticParams` in `admin/layout.tsx`, `adminAddressFor` in the proxy | One copy of each admin page instead of one per language: the same build went from about 16,600 write units to about 8,800. |
+| The battle plan and the guides are cached one language at a time | `forLocale` in `localized.ts`, the `locale` argument of `getActiveKvkPlan`, `getGuides` and their siblings | The saved state of a battle page went from about 119 KB to about 60–75 KB; it is also what travels to the server each time the page is opened. |
 
 ### The daily refresh needs a partner
 
@@ -90,6 +91,8 @@ The loader is now `getUiTexts(locale)`: it reads the table and keeps one languag
 
 The second largest part was the admin area: English only, yet built once for each of the ten site languages. It is now built for English alone, and its addresses in other languages lead there. That halved the build again, to about 8,800 units.
 
+The third part was the content itself. The battle plan and the guides were cached in every language, and the battle pages are the ones players open most. Their loaders now take the page's language, and a small pure function, `forLocale`, walks the loaded data and cuts every translated text down to that language and English before it is cached. `pick` gives the same answer on the cut value as on the whole one, and a test checks exactly that. Actions and admin pages ask without a language and still get every language.
+
 <Aside type="tip" title="The rule that follows">
 What a cached loader returns is stored again with every partly prerendered page that calls it. A loader for such pages returns what one page in one language needs, not a table.
 </Aside>
@@ -103,6 +106,7 @@ What a cached loader returns is stored again with every partly prerendered page 
 - <CodeLink path="e2e/live/smoke.spec.ts" />: the header comment about prefetches and ISR writes.
 - <CodeLink path="src/lib/i18n/dictionary.ts" />: `pickDictionary`, the slice.
 - <CodeLink path="src/lib/data/index.ts" />: `getUiTexts` and the comment on why it keeps one language.
+- <CodeLink path="src/lib/i18n/localized.ts" />: `forLocale`, the cut to one language.
 
 <TryIt>
 1. Open <CodeLink path="next.config.ts" /> and read the comment above `content`. Then do the arithmetic yourself: how many five-minute periods are in a day, and in a week?

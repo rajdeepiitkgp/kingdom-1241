@@ -16,7 +16,7 @@ import { UnlockCard } from "./UnlockCard";
  * payload or the browser.
  */
 export async function KvkGate({ dict, locale }: { dict: Dictionary; locale: string }) {
-  const [plan, cookieStore] = await Promise.all([getActiveKvkPlan(), cookies()]);
+  const [plan, cookieStore] = await Promise.all([getActiveKvkPlan(locale), cookies()]);
 
   if (!plan) {
     return (
