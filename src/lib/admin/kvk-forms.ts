@@ -209,12 +209,14 @@ export interface ActiveChange {
   planId: string | null;
   activating: boolean;
   deactivating: boolean;
+  /** The active plan is being taken off the site (Published unticked): nobody could unlock its pages any more. */
+  unpublishing?: boolean;
 }
 
 /**
  * Why a plan's Active flag can't change while a feedback form is open, or null.
- * The feedback page opens with the active plan's password, so a battle's plan
- * stays active until its feedback is closed, and the next plan is activated
+ * The feedback page opens with the active, published plan's password, so a battle's plan
+ * stays active and published until its feedback is closed, and the next plan is activated
  * after. `openFeedback` is the plan of the one open form, if any.
  */
 export function activationProblem(change: ActiveChange, openFeedback: { planId: string } | null): string | null {
@@ -225,12 +227,17 @@ export function activationProblem(change: ActiveChange, openFeedback: { planId: 
   if (change.deactivating && openFeedback.planId === change.planId) {
     return "This battle's feedback form is still open: close it first (Player feedback → untick Open), or players could no longer unlock it.";
   }
+  if (change.unpublishing && openFeedback.planId === change.planId) {
+    return "This battle's feedback form is still open, and players unlock it with this plan's password: close the form first (Player feedback → untick Open), then unpublish the plan.";
+  }
   return null;
 }
 
 /** Why a feedback form can't be opened for this plan, or null: players unlock it with the active plan's password. */
-export function feedbackOpenProblem(opening: boolean, planActive: boolean): string | null {
-  return opening && !planActive ? "Feedback opens for the active battle plan only: players unlock it with the plan's password. Activate the plan first." : null;
+export function feedbackOpenProblem(opening: boolean, planActive: boolean, planPublished = true): string | null {
+  if (!opening) return null;
+  if (!planActive) return "Feedback opens for the active battle plan only: players unlock it with the plan's password. Activate the plan first.";
+  return planPublished ? null : "This plan isn't published, so players couldn't unlock the feedback page with its password. Publish the plan first.";
 }
 
 export interface PageBriefInput {

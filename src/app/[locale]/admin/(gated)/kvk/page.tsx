@@ -21,6 +21,7 @@ const NOTICES: Record<string, string> = {
   forbidden: "Only administrators can delete plans.",
   missing: "That plan no longer exists.",
   delete: "Deleting failed. Try again in a moment.",
+  "feedback-open": "That battle's feedback form is still open: close it first (the plan → Player feedback → untick Open), then delete the plan.",
   duplicate: "Copying failed. Try again in a moment.",
 };
 
@@ -103,7 +104,7 @@ async function PlanList({ locale, searchParams }: { locale: string; searchParams
                       action={deletePlan}
                       hidden={{ locale, id: plan.id }}
                       confirmText={`Delete the battle plan “${title}”?`}
-                      confirmDetail="Its instructions, coordinators, formations, rally leaders, checklist and player feedback are deleted with it. This can't be undone."
+                      confirmDetail="Its instructions, coordinators, formations, rally leaders, checklist, player feedback and joiner survey answers are deleted with it. This can't be undone."
                     />
                   )}
                 </div>

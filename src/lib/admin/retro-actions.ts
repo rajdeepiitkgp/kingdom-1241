@@ -16,14 +16,14 @@ import { translateAndAnalyse, translateResponses } from "@/lib/retro/analyse";
 import type { AnalysisContext } from "@/lib/retro/analysis";
 import { RATING_QUESTIONS, TEXT_PROMPTS } from "@/lib/retro/questions";
 import { parseResultsView, resultsQuery } from "@/lib/retro/results-view";
-import { openAfterRetentionProblem } from "@/lib/retro/retention";
+import { openAfterRetentionProblem, shorterRetentionProblem } from "@/lib/retro/retention";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { actionLogger, denied, failed, invalid } from "./action-helpers";
 import type { ActionState } from "./action-state";
 import { audit } from "./audit";
 import { feedbackOpenProblem } from "./kvk-forms";
 import { introSourceUnchanged, localeField, localizedUpdate, shownIntroSource, uuidField } from "./forms";
-import { getRetrospectiveByPlan, listResponses } from "./retro-data";
+import { getRetrospectiveByPlan, readResponses } from "./retro-data";
 import { parseRetroSettingsForm } from "./retro-forms";
 
 /**
@@ -53,19 +53,26 @@ export async function saveRetrospective(_previous: ActionState, formData: FormDa
 
   const admin = createAdminClient();
   const [{ data: plan }, { data: existing, error: readError }] = await Promise.all([
-    admin.from("kvk_plans").select("id, slug, active, battle_at").eq("id", planId).maybeSingle(),
-    admin.from("kvk_retrospectives").select("id, title, intro, intro_source, open, created_at").eq("plan_id", planId).maybeSingle(),
+    admin.from("kvk_plans").select("id, slug, active, published, battle_at").eq("id", planId).maybeSingle(),
+    admin.from("kvk_retrospectives").select("id, title, intro, intro_source, open, created_at, retention_days").eq("plan_id", planId).maybeSingle(),
   ]);
   if (!plan) return PLAN_GONE;
   if (readError) return failed(log, "Reading the retrospective", readError);
   // Players unlock the feedback page with the active plan's password (and the plan stays active while the form is open).
-  const openProblem = feedbackOpenProblem(input.open && !existing?.open, Boolean(plan.active));
+  const openProblem = feedbackOpenProblem(input.open && !existing?.open, Boolean(plan.active), plan.published !== false);
   if (openProblem) return invalid({ open: openProblem });
   // Answers are deleted `retention_days` after the battle: a form opened after that would lose them at the next clean-up.
   if (input.open && !existing?.open) {
     const retention = { battleAt: (plan.battle_at as string | null) ?? null, createdAt: (existing?.created_at as string | undefined) ?? new Date().toISOString(), retentionDays: input.retentionDays };
     const late = openAfterRetentionProblem(retention, new Date());
     if (late) return invalid({ open: late });
+  }
+
+  // Fewer days must not put the answers kept so far up for deletion (that is the administrators' "Delete all answers").
+  if (existing && typeof existing.retention_days === "number") {
+    const kept = { battleAt: (plan.battle_at as string | null) ?? null, createdAt: String(existing.created_at), retentionDays: existing.retention_days };
+    const shorter = shorterRetentionProblem(kept, input.retentionDays, new Date());
+    if (shorter) return invalid({ retentionDays: shorter });
   }
 
   // A changed English text drops the other languages; the pipeline refills them (as for the plan intro).
@@ -203,7 +210,8 @@ export async function translateRetrospective(_previous: ActionState, formData: F
   if ((await getTranslationSettings()).paused) return { status: "error", message: PAUSED_MESSAGE };
   const retro = await getRetrospectiveByPlan(planId);
   if (!retro) return { status: "error", message: "This feedback form no longer exists." };
-  const responses = await listResponses(retro.id, { identity: false });
+  const responses = await readResponses(retro.id, { identity: false });
+  if (!responses) return { status: "error", message: "The answers could not be read. Try again in a moment." };
   const started = performance.now();
   try {
     const result = await translateResponses(createAdminClient(), responses, { log });
@@ -238,7 +246,8 @@ export async function analyseRetrospective(_previous: ActionState, formData: For
   if ((await getTranslationSettings()).paused) return { status: "error", message: PAUSED_MESSAGE };
   const retro = await getRetrospectiveByPlan(planId);
   if (!retro) return { status: "error", message: "This feedback form no longer exists." };
-  const responses = await listResponses(retro.id, { identity: false });
+  const responses = await readResponses(retro.id, { identity: false });
+  if (!responses) return { status: "error", message: "The answers could not be read. Try again in a moment." };
   if (responses.length === 0) return { status: "error", message: "No responses to analyse yet." };
 
   const en = await getDictionary("en");

@@ -3,7 +3,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
 import type { RetroResponse } from "@/lib/data/types";
 import { RETRO_TRANSLATE_MODEL, type GenerateJsonRequest } from "@/lib/retro/ai";
-import { translateResponses } from "@/lib/retro/analyse";
+import { AnswersChangedError, translateAndAnalyse, translateResponses } from "@/lib/retro/analyse";
+import { defaultConfig } from "@/lib/retro/config";
 import { TRANSLATION_SYSTEM } from "@/lib/retro/analysis";
 
 const response = (id: string, wentWell: string, textsEn: RetroResponse["textsEn"] = null): RetroResponse => ({
@@ -58,5 +59,37 @@ describe("translating feedback answers", () => {
     });
     expect(called).toBe(false);
     expect(result.translated.size).toBe(0);
+  });
+});
+
+describe("storing the summary", () => {
+  /** A database that says how many of the read answers are still there, and whether the form is. */
+  function database(stillThere: number, formThere = true) {
+    const stored: unknown[] = [];
+    const admin = {
+      from: (table: string) =>
+        table === "kvk_retro_responses"
+          ? { select: () => ({ eq: () => ({ in: async () => ({ count: stillThere, error: null }) }) }) }
+          : { update: (row: unknown) => ({ eq: () => ({ select: async () => (formThere && stored.push(row), { data: formThere ? [{ id: "r1" }] : [], error: null }) }) }) },
+    };
+    return { admin: admin as unknown as SupabaseClient, stored };
+  }
+  const target = { id: "r1", config: defaultConfig(), context: { title: "Castle Battle", eventType: "castle_battle", battleAt: null, ratingLabels: {}, textLabels: {} } };
+  const answers = [response("a", "Well done", { went_well: "Well done" }), response("b", "Good calls", { went_well: "Good calls" })];
+  const generate = async (request: GenerateJsonRequest) => ({ data: { mood: 4, summary: "A good battle." }, model: request.model, inputTokens: 10, outputTokens: 5 });
+
+  it("stores it when every answer it read is still there", async () => {
+    const { admin, stored } = database(2);
+    const result = await translateAndAnalyse(admin, target, answers, { generate });
+    expect(result.analysed).toBe(2);
+    expect(stored).toHaveLength(1);
+  });
+
+  it("stores nothing when an answer was deleted while it was written, or the form is gone", async () => {
+    const deleted = database(1);
+    await expect(translateAndAnalyse(deleted.admin, target, answers, { generate })).rejects.toBeInstanceOf(AnswersChangedError);
+    expect(deleted.stored).toHaveLength(0);
+    const gone = database(2, false);
+    await expect(translateAndAnalyse(gone.admin, target, answers, { generate })).rejects.toBeInstanceOf(AnswersChangedError);
   });
 });

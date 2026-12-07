@@ -55,14 +55,18 @@ function tokenValue(token: BattleToken, battle: Date, { locale, now, timeZone }:
   }
 }
 
-/** "today", "tomorrow", "in 3 days", "yesterday" in the visitor's language, by calendar day in `timeZone`. */
+/** "today", "tomorrow", "in 3 days", "yesterday" in the visitor's language, by calendar day in `timeZone`; the plain date where the browser has no `Intl.RelativeTimeFormat`. */
 export function relativeDay(target: Date, now: Date, locale: string, timeZone?: string): string {
   const days = Math.round((dayStamp(target, timeZone) - dayStamp(now, timeZone)) / DAY);
-  try {
-    return new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(days, "day");
-  } catch {
-    return new Intl.RelativeTimeFormat("en", { numeric: "auto" }).format(days, "day");
+  for (const language of [locale, "en"]) {
+    try {
+      return new Intl.RelativeTimeFormat(language, { numeric: "auto" }).format(days, "day");
+    } catch {
+      // A language tag this browser refuses, or a browser without relative times: the next choice.
+    }
   }
+  // No relative times at all: the date itself, which is never wrong.
+  return formatIn(locale, { weekday: "long", day: "numeric", month: "long", timeZone: timeZone ?? "UTC" }, target);
 }
 
 /** Midnight of the calendar day of `date` in `timeZone`, as a UTC timestamp (for day differences). */

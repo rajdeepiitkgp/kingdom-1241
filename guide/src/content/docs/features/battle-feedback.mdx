@@ -103,7 +103,7 @@ The view (page, 5, 15 or 25 answers per page, names hidden, paper colour) travel
 
 ## Retention
 
-Feedback has a deletion date from the start: the battle time plus the retention days (`pruneAt` in `retention.ts`; without a battle time, from the form's creation). Counting from the battle means a form opened late still forgets on time. The daily prune job deletes the due answers, closes the form, and also clears the stored AI summary, because the summary quotes answers. It writes one audit entry with the count, never the content. The jobs are covered in [Cleaning up](/kingdom-1241/jobs/cleaning-up/).
+Feedback has a deletion date from the start: the battle time plus the retention days (`pruneAt` in `retention.ts`; without a battle time, from the form's creation). Counting from the battle means a form opened late still forgets on time. The daily prune job deletes the due answers, closes the form, and also clears the stored AI summary, because the summary quotes answers. It writes one audit entry with the count, never the content. Because the retention days decide what the job deletes, the form refuses a shorter retention that would put the answers kept so far up for deletion (`shorterRetentionProblem`): deleting every answer is the administrators' button, not a side effect of a number a moderator may change. The jobs are covered in [Cleaning up](/kingdom-1241/jobs/cleaning-up/).
 
 ## The AI step
 
@@ -114,7 +114,7 @@ Nothing here runs by itself. There are two buttons:
 
 Only alliance, ratings and texts go to the model: never a name or a Governor ID.
 
-A model's output is **untrusted input**, like a form. `parseAnalysis` treats it that way: the mood is clamped to 0–5, the sentiment shares are rescaled to percentages, a theme without a known prompt or a title is dropped, at most ten themes and five actions are kept, and every text is clipped. If there is no mood or no summary, it returns `null` and the action stores nothing. `parseTranslationBatch` does the same per answer: an unknown id or an empty translation of a non-empty text is dropped and retried on the next run, never stored wrong.
+A model's output is **untrusted input**, like a form. `parseAnalysis` treats it that way: the mood is clamped to 0–5, the sentiment shares are rescaled to percentages, a theme without a known prompt or a title is dropped, at most ten themes and five actions are kept, and every text is clipped. If there is no mood or no summary, it returns `null` and the action stores nothing. A run takes a while, so before the summary is written the step counts the answers it read once more: if one was deleted meanwhile (or the form is gone) it stores nothing, since deleting an answer clears the summary precisely so no quote of it lives on. `parseTranslationBatch` does the same per answer: an unknown id or an empty translation of a non-empty text is dropped and retried on the next run, never stored wrong.
 
 `translateAndAnalyse` takes the model call as a parameter (`generate`), so the unit tests pass a fake that returns fixed JSON and test the batching, the validation and the "nothing stored on a bad reply" path for free. That is dependency injection in its plainest form.
 

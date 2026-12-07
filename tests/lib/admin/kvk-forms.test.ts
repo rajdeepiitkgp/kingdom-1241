@@ -199,6 +199,12 @@ describe("activationProblem", () => {
     expect(activationProblem({ planId: "plan-a", activating: false, deactivating: true }, a)).toMatch(/This battle's feedback form is still open/);
   });
 
+  it("keeps it published as well: players unlock the form with the published plan's password", () => {
+    expect(activationProblem({ planId: "plan-a", activating: false, deactivating: false, unpublishing: true }, a)).toMatch(/then unpublish the plan/);
+    expect(activationProblem({ planId: "plan-b", activating: false, deactivating: false, unpublishing: true }, a)).toBeNull();
+    expect(activationProblem({ planId: "plan-a", activating: false, deactivating: false, unpublishing: true }, null)).toBeNull();
+  });
+
   it("allows every other change", () => {
     expect(activationProblem({ planId: "plan-b", activating: true, deactivating: false }, null)).toBeNull();
     expect(activationProblem({ planId: "plan-a", activating: true, deactivating: false }, a)).toBeNull();
@@ -212,6 +218,8 @@ describe("feedbackOpenProblem", () => {
     expect(feedbackOpenProblem(true, false)).toMatch(/active battle plan only/);
     expect(feedbackOpenProblem(true, true)).toBeNull();
     expect(feedbackOpenProblem(false, false)).toBeNull();
+    expect(feedbackOpenProblem(true, true, false)).toMatch(/Publish the plan first/);
+    expect(feedbackOpenProblem(false, true, false)).toBeNull();
   });
 });
 

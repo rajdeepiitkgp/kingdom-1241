@@ -108,8 +108,17 @@ export async function getRetrospectiveByPlan(planId: string): Promise<AdminRetro
 /** Rows per request; must not exceed the API's max_rows (supabase/config.toml). */
 const RESPONSE_PAGE = 1000;
 
-/** All answers of a retrospective, newest first. `identity` is honoured for the owner only. */
+/** All answers of a retrospective, newest first; an empty list also when they couldn't be read (the pages then show none). `identity` is honoured for the owner only. */
 export async function listResponses(retroId: string, options: { identity: boolean }): Promise<RetroResponse[]> {
+  return (await readResponses(retroId, options)) ?? [];
+}
+
+/**
+ * The same, for callers that must tell "no answers" from "couldn't read them"
+ * (the CSV export, the AI step): null when a read failed, also part-way
+ * through, so a failed export is never an empty file.
+ */
+export async function readResponses(retroId: string, options: { identity: boolean }): Promise<RetroResponse[] | null> {
   if (!isUuid(retroId)) return [];
   const access = await allowed("responses");
   if (!access) return [];
@@ -129,7 +138,7 @@ export async function listResponses(retroId: string, options: { identity: boolea
       .range(from, from + RESPONSE_PAGE - 1);
     if (error) {
       log.error("Could not load feedback", { retro: retroId, error: error.message });
-      return [];
+      return null;
     }
     const page = (data ?? []) as unknown as Row[];
     rows.push(...page);

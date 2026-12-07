@@ -23,6 +23,7 @@ import { useDeviceKey } from "./device-key";
 import { MinistryRoster, type RosterDay } from "./MinistryRoster";
 import { BUFF_ICON, BUFF_IMAGES, RESOURCE_ICON, RESOURCE_IMAGES } from "./icons";
 import { SlotPicker } from "./SlotPicker";
+import { GOVERNOR_ID_PATTERN } from "@/lib/retro/governor-pattern";
 
 /**
  * The player's side of the ministry sign-ups: the entries this browser made
@@ -674,7 +675,7 @@ function SignupForm({
                 className={clsx("input pe-12", governorError && "border-danger", entry && "text-ink-muted")}
                 inputMode="numeric"
                 autoComplete="off"
-                pattern="[0-9 .\-_]{4,24}"
+                pattern={GOVERNOR_ID_PATTERN}
                 required
                 maxLength={20}
                 dir="ltr"
