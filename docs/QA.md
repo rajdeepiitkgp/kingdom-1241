@@ -83,6 +83,7 @@ Found by the browser suite and not fixed yet. Each has a decision pending; the t
 | SITE-05 | The language switcher opens the same page in the chosen language, with its query and anchor, and the choice is remembered for addresses without a language. | Browser |
 | SITE-06 | Dark mode stays on across pages, a language switch and a reload. | Browser |
 | SITE-07 | The largest text size (125 %) stays on across pages, and every page still fits a phone in German, the longest language. | Browser |
+| SITE-22 | Where the browser stores nothing (private mode, storage off or full), dark mode and a changed text size hold for the visit: across pages and a language switch, never put back a moment later. | Browser |
 | SITE-08 | Search engines are asked to stay away (robots meta and `robots.txt`). | Browser |
 | SITE-09 | Reviewed translations keep every placeholder of the English and step aside once the English changes. | Unit: tests/content/seed/ui-reviewed.test.ts |
 | SITE-10 | The admin area asks to sign in when nobody is signed in: the login page, never the error page. | Browser |
@@ -94,7 +95,6 @@ Found by the browser suite and not fixed yet. Each has a decision pending; the t
 | SITE-16 | No part of the site asks through the browser's own `confirm`, `alert` or `prompt` box (a browser may show it late or not at all, and the button then looks dead); questions are drawn by the page. | Unit: tests/architecture/native-dialogs.test.ts |
 | SITE-17 | A time on the visitor's own clock is written in their device's clock style, whatever language the page is in: AM and PM on a twelve-hour device, 24-hour elsewhere (midnight is 00:00); on the server the style is unknown and the language's own stays. UTC times are always 24-hour. | Unit: tests/lib/time.test.ts |
 | SITE-18 | There is one admin area, in English: an admin address in another language (`/de/admin/…`) leads to the English one with its path and query, and the language menu there opens Home in the chosen language. | Browser |
-| SITE-22 | Where the browser stores nothing (private mode, storage off or full), dark mode and a changed text size hold for the visit: across pages and a language switch, never put back a moment later. | Browser |
 
 ### Guided tours
 
