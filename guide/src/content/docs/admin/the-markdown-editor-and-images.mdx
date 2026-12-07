@@ -133,7 +133,7 @@ The budget check reads the total and then uploads, without a lock. Two uploads i
 
 When a text is saved, `bodyImageProblem` counts its images and refuses any address that isn't in the site's own bucket (`foreignImages`). This is an **allow-list**: one known host instead of a list of bad ones. The sanitiser drops an image from any other host anyway, so the form says so at once instead of saving a text whose picture never shows.
 
-The battle pages are behind passwords, but the image bucket is public: anyone with an image's link can open it. So the locked pages' editors take no images (`lockedPageImageProblem`) and say why.
+The battle pages are behind passwords, but the image bucket is public: anyone with an image's link can open it. (Opening by link is all the public gets: since migration 0035 the public key can no longer list the bucket's files, so an image in a draft isn't findable without its address.) So the locked pages' editors take no images (`lockedPageImageProblem`) and say why.
 
 ### Cleaning up
 

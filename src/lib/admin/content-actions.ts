@@ -25,6 +25,7 @@ import { localeField, localizedUpdate, textField, uuidField } from "./forms";
 import { isMoveDirection, moveInList } from "./kvk-forms";
 import { ALLIANCE_DESCRIPTION_MAX, ALLIANCE_REQUIREMENTS_MAX, EVENT_NAME_MAX, EVENT_SUMMARY_MAX, noImagesProblem, TRANSFER_CONTACT_MAX, TRANSFER_INFO_MAX } from "./site-forms";
 import { pendingColumns, withLanguage } from "./translation";
+import type { Role } from "@/lib/auth/roles";
 
 /**
  * Server Actions of the content editor (moderators and up): the editor's
@@ -212,6 +213,8 @@ const CONTENT_TRANSLATIONS: Record<
     columns: Record<string, number>;
     keyLimits?: Record<string, number>;
     images?: ImageKind | "none";
+    /** Who may correct these texts: the role their English form asks for (moderators unless said). */
+    role?: Role;
     tag: CacheTag;
     path: (row: Row) => string;
     keys?: readonly string[];
@@ -233,6 +236,8 @@ const CONTENT_TRANSLATIONS: Record<
     columns: { value: TRANSFER_INFO_MAX },
     keyLimits: { transfer_contact: TRANSFER_CONTACT_MAX },
     images: "none",
+    // The transfer texts are the administrators' (the English form, kingdom-actions.ts, asks for the same).
+    role: "admin",
     tag: CACHE_TAGS.settings,
     path: () => "/transfers",
     keys: ["transfer_info", "transfer_contact"],
@@ -242,14 +247,14 @@ const CONTENT_TRANSLATIONS: Record<
 };
 
 export async function saveContentTranslation(_previous: ActionState, formData: FormData): Promise<ActionState> {
-  const access = await checkAccess("moderator");
+  const table = textField(formData, "table");
+  const config = Object.hasOwn(CONTENT_TRANSLATIONS, table) ? CONTENT_TRANSLATIONS[table] : null;
+  const access = await checkAccess(config?.role ?? "moderator");
   if ("denied" in access) return denied(access.denied);
   const log = await actionLogger();
   const locale = localeField(formData);
-  const table = textField(formData, "table");
   const column = textField(formData, "column");
   const lang = textField(formData, "lang");
-  const config = Object.hasOwn(CONTENT_TRANSLATIONS, table) ? CONTENT_TRANSLATIONS[table] : null;
   const key = textField(formData, "id");
   const id = config?.keys ? (config.keys.includes(key) ? key : null) : uuidField(formData, "id");
   if (!id || !config || !Object.hasOwn(config.columns, column)) return { status: "error", message: "Unknown field." };

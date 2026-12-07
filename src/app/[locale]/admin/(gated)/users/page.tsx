@@ -12,6 +12,7 @@ import { deleteGrant, removeAccount } from "@/lib/admin/users-actions";
 import { listGrants, listProfiles } from "@/lib/admin/users-data";
 import { canManageUsers, grantsFor, ROLE_LABELS } from "@/lib/auth/roles";
 import { requireEditor } from "@/lib/auth/server";
+import { ownValue } from "@/lib/own-value";
 
 export const metadata: Metadata = { title: "Users" };
 
@@ -37,7 +38,7 @@ async function Users({ locale, searchParams }: { locale: string; searchParams: P
     return <EmptyRow>Only administrators can manage users.</EmptyRow>;
   }
   const [params, profiles, grants] = await Promise.all([searchParams, listProfiles(), listGrants()]);
-  const notice = typeof params.error === "string" ? (NOTICES[params.error] ?? "That didn't work. Try again.") : null;
+  const notice = typeof params.error === "string" ? (ownValue(NOTICES, params.error) ?? "That didn't work. Try again.") : null;
 
   return (
     <div className="space-y-6">

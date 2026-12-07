@@ -34,6 +34,7 @@ import { getDictionary } from "@/lib/i18n/get-dictionary";
 import { pick, type Localized } from "@/lib/i18n/localized";
 import { ratioLabel } from "@/lib/kvk/formations";
 import { RATING_QUESTIONS, TEXT_PROMPTS } from "@/lib/retro/questions";
+import { ownValue } from "@/lib/own-value";
 
 export const metadata: Metadata = { title: "Edit battle plan" };
 
@@ -117,7 +118,7 @@ async function PlanEditor({
   const freeLabel = nextFreeLabel(plan.formations.map((f) => f.label));
   const heroBySlug = new Map(heroes.map((h) => [h.slug, h]));
   const editorHref = adminPath(locale, `/kvk/${plan.id}`);
-  const notice = typeof query.error === "string" ? (EDITOR_NOTICES[query.error] ?? "That didn't work. Try again.") : null;
+  const notice = typeof query.error === "string" ? (ownValue(EDITOR_NOTICES, query.error) ?? "That didn't work. Try again.") : null;
 
   const header = (
     <>

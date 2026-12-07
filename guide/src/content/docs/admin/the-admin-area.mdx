@@ -118,6 +118,8 @@ The rules are three small pure functions in `roles.ts`, each returning a sentenc
 - `removeAccountProblem`: the same three limits for deleting an account.
 - `grantProblem`: only the owner pre-authorises an administrator.
 
+A pre-authorisation for someone who has already signed in raises their account at once, and that raise gets its own audit entry (`role.granted`), like the one written when a grant applies at sign-in.
+
 One detail worth telling in an interview: a pre-authorisation is applied again at every sign-in. So when `setRole` demotes someone, it also deletes the matching pre-authorisations, or the demotion would undo itself at the next sign-in.
 
 ## The audit log

@@ -94,6 +94,9 @@ Found by the browser suite and not fixed yet. Each has a decision pending; the t
 | SITE-16 | No part of the site asks through the browser's own `confirm`, `alert` or `prompt` box (a browser may show it late or not at all, and the button then looks dead); questions are drawn by the page. | Unit: tests/architecture/native-dialogs.test.ts |
 | SITE-17 | A time on the visitor's own clock is written in their device's clock style, whatever language the page is in: AM and PM on a twelve-hour device, 24-hour elsewhere (midnight is 00:00); on the server the style is unknown and the language's own stays. UTC times are always 24-hour. | Unit: tests/lib/time.test.ts |
 | SITE-18 | There is one admin area, in English: an admin address in another language (`/de/admin/…`) leads to the English one with its path and query, and the language menu there opens Home in the chosen language. | Browser |
+| SITE-19 | A notice picked by a query parameter (`?error=`, `?created=`) is looked up among the page's own notices only: `?error=__proto__` shows the plain "didn't work" line, never the error page. | Unit: tests/lib/own-value.test.ts |
+| SITE-20 | A text shows only images from the site itself or its own image store: an address a browser would read as another host (`//host`, `/\host`, a path with a tab, line break or space) is dropped, and the forms count images written in any of Markdown's forms or as HTML. | Unit: tests/lib/html.test.ts |
+| SITE-21 | An in-game name on a council profile holds no invisible characters, can't be "Site" (the name of the site's own audit entries), and two names that differ only in case, spacing, look-alike forms or invisible characters count as the same. | Unit: tests/lib/admin/profile.test.ts |
 
 ### Guided tours
 

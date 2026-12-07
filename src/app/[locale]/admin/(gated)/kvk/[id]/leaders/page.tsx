@@ -29,6 +29,7 @@ import { pick, type Localized } from "@/lib/i18n/localized";
 import { battleMinutes } from "@/lib/kvk/battle-window";
 import { ratioLabel } from "@/lib/kvk/formations";
 import { latestPetsOffset } from "@/lib/kvk/leaders";
+import { ownValue } from "@/lib/own-value";
 
 export const metadata: Metadata = { title: "Edit rally leaders" };
 
@@ -69,7 +70,7 @@ async function LeadersEditor({ locale, params, searchParams }: { locale: string;
   const lang = parseEditLang(typeof query.lang === "string" ? query.lang : "en", enabled.map((l) => l.code));
   const heroBySlug = new Map(heroes.map((h) => [h.slug, h]));
   const editorHref = adminPath(locale, `/kvk/${plan.planId}/leaders`);
-  const notice = typeof query.error === "string" ? (NOTICES[query.error] ?? "That didn't work. Try again.") : null;
+  const notice = typeof query.error === "string" ? (ownValue(NOTICES, query.error) ?? "That didn't work. Try again.") : null;
   const latestPets = latestPetsOffset(battleMinutes(plan.battleAt, plan.battleEndAt));
 
   const header = (

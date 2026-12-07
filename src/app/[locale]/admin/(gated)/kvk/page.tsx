@@ -13,6 +13,7 @@ import { adminPath } from "@/lib/auth/paths";
 import { canManageUsers } from "@/lib/auth/roles";
 import { requireEditor } from "@/lib/auth/server";
 import { pick } from "@/lib/i18n/localized";
+import { ownValue } from "@/lib/own-value";
 
 export const metadata: Metadata = { title: "Battle plans" };
 
@@ -39,7 +40,7 @@ async function PlanList({ locale, searchParams }: { locale: string; searchParams
   const [params, plans] = await Promise.all([searchParams, listPlans()]);
   const isAdmin = canManageUsers(user.role);
   const noticeKey = typeof params.deleted === "string" ? "deleted" : typeof params.error === "string" ? params.error : null;
-  const notice = noticeKey ? (NOTICES[noticeKey] ?? "That didn't work. Try again.") : null;
+  const notice = noticeKey ? (ownValue(NOTICES, noticeKey) ?? "That didn't work. Try again.") : null;
 
   return (
     <div className="space-y-5">

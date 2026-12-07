@@ -16,8 +16,10 @@ import { supabaseUrl } from "@/lib/supabase/env";
  */
 function allowedImage(src: string | undefined): boolean {
   if (!src) return false;
-  // Our own path. `//host/…` and `/\host/…` both resolve to another host in a browser.
-  if (/^\/(?![/\\])/.test(src)) return true;
+  // Our own path. `//host/…` and `/\host/…` both resolve to another host in a browser, and a browser drops tabs and line
+  // breaks from an address before it reads it (`/<tab>/host/…` is `//host/…`), so a path holds no backslash, space or
+  // control character at all.
+  if (/^\/(?!\/)[^\\\u0000-\u0020\u007F]*$/.test(src)) return true;
   return imagePathFromUrl(src, supabaseUrl()) !== null;
 }
 

@@ -26,6 +26,7 @@ import { hasText } from "@/lib/retro/analysis";
 import { RATING_MAX, RATING_MIN, shownRatings, shownTexts } from "@/lib/retro/questions";
 import { PAGE_SIZES, type PageSize, pageAfterResize, type PageWindow, pageWindow, parseResultsView, type ResultsView, withView } from "@/lib/retro/results-view";
 import { formatAverage, overallAverage, percent, summarizeByAlliance, summarizeRatings } from "@/lib/retro/summary";
+import { ownValue } from "@/lib/own-value";
 
 export const metadata: Metadata = { title: "Feedback results" };
 
@@ -79,7 +80,7 @@ async function Results({ locale, params, searchParams }: { locale: string; param
       : typeof query.cleared === "string"
         ? "All responses of this battle were deleted."
         : typeof query.error === "string"
-          ? (NOTICES[query.error] ?? "That didn't work. Try again.")
+          ? (ownValue(NOTICES, query.error) ?? "That didn't work. Try again.")
           : null;
   const title = pick(retro.plan.title, "en") || retro.plan.slug;
 

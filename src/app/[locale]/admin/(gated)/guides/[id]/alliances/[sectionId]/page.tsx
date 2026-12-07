@@ -18,6 +18,7 @@ import { requireEditor } from "@/lib/auth/server";
 import { allianceLabel } from "@/lib/content/guide-sections";
 import { getAlliances, getLanguages } from "@/lib/data";
 import { pick } from "@/lib/i18n/localized";
+import { ownValue } from "@/lib/own-value";
 
 export const metadata: Metadata = { title: "Edit alliance section" };
 
@@ -77,7 +78,7 @@ async function Editor({ locale, params, searchParams }: { locale: string; params
   if (!section) notFound();
   const enabled = languages.filter((l) => l.enabled);
   const lang = parseEditLang(typeof query.lang === "string" ? query.lang : "en", enabled.map((l) => l.code));
-  const created = typeof query.created === "string" ? CREATED[query.created] : undefined;
+  const created = typeof query.created === "string" ? ownValue(CREATED, query.created) : undefined;
 
   return (
     <div className="space-y-6">

@@ -58,7 +58,8 @@ The whole design is deny by default, also called an **allow-list**: nothing is r
 
 | Tables | Rule for the publishable key |
 | --- | --- |
-| `announcements`, `events`, `rule_topics`, `rules`, `guides`, `guide_sections`, `alliances`, `heroes` | Read rows where `published` is true |
+| `announcements`, `events`, `rule_topics`, `guides`, `alliances`, `heroes` | Read rows where `published` is true |
+| `rules`, `guide_sections` | Read rows where `published` is true and the parent (the rule's topic, the section's guide) is published too (migration 0035) |
 | `gift_codes` | Read rows where `active` is true |
 | `languages` | Read rows where `enabled` is true |
 | `ui_strings`, `site_settings` | Read every row (interface texts and public settings) |

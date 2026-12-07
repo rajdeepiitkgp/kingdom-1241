@@ -36,6 +36,13 @@ describe("sanitizeRichText", () => {
     expect(clean).not.toContain("evil");
   });
 
+  it("refuses a path a browser would read as another host (it drops tabs and line breaks from an address)", () => {
+    for (const src of ["/&#9;/evil.example/x.png", "/&#10;/evil.example/x.png", "/&#13;/evil.example/x.png", "/\t/evil.example/x.png", "/ /evil.example/x.png", "/a\\b.png"]) {
+      expect(sanitizeRichText(`<p><img src="${src}" alt="x"></p>`), src).not.toContain("<img");
+    }
+    expect(sanitizeRichText('<p><img src="/items/truegold.webp" alt="x"></p>')).toContain('src="/items/truegold.webp"');
+  });
+
   it("turns a pasted # heading into a section heading", () => {
     expect(sanitizeRichText("<h1>Big</h1><h6>small</h6>")).toBe("<h2>Big</h2><h4>small</h4>");
   });
