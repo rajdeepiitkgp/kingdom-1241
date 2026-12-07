@@ -14,20 +14,33 @@ vi.mock("@/lib/translate/provider", () => ({
 import { translateRows } from "@/lib/translate/translate-row";
 
 /** Minimal in-memory stand-in for the Supabase client used by translateRows. */
-function fakeSupabase(rows: Record<string, Record<string, unknown>>) {
+function fakeSupabase(rows: Record<string, Record<string, unknown>>, afterRead?: (id: string) => void) {
   const updates: Array<{ id: string; patch: Record<string, unknown> }> = [];
   const client = {
     from: () => ({
+      // The write names the row and, when the row has one, the `updated_at` it was read with: another value matches nothing.
       update: (patch: Record<string, unknown>) => ({
-        eq: async (_key: string, id: string) => {
-          updates.push({ id, patch });
-          Object.assign(rows[id], patch);
-          return { error: null };
+        eq: (_key: string, id: string) => {
+          let stamp: unknown;
+          const write = {
+            eq: (_column: string, value: unknown) => ((stamp = value), write),
+            select: async () => {
+              if (stamp !== undefined && rows[id].updated_at !== stamp) return { data: [], error: null };
+              updates.push({ id, patch });
+              Object.assign(rows[id], patch);
+              return { data: [{ id }], error: null };
+            },
+          };
+          return write;
         },
       }),
       select: () => ({
         eq: (_key: string, id: string) => ({
-          maybeSingle: async () => ({ data: rows[id] ? { ...rows[id] } : null, error: null }),
+          maybeSingle: async () => {
+            const data = rows[id] ? { ...rows[id] } : null;
+            afterRead?.(id);
+            return { data, error: null };
+          },
         }),
       }),
     }),
@@ -121,6 +134,17 @@ describe("translateRows", () => {
     expect(result[0].reason).toMatch(/superseded/);
     expect(updates).toHaveLength(0);
     expect(rows.a.name).toEqual({ en: "New" });
+  });
+
+  it("writes nothing when the row changed between its last read and the write", async () => {
+    const rows = { a: { id: "a", title: { en: "Hello" }, body: { en: "" }, source_hash: null, updated_at: "2026-12-01T10:00:00+00:00" } };
+    // A moderator saves right after the pipeline's re-read: the row's stamp moves on.
+    const { client, updates } = fakeSupabase(rows, (id) => {
+      rows[id as "a"].updated_at = "2026-12-01T10:00:01+00:00";
+    });
+    const result = await translateRows(client, "announcements", [rows.a], ["de"]);
+    expect(updates).toEqual([]);
+    expect(result[0]).toMatchObject({ skipped: true, reason: "superseded by a newer edit" });
   });
 
   it("merges fresh translations into the current row instead of replacing it", async () => {

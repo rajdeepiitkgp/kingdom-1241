@@ -279,8 +279,17 @@ export async function translateRows(
     }
     update.source_hash = Object.keys(stored).length > 0 ? encodeColumnHashes(stored) : null;
 
-    const { error } = await supabase.from(table).update(update).eq(config.primaryKey, state.id);
+    // Written only onto the row as it was just read (every translatable table stamps `updated_at` on each write): an
+    // edit that landed between the read above and this write makes it match nothing, and its own run translates it.
+    let write = supabase.from(table).update(update).eq(config.primaryKey, state.id);
+    if (typeof current.updated_at === "string") write = write.eq("updated_at", current.updated_at);
+    const { data: written, error } = await write.select(config.primaryKey);
     if (error) throw error;
+    if ((written?.length ?? 0) === 0) {
+      log(`${table}/${state.id}: the row changed while writing, leaving it to the newer run`);
+      results.push({ table, id: state.id, translated: [], skipped: true, reason: "superseded by a newer edit" });
+      continue;
+    }
     results.push({ table, id: state.id, translated: translatedLocales, skipped: false, reason: partial ? "partial" : undefined });
   }
 

@@ -51,6 +51,17 @@ describe("uiRowsToWrite", () => {
     expect(plan.write).toEqual([{ key: "a", text: { en: "Hi", de: "Hi (de)" }, source_hash: "h-Hi" }]);
   });
 
+  it("leaves a row alone whose hash the pipeline rewrote in its per-column form for the same English", () => {
+    const perColumn = JSON.stringify({ text: "h-Hello" });
+    const plan = uiRowsToWrite([row("a", "Hello")], [stored("a", { en: "Hello", de: "Hello (de)", fr: "Bonjour" }, perColumn)]);
+    expect(plan.write).toEqual([]);
+    expect(plan.unchanged).toBe(1);
+    // Another English behind it, or more than the one column, is a change.
+    expect(uiRowsToWrite([row("a", "Hello")], [stored("a", { en: "Hello", de: "Hello (de)" }, JSON.stringify({ text: "h-Hi" }))]).write).toHaveLength(1);
+    expect(uiRowsToWrite([row("a", "Hello")], [stored("a", { en: "Hello", de: "Hello (de)" }, JSON.stringify({ text: "h-Hello", other: "x" }))]).write).toHaveLength(1);
+    expect(uiRowsToWrite([row("a", "Hello")], [stored("a", { en: "Hello", de: "Hello (de)" }, "{broken")]).write).toHaveLength(1);
+  });
+
   it("writes a row whose stored hash is off even when the texts match", () => {
     const plan = uiRowsToWrite([row("a", "Hello")], [stored("a", { en: "Hello", de: "Hello (de)" }, "stale")]);
     expect(plan.write.map((r) => r.key)).toEqual(["a"]);

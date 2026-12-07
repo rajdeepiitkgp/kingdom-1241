@@ -25,6 +25,9 @@ export interface FeedCode {
 /** A gift code as players type it: case-sensitive, no spaces. */
 export const GIFT_CODE_PATTERN = /^\S{2,40}$/u;
 
+/** The longest list taken for kingshot.net's (it holds a few working codes, a dozen at most so far). */
+export const MAX_FEED_CODES = 100;
+
 const iso = (value: unknown): string | null => (typeof value === "string" && !Number.isNaN(Date.parse(value)) ? new Date(Date.parse(value)).toISOString() : null);
 
 /**
@@ -36,6 +39,8 @@ export function parseGiftCodeFeed(value: unknown): FeedCode[] | null {
   if (!value || typeof value !== "object") return null;
   const body = value as { status?: unknown; data?: { giftCodes?: unknown } };
   if (body.status !== "success" || !body.data || !Array.isArray(body.data.giftCodes)) return null;
+  // Their list has always held a handful of codes: one far longer isn't the list we know, and every entry would become a row.
+  if (body.data.giftCodes.length > MAX_FEED_CODES) return null;
   const seen = new Set<string>();
   const codes: FeedCode[] = [];
   for (const entry of body.data.giftCodes as unknown[]) {

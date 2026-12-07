@@ -118,7 +118,7 @@ So before each write the pipeline reads the row again and hashes its English:
 - **The English changed**: this run's work is stale. It writes nothing ("superseded by a newer edit"). The newer save fired its own trigger and that run owns the row.
 - **The English is the same**: it merges only the languages it produced into the current value, so a language a moderator corrected by hand in the meantime is kept.
 
-This is **optimistic concurrency**: take no lock, assume nobody interferes, and check that assumption right before writing. Here it is check-then-write: the read and the write are two separate database calls, so a save that lands in the instant between them is not caught. A single write that carries its own condition, "write only if the value is still what I read", is called **compare-and-swap**; the pipeline does not go that far.
+This is **optimistic concurrency**: take no lock, assume nobody interferes, and check that assumption right before writing. The check alone would be check-then-write: the read and the write are two database calls, and a save could land in the instant between them. So the write carries its own condition as well: it names the `updated_at` the row was read with (every translatable table stamps it on each write), and a row that changed since matches nothing. A write that says "only if the value is still what I read" is called **compare-and-swap**; a lost swap is reported like the other case, superseded by a newer edit.
 
 ## Where to look in the code
 

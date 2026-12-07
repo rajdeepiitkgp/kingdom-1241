@@ -73,9 +73,21 @@ function dropExpired<T extends { expiresAt: string | null }>(rows: T[]): T[] {
 
 const log = createLogger("data");
 
+/**
+ * A read failed, and what the loader answers instead (the seed, an empty
+ * list, "no plan") must not stay for a day like real content: the entry gets
+ * the short "fallback" life (next.config.ts), so the next look at the
+ * database comes within minutes. Called inside the loader's cache scope, after
+ * its `cacheLife("content")`: Next keeps the shortest of the lives a scope names.
+ */
+function retrySoon() {
+  cacheLife("fallback");
+}
+
 /** Degraded, not broken: the page still renders (from the seed), so this is a warning. */
 function logFallback(what: string, error: unknown) {
   log.warn("Failed to load from Supabase, using seed content instead", { what, error });
+  retrySoon();
 }
 
 // ---------------------------------------------------------------------------
@@ -282,6 +294,7 @@ async function loadGuideSections(): Promise<GuideSection[]> {
     return (data ?? []).map(mapGuideSection);
   } catch (error) {
     log.warn("Failed to load the guides' alliance sections; showing the guides without them", { error });
+    retrySoon();
     return [];
   }
 }
@@ -413,6 +426,7 @@ async function loadActiveKvkPlan(): Promise<KvkPlanWithSecret | null> {
     return mapKvkPlan(plan, rules.data ?? [], coordinators.data ?? [], formations.data ?? []);
   } catch (error) {
     log.error("Failed to load the KvK battle plan from Supabase", { error });
+    retrySoon();
     return null;
   }
 }
@@ -467,6 +481,7 @@ async function loadActiveLeaderPlan(): Promise<KvkLeaderPlanWithSecret | null> {
     return mapKvkLeaderPlan(plan, brief.data, rallies.data ?? [], rules.data ?? []);
   } catch (error) {
     log.error("Failed to load the rally-leader plan from Supabase", { error });
+    retrySoon();
     return null;
   }
 }
@@ -520,6 +535,7 @@ async function loadActiveChecklistPlan(): Promise<KvkChecklistPlanWithSecret | n
     return mapKvkChecklistPlan(plan, brief.data, items.data ?? [], rules.data ?? []);
   } catch (error) {
     log.error("Failed to load the commander checklist from Supabase", { error });
+    retrySoon();
     return null;
   }
 }
@@ -551,6 +567,7 @@ export async function getOpenRetrospective(): Promise<OpenRetrospective | null> 
     return mapOpenRetrospective(retro, plan);
   } catch (error) {
     log.error("Failed to load the open retrospective from Supabase", { error });
+    retrySoon();
     return null;
   }
 }

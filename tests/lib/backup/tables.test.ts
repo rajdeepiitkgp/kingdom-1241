@@ -97,6 +97,9 @@ describe("backup file", () => {
   it("restore battle plans inactive, other tables as they were", () => {
     const plans = BACKUP_TABLES.find((t) => t.table === "kvk_plans")!;
     expect(restoreRows(plans, [{ id: "p1", active: true }, { id: "p2", active: false }])).toEqual([{ id: "p1", active: false }, { id: "p2", active: false }]);
+    // A feedback form may be open for the active plan only, and plans come back inactive: forms come back closed.
+    const forms = BACKUP_TABLES.find((t) => t.table === "kvk_retrospectives")!;
+    expect(restoreRows(forms, [{ id: "r1", open: true }])).toEqual([{ id: "r1", open: false }]);
     const guides = BACKUP_TABLES.find((t) => t.table === "guides")!;
     expect(restoreRows(guides, [{ id: "g1", published: true }])).toEqual([{ id: "g1", published: true }]);
   });

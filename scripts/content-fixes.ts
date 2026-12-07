@@ -56,7 +56,7 @@ async function main() {
       continue;
     }
     const valid = fix as Fix;
-    const select = [config.primaryKey, ...config.columns.map((c) => c.name), "source_hash", ...(column.name === "intro" && INTRO_SOURCE_TABLES.has(config.table) ? ["intro_source"] : [])];
+    const select = [config.primaryKey, ...config.columns.map((c) => c.name), "source_hash", "updated_at", ...(column.name === "intro" && INTRO_SOURCE_TABLES.has(config.table) ? ["intro_source"] : [])];
     const { data: row, error } = await supabase.from(config.table).select(select.join(", ")).eq(config.primaryKey, valid.id).maybeSingle();
     if (error) throw new Error(`${config.table}: ${error.message}`);
     const current = row as unknown as Record<string, unknown> | null;
@@ -88,8 +88,16 @@ async function main() {
     // A stale Markdown source of this language would show the old text in the editor: the editor falls back to the new HTML.
     const sources = current.intro_source as Record<string, string> | null | undefined;
     if (sources && valid.lang in sources) update.intro_source = withLanguage(sources, valid.lang, "");
-    const { error: writeError } = await supabase.from(config.table).update(update).eq(config.primaryKey, valid.id);
+    // Onto the row as it was just read only: a moderator's correction or a machine translation that landed since is never overwritten.
+    let write = supabase.from(config.table).update(update).eq(config.primaryKey, valid.id);
+    if (typeof current.updated_at === "string") write = write.eq("updated_at", current.updated_at);
+    const { data: written, error: writeError } = await write.select(config.primaryKey);
     if (writeError) throw new Error(`${label}: ${writeError.message}`);
+    if ((written?.length ?? 0) === 0) {
+      console.log(`skipped   ${label}: the row changed in this moment, run the fixes again`);
+      count("skipped");
+      continue;
+    }
     const { error: auditError } = await supabase.from("audit_log").insert({
       actor_id: null,
       actor_name: "Translation review",

@@ -55,7 +55,8 @@ export const BACKUP_TABLES: readonly BackupTable[] = [
   { table: "kvk_checklist_briefs", primaryKey: "id", restore: "upsert" },
   { table: "kvk_checklist_items", primaryKey: "id", restore: "upsert" },
   { table: "kvk_checklist_rules", primaryKey: "id", restore: "upsert" },
-  { table: "kvk_retrospectives", primaryKey: "id", restore: "upsert" },
+  // A plan comes back inactive, and a form may be open for the active plan only: forms come back closed.
+  { table: "kvk_retrospectives", primaryKey: "id", restore: "upsert", restoreWith: { open: false } },
   { table: "kvk_retro_responses", primaryKey: "id", restore: "upsert" },
   { table: "kvk_joiner_responses", primaryKey: "id", restore: "upsert" },
   { table: "kvk_joiner_notices", primaryKey: "id", restore: "upsert" },
@@ -66,6 +67,14 @@ export const BACKUP_TABLES: readonly BackupTable[] = [
   { table: "role_grants", primaryKey: "id", restore: "insert-missing" },
   { table: "audit_log", primaryKey: "id", restore: "append-if-empty" },
 ];
+
+/**
+ * Database errors a restore steps over one row at a time instead of stopping:
+ * 23505, the row's unique value (a slug, a tag, a gift code, a Governor ID in
+ * a round) is held by another row the database has now; 23503, its parent was
+ * such a row. Writing by primary key never deletes, so the row that is there wins.
+ */
+export const RESTORE_SKIP_CODES: readonly string[] = ["23505", "23503"];
 
 /** Tables that exist but hold nothing worth keeping (a test checks every other table is listed above). */
 export const NOT_BACKED_UP: readonly string[] = [

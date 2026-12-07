@@ -89,7 +89,7 @@ Found by the browser suite and not fixed yet. Each has a decision pending; the t
 | SITE-11 | A link in a language the site knows but doesn't show opens the same page in the visitor's language. | Unit: tests/lib/i18n/negotiate.test.ts |
 | SITE-12 | A theme, text-size or language change made while a new page is still fading in happens at once and leaves no error in the console (a new crossfade would cut React's short, and React reports that as an error). | Browser |
 | SITE-13 | Visitor counting (Vercel Web Analytics and Speed Insights) is drawn on Vercel only, so a local build and the test server load no script and send nothing; the browsers of signed-in council members and browsers that opted out send nothing, so the council's own visits and the live check's devices never count. | Unit: tests/lib/analytics.test.ts |
-| SITE-14 | A sync of the interface strings writes only the rows whose text or hash differs from the database, so an unchanged string fires no translation webhook. | Unit: tests/lib/i18n/sync-ui.test.ts |
+| SITE-14 | A sync of the interface strings writes only the rows whose text or hash differs from the database (the pipeline's per-column form of the same hash counts as the same), so an unchanged string fires no translation webhook. | Unit: tests/lib/i18n/sync-ui.test.ts |
 | SITE-15 | Every public page sends only the interface strings its code can reach (the slice it declares); a key outside the slice fails the tests instead of rendering blank. | Unit: tests/architecture/page-strings.test.ts |
 | SITE-16 | No part of the site asks through the browser's own `confirm`, `alert` or `prompt` box (a browser may show it late or not at all, and the button then looks dead); questions are drawn by the page. | Unit: tests/architecture/native-dialogs.test.ts |
 | SITE-17 | A time on the visitor's own clock is written in their device's clock style, whatever language the page is in: AM and PM on a twelve-hour device, 24-hour elsewhere (midnight is 00:00); on the server the style is unknown and the language's own stays. UTC times are always 24-hour. | Unit: tests/lib/time.test.ts |
@@ -211,6 +211,9 @@ Found by the browser suite and not fixed yet. Each has a decision pending; the t
 | ID | What must hold | Checked by |
 | --- | --- | --- |
 | OPS-01 | The weekly backup carries the content images as an encrypted archive next to the table dump, refuses a damaged or altered archive, and a restore uploads only the files the bucket lacks. | Unit: tests/lib/backup/images.test.ts |
+| OPS-02 | A restore brings feedback forms back closed and battle plans inactive, and steps over a row whose unique value (a slug, tag, code, Governor ID) another row holds now instead of stopping. | Unit: tests/lib/backup/tables.test.ts |
+| OPS-03 | The translation pipeline writes a row back only as it was last read: an edit that lands between its last read and the write is never overwritten. | Unit: tests/lib/translate/translate-row.test.ts |
+| OPS-04 | kingshot.net's list counts as no answer when it is empty, malformed or far longer than theirs (over 100 codes). | Unit: tests/lib/gift-codes/kingshot.test.ts |
 
 ### Live site
 

@@ -112,7 +112,7 @@ export function fixDecision(current, fix): FixDecision {
 | same | equals `from` | **apply** |
 | same | something else | skip: someone changed it since, leave it alone |
 
-This is the idea of **compare-and-swap**: a write that names the value it expects to replace and does nothing when it finds another one. The code's own comment uses that name. Strictly it is check-then-write: the command reads the row, decides, and then sends a plain update, two database calls and not one atomic statement, so a save landing in the instant between them would not be noticed. The "already" row also makes the command **idempotent**: running the same file twice is harmless.
+This is the idea of **compare-and-swap**: a write that names the value it expects to replace and does nothing when it finds another one. The code's own comment uses that name. The decision is made on a read, and the update then names the `updated_at` that read saw, so a save landing in the instant between the two matches nothing and the fix is reported as skipped ("run the fixes again"). The "already" row also makes the command **idempotent**: running the same file twice is harmless.
 
 <Aside type="tip" title="The same idea, three times">
 `ui-reviewed.ts` entries carry `en`. Content fixes carry `en` and `from`. `sync-ui` keeps machine languages only while the English is unchanged. Each is the rule "a translation belongs to one exact English sentence", checked at write time.

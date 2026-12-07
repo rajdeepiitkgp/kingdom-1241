@@ -164,7 +164,7 @@ async function restore(path: string) {
     import("@/lib/backup/images"),
     import("@/lib/content/images"),
   ]);
-  const { BACKUP_TABLES, chunk, grantsFromBackup, grantsFromProfiles, missingGrants, parseBackupFile, restoreOrder, restoreRows, summarize, withoutColumns } = tablesModule;
+  const { BACKUP_TABLES, RESTORE_SKIP_CODES, chunk, grantsFromBackup, grantsFromProfiles, missingGrants, parseBackupFile, restoreOrder, restoreRows, summarize, withoutColumns } = tablesModule;
   const { imageContentType, isImagePath, missingImages, summarizeImages, unpackImages } = imagesModule;
   const secret = passphrase(isBackupPassphrase);
   const tablesPath = resolve(process.cwd(), path);
@@ -196,14 +196,30 @@ async function restore(path: string) {
     }
     if (t.restore === "upsert") {
       let written = 0;
+      let skipped = 0;
       let failed: string | null = null;
       for (const part of chunk(restoreRows(t, rows), 500)) {
         const { error } = await supabase.from(t.table).upsert(part, { onConflict: t.primaryKey });
-        if (error) {
+        if (!error) {
+          written += part.length;
+          continue;
+        }
+        if (!RESTORE_SKIP_CODES.includes(error.code ?? "") || t.table === "profiles") {
           failed = error.message;
           break;
         }
-        written += part.length;
+        // One row of the batch clashes with a row the database holds now (another unique value than its key, or a
+        // parent that was skipped for that reason): the batch goes in row by row and the clashing ones stay out.
+        for (const row of part) {
+          const one = await supabase.from(t.table).upsert([row], { onConflict: t.primaryKey });
+          if (!one.error) written += 1;
+          else if (RESTORE_SKIP_CODES.includes(one.error.code ?? "")) skipped += 1;
+          else {
+            failed = one.error.message;
+            break;
+          }
+        }
+        if (failed) break;
       }
       if (failed && t.table === "profiles") {
         console.log(`profiles: not restored (${failed}); accounts are created at sign-in, roles come back through role_grants`);
@@ -211,7 +227,9 @@ async function restore(path: string) {
         throw new Error(`${t.table}: ${failed} (after ${written} rows)`);
       } else {
         if (t.table === "profiles") profilesRestored = true;
-        console.log(`${t.table}: ${written} rows written${t.restoreWith ? `, each with ${JSON.stringify(t.restoreWith)} (one battle plan may be active: activate the right one in the admin)` : ""}`);
+        const forced = t.restoreWith ? `, each with ${JSON.stringify(t.restoreWith)} (one battle plan may be active and one feedback form open: switch the right one on in the admin)` : "";
+        const left = skipped > 0 ? `; ${skipped} left out: the database holds another row with the same unique value (a slug, tag, code or Governor ID), or their parent was left out` : "";
+        console.log(`${t.table}: ${written} rows written${forced}${left}`);
       }
     } else if (t.restore === "insert-missing") {
       const { data: existing, error } = await supabase.from(t.table).select("discord_username, email");

@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Rajdeep Biswas. All rights reserved. Not open source: no copying, reuse or AI re-creation; see LICENSE.
 import { describe, expect, it } from "vitest";
-import { parseGiftCodeFeed } from "@/lib/gift-codes/kingshot";
+import { MAX_FEED_CODES, parseGiftCodeFeed } from "@/lib/gift-codes/kingshot";
 
 // The shape kingshot.net answered with on 28 Oct 2026.
 const FEED = {
@@ -20,6 +20,13 @@ const FEED = {
 };
 
 describe("parseGiftCodeFeed", () => {
+  it("takes a list far longer than theirs for no answer, so a glitch never becomes hundreds of rows", () => {
+    const entry = (n: number) => ({ id: n, code: `CODE${n}`, expiresAt: null, createdAt: "2026-10-25T05:21:23.252Z" });
+    const feed = (count: number) => ({ ...FEED, data: { giftCodes: Array.from({ length: count }, (_, n) => entry(n)) } });
+    expect(parseGiftCodeFeed(feed(MAX_FEED_CODES))).toHaveLength(MAX_FEED_CODES);
+    expect(parseGiftCodeFeed(feed(MAX_FEED_CODES + 1))).toBeNull();
+  });
+
   it("reads kingshot.net's list of working codes", () => {
     expect(parseGiftCodeFeed(FEED)).toEqual([
       { code: "KS1025", expiresAt: null, createdAt: "2026-10-25T05:21:23.252Z" },

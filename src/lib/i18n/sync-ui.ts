@@ -38,6 +38,25 @@ function textOf(value: unknown): Record<string, string> | null {
   return out;
 }
 
+/**
+ * True when the stored hash stands for the same English as the code's. The
+ * sync writes a bare hash; once the pipeline has translated a row it stores
+ * the per-column form (`{"text":"…"}`), which says the same thing and must
+ * not count as a change, or the next sync would rewrite every translated row.
+ */
+function sameSource(stored: unknown, row: UiStringRow): boolean {
+  if (stored === row.source_hash) return true;
+  if (typeof stored !== "string" || !stored.startsWith("{")) return false;
+  try {
+    const columns = JSON.parse(stored) as unknown;
+    if (!columns || typeof columns !== "object" || Array.isArray(columns)) return false;
+    const keys = Object.keys(columns);
+    return keys.length === 1 && (columns as Record<string, unknown>).text === row.source_hash;
+  } catch {
+    return false;
+  }
+}
+
 function sameText(a: Record<string, string>, b: Record<string, string>): boolean {
   const keys = Object.keys(a);
   return keys.length === Object.keys(b).length && keys.every((k) => b[k] === a[k]);
@@ -63,7 +82,7 @@ export function uiRowsToWrite(rows: readonly UiStringRow[], stored: readonly Sto
     const current = byKey.get(row.key);
     const merged = mergeUiRow(row, current);
     const existing = current ? textOf(current.text) : null;
-    if (existing && current?.source_hash === merged.source_hash && sameText(existing, merged.text)) unchanged += 1;
+    if (existing && sameSource(current?.source_hash, merged) && sameText(existing, merged.text)) unchanged += 1;
     else write.push(merged);
   }
   return { write, unchanged };
