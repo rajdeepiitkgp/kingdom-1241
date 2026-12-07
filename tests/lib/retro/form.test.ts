@@ -24,6 +24,11 @@ const valid = {
 describe("governor ids", () => {
   it("normalises separators and checks the shape", () => {
     expect(normalizeGovernorId(" 12 345-678 ")).toBe("12345678");
+    // One Governor, however many zeros are typed in front.
+    expect(normalizeGovernorId("0012345678")).toBe("12345678");
+    expect(normalizeGovernorId("00-12 345 678")).toBe("12345678");
+    expect(normalizeGovernorId("0000")).toBe("0");
+    expect(isGovernorId(normalizeGovernorId("0000"))).toBe(false);
     expect(isGovernorId("12345678")).toBe(true);
     expect(isGovernorId("123")).toBe(false);
     expect(isGovernorId("12a45678")).toBe(false);

@@ -107,8 +107,10 @@ async function Ministry({ locale, searchParams }: { locale: string; searchParams
         }
       : undefined;
   // Draft or live: what a Publish would change for players on this day (the deadline's own run is published by itself).
+  // A player removed since the publish counts too: players see that half-hour as free already, but it stays in the
+  // published copy, where it can't be taken as a free time until the day is published again.
   const live = data.roster.published[section.day];
-  const changedSlots = mode === "assigned" && data.roster.drafts ? draftChanges(stored, (live ?? []).filter((held) => names.has(held.signupId)), section.day) : [];
+  const changedSlots = mode === "assigned" && data.roster.drafts ? draftChanges(stored, live ?? [], section.day) : [];
   const draft: DraftState | undefined =
     mode === "assigned" && data.roster.drafts
       ? { state: live === undefined ? "unpublished" : changedSlots.length > 0 ? "changed" : "live", slots: changedSlots, publishedAt: data.roster.publishedAt[section.day] ? DATE_TIME.format(new Date(data.roster.publishedAt[section.day] as string)) : null }

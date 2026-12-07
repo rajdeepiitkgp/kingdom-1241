@@ -38,7 +38,7 @@ At first players saw every change a moderator made at once, one arrow tap at a t
 | Who sees it | Moderators, on the admin page | Players |
 | Changed by | The assignment, every move by hand, late players | The run at the deadline, Publish, late players |
 
-The published copy is a **snapshot**: a full copy taken at one moment. Every player-side read goes through `publishedRoster`, so no page can show the draft by accident. The admin page compares the two with the pure `draftChanges` and marks the half-hours that differ. Discard copies the snapshot back over the draft.
+The published copy is a **snapshot**: a full copy taken at one moment. Every player-side read goes through `publishedRoster`, so no page can show the draft by accident. The admin page compares the two with the pure `draftChanges` and marks the half-hours that differ. Discard copies the snapshot back over the draft, for the players who are still on the day's list (`onDayList`): one removed, set aside or no longer on that day since the publish gets no appointment back, because the next assignment plans without them and would clash with it. A player removed after a publish also stays in the snapshot until the next Publish, so the comparison counts that half-hour as changed and the page asks for one. The run at a deadline publishes itself in a second call; since the day is marked as assigned by then and nothing would come back for it, that call is tried up to three times (`publishRun`).
 
 ## What moderators can do
 

@@ -198,6 +198,15 @@ export function parseAmounts(value: unknown): Amounts {
 }
 
 /** The stored slot choice: scoring days only, clean slot lists, empty days left out. */
+/**
+ * True for a sign-up that is on a day's list: not set aside, with times picked on that day. An appointment is put
+ * back (Discard the draft) only for such a player: one for anybody else would clash with every later assignment,
+ * which plans without them.
+ */
+export function onDayList(signup: { disabled: boolean; slots: SlotChoice }, day: ScoringDay): boolean {
+  return !signup.disabled && (signup.slots[day]?.length ?? 0) > 0;
+}
+
 export function parseSlotChoice(value: unknown): SlotChoice {
   const stored = typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
   const choice: SlotChoice = {};

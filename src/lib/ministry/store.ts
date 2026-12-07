@@ -6,7 +6,7 @@ import { isSupabaseAdminConfigured } from "@/lib/supabase/env";
 import { type Appointment, APPOINTMENT_SOURCES, type AppointmentSource } from "./assign";
 import { isScoringDay } from "./ministry";
 import { memoryMinistryStore } from "./memory-store";
-import { MAX_SIGNUPS_PER_ROUND, parseAmounts, parseMinistrySettings, parseSlotChoice } from "./ministry";
+import { MAX_SIGNUPS_PER_ROUND, onDayList, parseAmounts, parseMinistrySettings, parseSlotChoice } from "./ministry";
 import { type MinistryStore, type NewSignup, NO_ROSTER, type RoundRoster, type SignupPatch, type StoredSignup } from "./store-types";
 import { parseBuffTimes } from "./times";
 
@@ -232,10 +232,11 @@ function supabaseStore(supabase: SupabaseClient): MinistryStore {
       const snapshot = (mark.data as Row | null)?.published;
       if (!Array.isArray(snapshot)) return false;
       const rows = (snapshot as Row[]).flatMap((entry) => mapAppointmentRow({ ...entry, day }) ?? []);
-      // A player removed since the publish has no sign-up to hang an appointment on.
-      const known = rows.length === 0 ? { data: [], error: null } : await supabase.from(TABLE).select("id").in("id", rows.map((row) => row.signupId));
+      // A player removed since the publish has no sign-up to hang an appointment on, and one set aside or no longer on
+      // this day is off the list: an appointment put back for them would clash with every later "Assign this day again".
+      const known = rows.length === 0 ? { data: [], error: null } : await supabase.from(TABLE).select("id, disabled, slots").in("id", rows.map((row) => row.signupId));
       if (known.error) throw known.error;
-      const ids = new Set((known.data ?? []).map((row) => row.id as string));
+      const ids = new Set(((known.data ?? []) as Row[]).filter((row) => onDayList({ disabled: row.disabled === true, slots: parseSlotChoice(row.slots) }, day)).map((row) => row.id as string));
       const out = await supabase.from(APPOINTMENTS).delete().eq("round", round).eq("day", day);
       if (out.error) throw out.error;
       const back = rows.filter((row) => ids.has(row.signupId)).map((row) => ({ round, day, slot: row.slot, signup_id: row.signupId, source: row.source }));

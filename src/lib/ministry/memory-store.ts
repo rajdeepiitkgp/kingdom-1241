@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { nextRound, roundFor, SCORING_DAYS, type ScoringDay } from "@/lib/kvk/prep";
 import { roundKey } from "@/lib/kvk/prep-schedule";
 import type { Appointment } from "./assign";
-import { type Amounts, isScoringDay, type MinistrySettings, NO_AMOUNTS, pickBlocks, type SlotChoice } from "./ministry";
+import { type Amounts, isScoringDay, type MinistrySettings, NO_AMOUNTS, onDayList, pickBlocks, type SlotChoice } from "./ministry";
 import type { MinistryStore, RoundRoster, StoredSignup } from "./store-types";
 
 /**
@@ -174,7 +174,10 @@ export function memoryMinistryStore(): MinistryStore {
       const live = state.published.get(`${round}:${day}`);
       if (!live) return false;
       const others = state.appointments.filter((held) => !(held.round === round && held.day === day));
-      state.appointments = [...others, ...live.rows.filter((row) => state.signups.has(row.signupId)).map((row) => ({ ...row, round }))];
+      state.appointments = [...others, ...live.rows.filter((row) => {
+        const signup = state.signups.get(row.signupId);
+        return signup !== undefined && onDayList(signup, day);
+      }).map((row) => ({ ...row, round }))];
       return true;
     },
     async clearAppointments(round, day) {

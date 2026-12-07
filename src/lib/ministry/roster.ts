@@ -59,6 +59,26 @@ export function closedDays(round: MinistryRound, now: Date): ScoringDay[] {
   return round.sections.filter(({ day }) => sectionState(now, round.deadlines[day] as Date) === "closed").map(({ day }) => day);
 }
 
+/** Tries of the publish that follows the deadline's run. */
+const PUBLISH_TRIES = 3;
+
+/**
+ * Publishes the run at a deadline. The day is marked as assigned by then, so nothing would come back to publish it:
+ * a passing problem is tried again at once, and after the last try the error goes to the caller's log (the day then
+ * shows as an unpublished draft on the moderators' page, with its Publish button).
+ */
+async function publishRun(store: MinistryStore, round: string, day: ScoringDay): Promise<void> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      await store.publish(round, day);
+      return;
+    } catch (error) {
+      if (attempt >= PUBLISH_TRIES) throw error;
+      log.warn("Publishing the deadline's assignment failed, trying again", { round, day, attempt, error: problem(error) });
+    }
+  }
+}
+
 /**
  * The round's roster, after running the assignment of every day that is past its deadline and has none yet
  * (only while the round is open for players: a round the council closed waits for their button).
@@ -82,7 +102,7 @@ export async function rosterFor(store: MinistryStore, round: MinistryRound, now:
       if (run.outcome === "done") {
         ran = true;
         // The run at the deadline goes live by itself; whatever moderators change afterwards waits for their Publish.
-        await store.publish(round.key, day);
+        await publishRun(store, round.key, day);
         log.info("Ministry assignment ran at the deadline", { round: round.key, day, placed: run.placed, unplaced: run.unplaced });
         if (!ministryMemory()) await systemAudit("ministry.assign", "ministry_rosters", null, { round: round.key, day, placed: run.placed, unplaced: run.unplaced, at: "deadline" });
       } else if (run.outcome === "skipped") ran = true; // another visitor's request ran it a moment ago
