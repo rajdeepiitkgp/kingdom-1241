@@ -12,7 +12,7 @@ import { FIELD, type SignupErrorCode } from "@/lib/ministry/form";
 import { deviceUses12Hours, localSlotRange, localTimesLine } from "@/lib/ministry/local-time";
 import { layoutOf } from "@/lib/ministry/times";
 import type { LateOffer } from "@/lib/ministry/roster";
-import { type Amounts, BUFF_FIELDS, NO_AMOUNTS, type ResourceField, scoredInPoints, sectionScore, SLOT_MINUTES, slotLabel, slotRuns, speedupMinutes, splitSpeedup } from "@/lib/ministry/ministry";
+import { type Amounts, BUFF_FIELDS, MAX_SIGNUPS_PER_BROWSER, NO_AMOUNTS, type ResourceField, scoredInPoints, sectionScore, SLOT_MINUTES, slotLabel, slotRuns, speedupMinutes, splitSpeedup } from "@/lib/ministry/ministry";
 import { GAME_NAME_MAX } from "@/lib/retro/config";
 import { isGovernorId, NO_ALLIANCE, normalizeGovernorId } from "@/lib/retro/form";
 import { formatLocalDateTime, formatUtcTime, MINUTE, splitDuration } from "@/lib/time";
@@ -629,7 +629,9 @@ function SignupForm({
             ? dict["ministry.error.moved"]
             : state.status === "full"
               ? dict["ministry.error.full"]
-              : state.status === "unknownGovernor"
+              : state.status === "deviceLimit"
+                ? format(dict["ministry.error.deviceLimit"], { count: MAX_SIGNUPS_PER_BROWSER })
+                : state.status === "unknownGovernor"
                 ? format(dict["retro.lookup.unknown"], { kingdom })
                 : waiting
                   ? format(dict["retro.error.throttled"], { time: now ? formatDuration(waitMs, dict, true) : "…" })

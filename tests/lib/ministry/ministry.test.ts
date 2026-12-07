@@ -37,6 +37,7 @@ import {
   withRoundSettings,
 } from "@/lib/ministry/ministry";
 import { DAY, HOUR } from "@/lib/time";
+import { browserMayAdd, MAX_SIGNUPS_PER_BROWSER, MAX_SIGNUPS_PER_ROUND } from "@/lib/ministry/ministry";
 
 const ROUND = prepRound(1); // Sunday 29 Nov 2026
 const amounts = (given: Partial<Amounts>): Amounts => ({ ...NO_AMOUNTS, ...given });
@@ -263,5 +264,15 @@ describe("onDayList (who an appointment may be put back for)", () => {
     expect(onDayList({ disabled: true, slots: { 1: [4, 5] } }, 1)).toBe(false);
     expect(onDayList({ disabled: false, slots: { 1: [4, 5] } }, 2)).toBe(false);
     expect(onDayList({ disabled: false, slots: { 1: [] } }, 1)).toBe(false);
+  });
+});
+
+describe("accounts one browser may sign up", () => {
+  it("takes the tenth and refuses the eleventh", () => {
+    expect(MAX_SIGNUPS_PER_BROWSER).toBe(10);
+    expect(browserMayAdd(0)).toBe(true);
+    expect(browserMayAdd(MAX_SIGNUPS_PER_BROWSER - 1)).toBe(true);
+    expect(browserMayAdd(MAX_SIGNUPS_PER_BROWSER)).toBe(false);
+    expect(MAX_SIGNUPS_PER_BROWSER).toBeLessThan(MAX_SIGNUPS_PER_ROUND);
   });
 });

@@ -67,6 +67,7 @@ The payload is the profile as base64 JSON; the signature is an HMAC-SHA256 of th
 
 - **Honeypot**: a field hidden from people that bots tend to fill. A filled one gets a success message and no row, so the bot learns nothing.
 - **Per-address budget**: eight *failed* submissions an hour lock an address out for a while. A stored answer clears the count, because many players share one mobile-carrier address and must all be able to answer.
+- **New answers per address**: 30 a day (`NEW_ENTRY_POLICY`), which a stored answer does not clear. A Governor ID that MightPulse can't check is accepted, so this is what keeps one visitor with the password from filling the form with invented players.
 - **One answer per Governor ID**: a unique constraint in the database on the pair (retrospective, Governor ID). The action reads Postgres's error code `23505` as "duplicate".
 - **The cap**: this is the interesting one.
 

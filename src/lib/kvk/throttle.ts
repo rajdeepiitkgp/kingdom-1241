@@ -1,4 +1,4 @@
-import { HOUR, MINUTE } from "@/lib/time";
+import { DAY, HOUR, MINUTE } from "@/lib/time";
 import type { KvkArea } from "./access";
 
 /**
@@ -52,6 +52,15 @@ export interface AlertPolicy {
 
 export const ADDRESS_POLICY: LockoutPolicy = { window: 15 * MINUTE, maxFailures: 5, firstLock: HOUR, maxLock: 24 * HOUR };
 export const PLAN_ALERT: AlertPolicy = { window: HOUR, threshold: 30 };
+/**
+ * New entries one address may store in a day on a form behind the battle plan's
+ * password (ministry sign-ups, feedback, the joiner survey). Never cleared by a
+ * success, unlike the forms' budgets for failed tries: a Governor ID that
+ * MightPulse can't check is accepted, so without it one visitor with the
+ * password could fill a list with invented players. Thirty leaves room for the
+ * players who share a carrier's address; the thirty-first waits a day.
+ */
+export const NEW_ENTRY_POLICY: LockoutPolicy = { window: DAY, maxFailures: 30, firstLock: DAY, maxLock: DAY };
 
 const EMPTY: ThrottleState = { failures: 0, windowStartedAt: 0, lockedUntil: null, lockouts: 0, alertedAt: null };
 

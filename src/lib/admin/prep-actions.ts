@@ -4,7 +4,7 @@
 import { revalidatePath } from "next/cache";
 import { adminPath } from "@/lib/auth/paths";
 import { checkAccess } from "@/lib/auth/server";
-import { readConfig, writeConfig } from "@/lib/config/app-config";
+import { readConfigRow, writeConfigIf } from "@/lib/config/app-config";
 import { offeredRounds, parsePrepScheduleForm, parsePrepSchedules, roundKey, sameSchedule, scheduleFor, withRound } from "@/lib/kvk/prep-schedule";
 import { sectionsFor } from "@/lib/ministry/ministry";
 import { ministryMemory, ministryStore } from "@/lib/ministry/store";
@@ -37,6 +37,8 @@ import { localeField } from "./forms";
 
 const DAYS = (days: readonly number[]): string => days.map((day) => `Day ${day}`).join(" and ");
 
+/** Two saves at the same moment: the second one would write back the rounds as it read them and undo the first. */
+const SAVED_MEANWHILE: ActionState = { status: "error", message: "Someone else saved the prep days at the same moment, so nothing was saved. Reload the page, check the days and save again." };
 const NO_DATABASE: ActionState = { status: "error", message: "The prep days need the database." };
 
 export async function savePrepSchedule(_previous: ActionState, formData: FormData): Promise<ActionState> {
@@ -52,7 +54,8 @@ export async function savePrepSchedule(_previous: ActionState, formData: FormDat
   const { round, schedule } = parsed.value;
   try {
     const admin = createAdminClient();
-    const stored = parsePrepSchedules(await readConfig(admin, "prep_schedule"));
+    const read = await readConfigRow(admin, "prep_schedule");
+    const stored = parsePrepSchedules(read.value);
     const before = scheduleFor(stored, round === currentKey ? current : next);
     if (sameSchedule(before, schedule) && stored[round]) return { status: "saved", message: "Nothing to save: those are the days already set." };
     const value = withRound(stored, round, schedule, currentKey);
@@ -78,10 +81,11 @@ export async function savePrepSchedule(_previous: ActionState, formData: FormDat
       const outcome = await store.moveDays(round, plan.entries.map((entry, index) => ({ ...entry, updatedAt: signups[index].updatedAt })), plan.days, value);
       if (outcome === "changed") return { status: "error", confirm: moveToken(schedule), message: "A sign-up was added or changed at the same moment, so nothing was saved. Press Save again." };
       // Before migration 0030 there is nothing to move the entries with: the days are saved as before.
-      if (outcome === "unavailable") await writeConfig(admin, "prep_schedule", value);
-      else moved = { signups: signups.length, moved: plan.moved, rosters };
-    } else {
-      await writeConfig(admin, "prep_schedule", value);
+      if (outcome === "unavailable") {
+        if (!(await writeConfigIf(admin, "prep_schedule", value, read))) return SAVED_MEANWHILE;
+      } else moved = { signups: signups.length, moved: plan.moved, rosters };
+    } else if (!(await writeConfigIf(admin, "prep_schedule", value, read))) {
+      return SAVED_MEANWHILE;
     }
     await audit(access.user, "prep.update", "app_config", "prep_schedule", { round, before, after: schedule, ...(moved ? { signups: moved } : {}) });
     log.info("Prep buff days saved", { round, construction: schedule.construction, research: schedule.research, signupsMoved: moved?.moved ?? 0 });

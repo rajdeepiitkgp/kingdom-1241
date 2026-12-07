@@ -35,6 +35,11 @@ sequenceDiagram
 
 All of this is one Server Action, `submitMinistrySignup`. A Server Action can be called by anyone with a direct POST, so every check is repeated there: the cookie, the open round, each day's deadline, a budget per address (12 failed tries an hour) and the key.
 
+Two more limits apply to a *new* entry only, never to a change. A Governor ID that MightPulse can't check is accepted (the check is fail-open), so without them one visitor with the password could fill the round's 600 places with invented players and take the appointments:
+
+- **Per browser**: 10 accounts a round (`MAX_SIGNUPS_PER_BROWSER`, counted with `byDevice`). Players have two accounts, rarely three. The eleventh is answered with "ask a moderator", and moderators aren't bound by it.
+- **Per address**: 30 new entries a day (`NEW_ENTRY_POLICY` in `src/lib/kvk/throttle.ts`). It catches a visitor who clears the browser's storage to get a new key. Unlike the budget for failed tries, a stored entry does not clear it; it is higher than the browser's limit because players on one mobile carrier share an address.
+
 ## What a player declares
 
 | Part | What it is | Stored as |

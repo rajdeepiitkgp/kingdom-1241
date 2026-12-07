@@ -3,7 +3,7 @@
 import { headers } from "next/headers";
 import { getAlliances, getSettings } from "@/lib/data";
 import { kvkSessionSecret } from "@/lib/kvk/access";
-import type { LockoutPolicy } from "@/lib/kvk/throttle";
+import { type LockoutPolicy, NEW_ENTRY_POLICY } from "@/lib/kvk/throttle";
 import { addressHash, clearThrottle, takeTry } from "@/lib/kvk/throttle-store";
 import { createLogger, requestId } from "@/lib/log";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -149,6 +149,13 @@ export async function submitRetro(_previous: SubmitState, formData: FormData): P
   if ((count ?? 0) >= retro.maxResponses) {
     log.warn("Feedback refused: retrospective full", { retro: retro.id, count, max: retro.maxResponses });
     return { status: "full" };
+  }
+
+  // New answers one address may store in a day: a Governor ID nobody can check is accepted.
+  const fresh = await takeTry(`retro:new:${retro.id}:${addressHash(requestHeaders)}`, now, NEW_ENTRY_POLICY);
+  if (!fresh.allowed) {
+    log.warn("Feedback refused: too many answers from one address", { retro: retro.id, waitMs: fresh.retryAt - now });
+    return { status: "throttled", retryAt: fresh.retryAt };
   }
 
   const { error } = await admin.from("kvk_retro_responses").insert({
