@@ -63,7 +63,7 @@ Three lines do the work:
 | `cacheLife("content")` | How long the value lives: a profile defined once, below. |
 | `cacheTag(...)` | Labels on the value. Every loader carries `content` (everything) plus its own, such as `content:events`. |
 
-Every loader follows this shape. Each also has the same safety net: if the database isn't configured or the query fails, it returns the bundled seed content and logs a warning. The page still renders.
+Every loader follows this shape. Each also has the same safety net: if the database isn't configured or the query fails, it returns the bundled seed content and logs a warning. The page still renders. An answer that comes from a failed read must not stay for a day like real content, so the loader then calls `cacheLife("fallback")` as well (`retrySoon`): a second profile in `next.config.ts` that is refreshed after ten minutes. Next keeps the shortest of the lives one cache scope names, so the next look at the database comes within minutes.
 
 <Aside type="caution" title="The locked pages are the exception to the seed fallback">
 `getActiveKvkPlan` and the other battle-page loaders return `null` on any problem, never the seed plan. A broken deployment must not unlock placeholder content with a default password. Their answers are cached too, password included, which is safe only because the cache lives on the server. Part 8 explains the gate that reads it.
@@ -71,7 +71,7 @@ Every loader follows this shape. Each also has the same safety net: if the datab
 
 ## The content profile
 
-`next.config.ts` defines one profile for all editable content:
+`next.config.ts` defines one profile for all editable content (and the short `fallback` one for an answer after a failed read, above):
 
 ```ts
 cacheLife: {

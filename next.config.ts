@@ -52,6 +52,14 @@ const nextConfig: NextConfig = {
       revalidate: 60 * 60 * 24,
       expire: 60 * 60 * 24 * 7,
     },
+    // What a loader answers when its read failed (the seed, "no plan"): looked
+    // up again within minutes, so a passing database problem never shows
+    // placeholder content for a day (`retrySoon` in src/lib/data/index.ts).
+    fallback: {
+      stale: 60 * 5,
+      revalidate: 60 * 10,
+      expire: 60 * 60,
+    },
   },
   turbopack: {
     rules: {
