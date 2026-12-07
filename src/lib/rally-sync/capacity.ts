@@ -74,6 +74,18 @@ export const CAPACITY_BOUNDS: Record<RoomMode, Record<CapacityField, readonly [n
  * same window. Shaped like the wrong-password rules (kvk/throttle.ts).
  */
 export const JOIN_POLICY = { window: ACTIVE_BROWSER_MS, maxFailures: 30, firstLock: ACTIVE_BROWSER_MS, maxLock: ACTIVE_BROWSER_MS };
+/** The fewest new browsers an address may always bring. */
+export const JOIN_FLOOR = 5;
+
+/**
+ * The join budget of one room: half the browsers the room may hold (at least
+ * JOIN_FLOOR, at most JOIN_POLICY's 30), so one address alone never fills a
+ * room in one window, whatever the owner set as its limit.
+ */
+export function joinPolicy(browsers: number): typeof JOIN_POLICY {
+  const half = Math.ceil((Number.isFinite(browsers) ? browsers : 0) / 2);
+  return { ...JOIN_POLICY, maxFailures: Math.min(JOIN_POLICY.maxFailures, Math.max(JOIN_FLOOR, half)) };
+}
 
 /** Rows the store reads for the admin's room list: every room that may be open, plus closed ones not yet pruned. */
 export const ROOM_LIST_LIMIT = 60;

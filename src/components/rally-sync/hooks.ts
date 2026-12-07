@@ -6,7 +6,7 @@ import type { SyncError, SyncResult } from "@/lib/rally-sync/actions";
 import { bestOffset, CLOCK_SAMPLES, type ClockSample, clockSample } from "@/lib/rally-sync/clock";
 import { type DeviceData, parseDevice, readDeviceRaw, subscribeDevice } from "@/lib/rally-sync/device";
 import { connectRoomChannel, type LinkStatus } from "@/lib/rally-sync/realtime";
-import { HEARTBEAT_MS, type RoomState } from "@/lib/rally-sync/room";
+import { HEARTBEAT_MS, pingGapMs, type RoomState } from "@/lib/rally-sync/room";
 import { applyChatFetch, type ChatState, lastMessageId, type MessageView } from "@/lib/rally-sync/room-chat";
 
 /** This browser's Rally Sync memory (see device.ts); empty on the server and during hydration. */
@@ -58,6 +58,8 @@ export interface RoomSync {
   refresh: () => void;
   /** Counts the Realtime "chat" pings (the chat panel fetches new messages when it changes). */
   chatVersion: number;
+  /** The chat panel reports each fetch: one that brought nothing after a ping widens the gap to the next (pingGapMs). */
+  chatFetched: (brought: boolean) => void;
 }
 
 /** Without Realtime (local review) pages poll often; with it, only as a fallback while the link is down. */
@@ -66,12 +68,21 @@ const POLL_NO_REALTIME_MS = 5_000;
 const PING_GAP_MS = 1_500;
 /** A burst of chat pings (several messages at once) becomes one fetch. */
 const CHAT_PING_GAP_MS = 800;
+/** Ping-driven fetches in a row that may bring nothing before the gap widens: joins and renames ping everyone, a chat ping always has a message behind it. */
+const QUIET_ROOM_PINGS = 20;
+const QUIET_CHAT_PINGS = 4;
+
+/** What a room fetch showed, without the server's clock and the room's check-in time (both move by themselves): two equal ones mean the ping behind the second brought nothing. */
+function shownState(state: RoomState): string {
+  return JSON.stringify({ ...state, serverNow: 0, room: { ...state.room, lastSeenAt: "" } });
+}
 
 /**
  * The room's state on this page: refetched after every Realtime ping (spread
  * over a moment so phones don't all ask at once), when the tab comes back, on
  * a heartbeat while on screen (that keeps the room open) and by polling when
- * the link is down. Pages that aren't visible don't fetch.
+ * the link is down. Pages that aren't visible don't fetch, and a page whose
+ * room has closed stops asking and hangs up its Realtime connection.
  */
 export function useRoomSync(code: string, initial: RoomState, realtime: { url: string; key: string } | null): RoomSync {
   const [state, setState] = useState(initial);
@@ -87,8 +98,16 @@ export function useRoomSync(code: string, initial: RoomState, realtime: { url: s
   const lastPingFetch = useRef(0);
   const [chatVersion, setChatVersion] = useState(0);
   const chatTimer = useRef(0);
+  const closed = useRef(false);
+  const shown = useRef("");
+  const quietPings = useRef(0);
+  const quietChatPings = useRef(0);
+  const chatFetched = useCallback((brought: boolean) => {
+    quietChatPings.current = brought ? 0 : quietChatPings.current + 1;
+  }, []);
 
   const refresh = useCallback(() => {
+    if (closed.current) return;
     if (document.visibilityState === "hidden") {
       stale.current = true;
       return;
@@ -106,12 +125,17 @@ export function useRoomSync(code: string, initial: RoomState, realtime: { url: s
           const sentAt = Date.now();
           const response = await fetch(`/api/rally-sync/${code}`, { cache: "no-store" });
           const receivedAt = Date.now();
-          if (response.status === 404 || response.status === 410) setEnding("closed");
-          else if (response.status === 403) setEnding("locked");
+          if (response.status === 404 || response.status === 410) {
+            closed.current = true;
+            setEnding("closed");
+          } else if (response.status === 403) setEnding("locked");
           else if (response.ok) {
             const next = (await response.json()) as RoomState;
             samples.current = [...samples.current.slice(1 - CLOCK_SAMPLES), clockSample(sentAt, receivedAt, next.serverNow)];
             setOffsetMs(bestOffset(samples.current));
+            const view = shownState(next);
+            if (view !== shown.current) quietPings.current = 0;
+            shown.current = view;
             setState(next);
             setUpdatedAt(receivedAt);
           }
@@ -142,8 +166,9 @@ export function useRoomSync(code: string, initial: RoomState, realtime: { url: s
   }, [refresh]);
 
   const channel = initial.room.channel;
+  const roomClosed = ending === "closed";
   useEffect(() => {
-    if (!realtime) return;
+    if (!realtime || roomClosed) return;
     return connectRoomChannel({
       url: realtime.url,
       apiKey: realtime.key,
@@ -151,27 +176,34 @@ export function useRoomSync(code: string, initial: RoomState, realtime: { url: s
       onStatus: setLink,
       // A ping is only a hint (anyone who knows a public topic could send one): "closed" refetches at once, "changed" after a
       // moment, and only the server's answer can close the room on this page.
-      // At most one ping-driven fetch per PING_GAP_MS, so a flood of fake pings can't turn into a flood of requests.
+      // At most one ping-driven fetch per PING_GAP_MS, and fewer while they keep bringing nothing (pingGapMs), so a flood
+      // of fake pings can't turn into a flood of requests.
       onPing: (event) => {
         // A chat ping concerns the messages alone (their own route); a burst of them is one fetch.
         if (event === "chat") {
           if (chatTimer.current) return;
-          chatTimer.current = window.setTimeout(() => {
-            chatTimer.current = 0;
-            setChatVersion((v) => v + 1);
-          }, CHAT_PING_GAP_MS);
+          chatTimer.current = window.setTimeout(
+            () => {
+              chatTimer.current = 0;
+              setChatVersion((v) => v + 1);
+            },
+            pingGapMs(CHAT_PING_GAP_MS, quietChatPings.current, QUIET_CHAT_PINGS),
+          );
           return;
         }
         if (pingTimer.current) return;
-        const wait = Math.max(event === "closed" ? 0 : 150 + Math.random() * 750, lastPingFetch.current + PING_GAP_MS - Date.now());
+        const gap = pingGapMs(PING_GAP_MS, quietPings.current, QUIET_ROOM_PINGS);
+        const wait = Math.max(event === "closed" ? 0 : 150 + Math.random() * 750, lastPingFetch.current + gap - Date.now());
         pingTimer.current = window.setTimeout(() => {
           pingTimer.current = 0;
           lastPingFetch.current = Date.now();
+          // Counted as bringing nothing until the answer shows a change (refresh sets it back to zero).
+          quietPings.current += 1;
           refresh();
         }, wait);
       },
     });
-  }, [realtime, channel, refresh]);
+  }, [realtime, roomClosed, channel, refresh]);
 
   // Polling only while there is no live link.
   useEffect(() => {
@@ -180,7 +212,7 @@ export function useRoomSync(code: string, initial: RoomState, realtime: { url: s
     return () => window.clearInterval(id);
   }, [link, ending, realtime, refresh]);
 
-  return { state, link, offsetMs, ending, updatedAt, refresh, chatVersion };
+  return { state, link, offsetMs, ending, updatedAt, refresh, chatVersion, chatFetched };
 }
 
 export type ChatStatus = "loading" | "ready" | "unavailable";
@@ -200,19 +232,23 @@ export interface RoomChatSync {
  * The room chat on this page: fetched on load, after every Realtime "chat"
  * ping (`version`), when the tab comes back and by polling while the link is
  * down, each time only the messages after the last one it has. What the
- * room no longer holds (a cleared chat) is dropped (applyChatFetch).
+ * room no longer holds (a cleared chat) is dropped (applyChatFetch). It stops
+ * with the room (`closed`), and tells the room's sync what each fetch brought
+ * (`onFetched`).
  */
-export function useRoomChat(code: string, version: number, link: LinkStatus, realtime: boolean): RoomChatSync {
+export function useRoomChat(code: string, version: number, link: LinkStatus, realtime: boolean, closed: boolean, onFetched: (brought: boolean) => void): RoomChatSync {
   const [messages, setMessages] = useState<MessageView[]>([]);
   const [pinned, setPinned] = useState<MessageView | null>(null);
   const [status, setStatus] = useState<ChatStatus>("loading");
   const [loadedAtId, setLoadedAtId] = useState(0);
   const latest = useRef<MessageView[]>([]);
+  const pinnedNow = useRef<MessageView | null>(null);
   const loadedOnce = useRef(false);
   const busy = useRef(false);
   const again = useRef(false);
 
   const refresh = useCallback(() => {
+    if (closed) return;
     if (document.visibilityState === "hidden") return; // fetched again when the tab comes back
     if (busy.current) {
       again.current = true;
@@ -226,7 +262,11 @@ export function useRoomChat(code: string, version: number, link: LinkStatus, rea
           const response = await fetch(`/api/rally-sync/${code}/chat?after=${lastMessageId(latest.current)}`, { cache: "no-store" });
           if (response.ok) {
             const next = (await response.json()) as ChatState;
-            latest.current = applyChatFetch(latest.current, next);
+            const before = latest.current;
+            latest.current = applyChatFetch(before, next);
+            const samePin = pinnedNow.current?.id === next.pinned?.id && pinnedNow.current?.body === next.pinned?.body;
+            onFetched(next.messages.length > 0 || latest.current.length !== before.length || !samePin);
+            pinnedNow.current = next.pinned;
             setMessages(latest.current);
             setPinned((current) => (current?.id === next.pinned?.id && current?.body === next.pinned?.body ? current : next.pinned));
             setStatus("ready");
@@ -245,7 +285,7 @@ export function useRoomChat(code: string, version: number, link: LinkStatus, rea
       } while (again.current);
       busy.current = false;
     })();
-  }, [code]);
+  }, [code, closed, onFetched]);
 
   useEffect(() => {
     refresh();
@@ -265,10 +305,10 @@ export function useRoomChat(code: string, version: number, link: LinkStatus, rea
 
   // Polling only while there is no live link (always, in a local review without Realtime).
   useEffect(() => {
-    if (link === "live") return;
+    if (link === "live" || closed) return;
     const id = window.setInterval(refresh, realtime ? POLL_LIVE_FALLBACK_MS : POLL_NO_REALTIME_MS);
     return () => window.clearInterval(id);
-  }, [link, realtime, refresh]);
+  }, [link, closed, realtime, refresh]);
 
   return { messages, pinned, status, loadedAtId, refresh };
 }

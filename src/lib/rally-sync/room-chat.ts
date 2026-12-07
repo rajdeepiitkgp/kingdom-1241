@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Rajdeep Biswas. All rights reserved. Not open source: no copying, reuse or AI re-creation; see LICENSE.
 import { MINUTE } from "@/lib/time";
 import type { LockoutPolicy } from "@/lib/kvk/throttle";
-import { instanceLabel } from "./room";
+import { CONTROL_CHARACTERS, instanceLabel } from "./room";
 import type { SoundCue } from "./timing";
 
 /**
@@ -56,14 +56,25 @@ export interface ChatState {
 /** A message as typed: trimmed, inner blank lines collapsed, 1–500 characters; null when it can't be sent. */
 export function parseMessageBody(value: unknown): string | null {
   if (typeof value !== "string") return null;
-  const body = value.replace(/\r\n?/g, "\n").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  const body = value.replace(/\r\n?/g, "\n").replace(CONTROL_CHARACTERS, "").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
   return body.length >= 1 && body.length <= CHAT_BODY_MAX ? body : null;
+}
+
+/** The longest sender name a message stores (the column's check in migration 0025). */
+export const CHAT_AUTHOR_MAX = 120;
+
+/** A sender name within CHAT_AUTHOR_MAX: a browser with many leaders is named by as many as fit, then "…". */
+function cutAuthor(text: string): string {
+  if (text.length <= CHAT_AUTHOR_MAX) return text;
+  const cut = text.slice(0, CHAT_AUTHOR_MAX - 1);
+  const comma = cut.lastIndexOf(", ");
+  return `${comma > 0 ? cut.slice(0, comma) : cut.trimEnd()}…`;
 }
 
 /** What a message carries as its sender: the browser's label at the time it was sent (instanceLabel), a watcher by its tag alone. */
 export function messageAuthor(instance: { name: string | null; tag: string }, leaderNames: readonly string[]): { author: string | null; tag: string } {
   const label = instanceLabel({ name: instance.name, leaders: [...leaderNames], tag: instance.tag });
-  return { author: label.kind === "watcher" ? null : label.text, tag: instance.tag };
+  return { author: label.kind === "watcher" ? null : cutAuthor(label.text), tag: instance.tag };
 }
 
 /** The list after a fetch: the new messages added in order, duplicates dropped, only the last `keep` kept. */

@@ -134,7 +134,7 @@ export function RallyRoom({ initial, realtime, dict, locale }: { initial: RoomSt
   useWakeLock(device.wakeLock);
 
   // The room chat: a floating button that counts what is new, a window or sheet when opened.
-  const chat = useRoomChat(code, sync.chatVersion, sync.link, realtime !== null);
+  const chat = useRoomChat(code, sync.chatVersion, sync.link, realtime !== null, sync.ending === "closed", sync.chatFetched);
   const [chatOpen, setChatOpen] = useState(false);
   const [chatSeen, setChatSeen] = useState<number | null>(null);
   const unread = chatOpen ? 0 : unreadCount(chat.messages, chatSeen ?? chat.loadedAtId);

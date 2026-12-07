@@ -132,6 +132,8 @@ export interface RallyStore {
   deleteInstances(roomId: string, which: { ids: readonly string[] } | { except: string | null }): Promise<number>;
   /** The room's messages after `afterId` (0 for all it keeps), oldest first, at most `limit`. */
   messages(roomId: string, afterId: number, limit: number): Promise<MessageRow[]>;
+  /** The room's newest `limit` messages, oldest first: what a page shows when it opens (a room may hold a few more than it keeps, and an old pinned one). */
+  newestMessages(roomId: string, limit: number): Promise<MessageRow[]>;
   insertMessage(message: NewMessage): Promise<MessageRow>;
   /** The room's pinned message, if any. */
   pinnedMessage(roomId: string): Promise<MessageRow | null>;

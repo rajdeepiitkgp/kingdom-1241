@@ -13,7 +13,9 @@ import {
   capacityFixes,
   capacityTotals,
   INSTANCE_LIST_LIMIT,
+  JOIN_FLOOR,
   JOIN_POLICY,
+  joinPolicy,
   ROOM_LIST_LIMIT,
   DEFAULT_CAPACITY,
   parseCapacity,
@@ -134,6 +136,21 @@ describe("the join budget of one address in one room", () => {
     if ("retryAt" in refused) expect(refused.retryAt - (start + 30_000)).toBe(ACTIVE_BROWSER_MS);
     // After the window the address starts afresh (no doubling: a budget, not a lockout ladder).
     expect("next" in chargeTry(state, start + 30_000 + ACTIVE_BROWSER_MS + 1, JOIN_POLICY)).toBe(true);
+  });
+
+  it("gives one address half a room's browsers, never fewer than the floor nor more than 30", () => {
+    expect(joinPolicy(12).maxFailures).toBe(6);
+    expect(joinPolicy(10).maxFailures).toBe(JOIN_FLOOR);
+    expect(joinPolicy(2).maxFailures).toBe(JOIN_FLOOR);
+    expect(joinPolicy(22).maxFailures).toBe(11);
+    expect(joinPolicy(160).maxFailures).toBe(JOIN_POLICY.maxFailures);
+    expect(joinPolicy(Number.NaN).maxFailures).toBe(JOIN_FLOOR);
+    expect(joinPolicy(12).window).toBe(ACTIVE_BROWSER_MS);
+    // Whatever the owner sets, one address alone can't fill a room in one window (rooms of at least ten browsers).
+    for (const mode of CAPACITY_MODES) {
+      const [, most] = CAPACITY_BOUNDS[mode].browsers;
+      for (let browsers = 10; browsers <= most; browsers++) expect(joinPolicy(browsers).maxFailures, `${mode} ${browsers}`).toBeLessThan(browsers);
+    }
   });
 
   it("lists every browser the largest room may hold, and every room that may be open", () => {
