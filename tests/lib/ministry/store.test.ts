@@ -130,6 +130,22 @@ describe("the memory store", () => {
     expect(await store.restore(round, 5)).toBe(false);
   });
 
+  it("puts no appointment back for a player set aside since the publish", async () => {
+    const store = memoryMinistryStore();
+    const [a, b] = await store.list(round);
+    await store.clearRoster(round, 5);
+    await store.assign(round, 5, [{ signupId: a.id, slot: 4 }, { signupId: b.id, slot: 6 }], false);
+    await store.publish(round, 5);
+    // A moderator sets one of them aside (which frees the appointment), then discards the draft.
+    await store.update(a.id, { disabled: true });
+    await store.unplace(a.id);
+    expect(await store.restore(round, 5)).toBe(true);
+    const held = (await store.roster(round)).appointments.filter((row) => row.day === 5);
+    expect(held.map((row) => row.signupId)).toEqual([b.id]);
+    // The memory store is shared by the tests of this file: the player goes back on the list.
+    await store.update(a.id, { disabled: false });
+  });
+
   it("a late player's appointment goes to players and into the draft at once, and neither is disturbed", async () => {
     const store = memoryMinistryStore();
     const [a, b, c, d] = await store.list(round);

@@ -97,6 +97,8 @@ Players have no login, yet only the person who signed up should be able to chang
 
 </Steps>
 
+An entry a moderator set aside can't be withdrawn by its browser (withdrawn and signed up again it would be back on the list), and the Governor ID is compared without leading zeros, so "0123456" is no second account. The days still open are worked out again right before the entry is read, not when the request arrived: a Governor lookup can take seconds, and a deadline that passed meanwhile counts.
+
 A hash is a one-way fingerprint. Someone who reads the database (or a backup) sees hashes and cannot turn them back into keys, so they cannot pose as a player. It is the same idea as storing password hashes, and here the "password" is random, so it cannot be guessed either.
 
 <Aside type="note" title="Where storage is blocked">

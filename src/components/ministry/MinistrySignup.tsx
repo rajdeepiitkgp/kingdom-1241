@@ -126,7 +126,7 @@ export function MinistrySignup(props: Common & { openDays: ScoringDay[]; rosters
                 row={row}
                 round={round}
                 canChange={open.length > 0 || lateDaysFor(row, free, round.sections).length > 0}
-                canWithdraw={open.length > 0 && !round.sections.some((section) => (row.slots[section.day]?.length ?? 0) > 0 && !open.includes(section.day))}
+                canWithdraw={open.length > 0 && !row.disabled && !round.sections.some((section) => (row.slots[section.day]?.length ?? 0) > 0 && !open.includes(section.day))}
                 freeDays={lateDaysFor(row, free, round.sections)}
                 now={now}
                 locale={props.locale}

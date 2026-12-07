@@ -16,6 +16,7 @@ import {
   parseSlotChoice,
   PICK_MINUTES,
   pickBlocks,
+  onDayList,
   rankSection,
   roundDue,
   roundOver,
@@ -253,5 +254,14 @@ describe("round settings", () => {
 
   it("the default deadline leaves the council a day", () => {
     expect(dayStart(ROUND, 2).getTime() - defaultDeadline(ROUND, 2).getTime()).toBe(24 * HOUR);
+  });
+});
+
+describe("onDayList (who an appointment may be put back for)", () => {
+  it("is a player with times on that day who isn't set aside", () => {
+    expect(onDayList({ disabled: false, slots: { 1: [4, 5] } }, 1)).toBe(true);
+    expect(onDayList({ disabled: true, slots: { 1: [4, 5] } }, 1)).toBe(false);
+    expect(onDayList({ disabled: false, slots: { 1: [4, 5] } }, 2)).toBe(false);
+    expect(onDayList({ disabled: false, slots: { 1: [] } }, 1)).toBe(false);
   });
 });

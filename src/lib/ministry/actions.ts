@@ -287,7 +287,10 @@ export async function submitMinistrySignup(_previous: SubmitState, formData: For
     const alliances = await getAlliances();
     // A free appointment is for a player who holds none that day (and whom no moderator set aside).
     const lateDays = existing?.disabled ? [] : freeDays.filter((day) => !existing || !holdsAppointment(roster.appointments, roster.published[day] ?? [], day, existing.id));
-    const parsed = parseSignupForm(formData, alliances.map((a) => a.tag), { verified: known, sections: round.sections, openDays: open, lateDays, existing });
+    // The days still open now, not when the request came in: the Governor lookup above can take seconds, and a day whose
+    // deadline passed meanwhile (its appointments may be given out already) is read like any closed day.
+    const stillOpen = openDays(round, new Date()).filter((day) => open.includes(day));
+    const parsed = parseSignupForm(formData, alliances.map((a) => a.tag), { verified: known, sections: round.sections, openDays: stillOpen, lateDays, existing });
     if (!parsed.ok) return { status: "invalid", errors: parsed.errors };
     const entry = parsed.value;
     // Nothing is saved for a late day whose picked times have no free half-hour left.
@@ -387,7 +390,8 @@ export async function withdrawMinistrySignup(deviceKey: string, rawGovernorId: s
     if (!existing || existing.deviceHash !== device) return { status: "gone", mine: await mine(store, round, device, now) };
     const open = openDays(round, now);
     const frozen = round.sections.some(({ day }) => (existing.slots[day]?.length ?? 0) > 0 && !open.includes(day));
-    if (frozen) return { status: "locked" };
+    // An entry a moderator set aside stays: withdrawn and signed up again it would be back on the list.
+    if (frozen || existing.disabled) return { status: "locked" };
     await store.remove(existing.id);
     log.info("Ministry sign-up withdrawn by its browser", { round: round.key });
     return { status: "ok", mine: await mine(store, round, device, now) };
