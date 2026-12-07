@@ -19,6 +19,8 @@ import {
   parseInstanceName,
   parseMarch,
   parseName,
+  PING_GAP_MAX_MS,
+  pingGapMs,
   parsePassword,
   parseSettings,
   parseTitle,
@@ -84,6 +86,10 @@ describe("rally sync rooms", () => {
     expect(parseName("  Big   Bear  ")).toEqual({ ok: true, value: "Big Bear" });
     expect(parseName("")).toEqual({ ok: false });
     expect(parseName("x".repeat(31))).toEqual({ ok: false });
+    // Control characters (the database refuses NUL) count as spaces.
+    expect(parseName("Big\u0000Bear\u0007")).toEqual({ ok: true, value: "Big Bear" });
+    expect(parseName("\u0000")).toEqual({ ok: false });
+    expect(parseInstanceName("Proxy\u0000 two")).toEqual({ ok: true, value: "Proxy two" });
     expect(parseTitle("")).toEqual({ ok: true, value: "" });
     expect(parseTitle("x".repeat(41))).toEqual({ ok: false });
     expect(parsePassword(" castle ")).toEqual({ ok: true, value: "castle" });
@@ -209,6 +215,19 @@ describe("rally sync rooms", () => {
         { marchSeconds: 300, nextMarchSeconds: null, status: "inactive" },
       ]),
     ).toEqual([120, 95]);
+  });
+});
+
+describe("pingGapMs (fetches after Realtime pings that keep bringing nothing)", () => {
+  it("keeps the normal gap for the first quiet fetches, then doubles it up to the cap, and starts over after a change", () => {
+    expect(pingGapMs(1500, 0, 20)).toBe(1500);
+    expect(pingGapMs(1500, 20, 20)).toBe(1500);
+    expect(pingGapMs(1500, 21, 20)).toBe(3000);
+    expect(pingGapMs(1500, 22, 20)).toBe(6000);
+    expect(pingGapMs(1500, 23, 20)).toBe(PING_GAP_MAX_MS);
+    expect(pingGapMs(1500, 5000, 20)).toBe(PING_GAP_MAX_MS);
+    expect(pingGapMs(800, 5, 4)).toBe(1600);
+    expect(pingGapMs(1500, -3, 20)).toBe(1500);
   });
 });
 

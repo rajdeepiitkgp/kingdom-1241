@@ -299,6 +299,11 @@ function supabaseStore(admin: SupabaseClient): RallyStore {
       if (error) fail("Reading messages", error);
       return (data ?? []).map(mapMessageRow);
     },
+    async newestMessages(roomId, limit) {
+      const { data, error } = await admin.from("rally_sync_messages").select(MESSAGE_COLUMNS).eq("room_id", roomId).order("id", { ascending: false }).limit(limit);
+      if (error) fail("Reading messages", error);
+      return (data ?? []).map(mapMessageRow).reverse();
+    },
     async insertMessage(message) {
       const { data, error } = await admin
         .from("rally_sync_messages")
@@ -314,12 +319,23 @@ function supabaseStore(admin: SupabaseClient): RallyStore {
       return data ? mapMessageRow(data) : null;
     },
     async pinMessage(roomId, messageId) {
-      const { error: unpin } = await admin.from("rally_sync_messages").update({ pinned: false }).eq("room_id", roomId).eq("pinned", true);
-      if (unpin) fail("Unpinning a message", unpin);
-      if (messageId === null) return true;
-      const { data, error } = await admin.from("rally_sync_messages").update({ pinned: true }).eq("room_id", roomId).eq("id", messageId).select("id");
-      if (error) fail("Pinning a message", error);
-      return (data?.length ?? 0) > 0;
+      // The message is looked up first, so a pin on one the room no longer holds leaves the current pin alone.
+      if (messageId !== null) {
+        const { data: target, error } = await admin.from("rally_sync_messages").select("id").eq("room_id", roomId).eq("id", messageId).maybeSingle();
+        if (error) fail("Pinning a message", error);
+        if (!target) return false;
+      }
+      // One pin per room (a unique index): the old one goes, then the new one is set. Two coordinators pinning in the same
+      // moment can cross between the two writes, so a clash is tried once more.
+      for (let round = 0; ; round += 1) {
+        const { error: unpin } = await admin.from("rally_sync_messages").update({ pinned: false }).eq("room_id", roomId).eq("pinned", true);
+        if (unpin) fail("Unpinning a message", unpin);
+        if (messageId === null) return true;
+        const { data, error } = await admin.from("rally_sync_messages").update({ pinned: true }).eq("room_id", roomId).eq("id", messageId).select("id");
+        if (error && round === 0 && problemOf(error) === "duplicate") continue;
+        if (error) fail("Pinning a message", error);
+        return (data?.length ?? 0) > 0;
+      }
     },
     async deleteMessages(roomId) {
       const { data, error } = await admin.from("rally_sync_messages").delete().eq("room_id", roomId).select("id");

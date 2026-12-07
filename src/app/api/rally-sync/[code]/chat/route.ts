@@ -40,7 +40,13 @@ export async function GET(request: Request, ctx: RouteContext<"/api/rally-sync/[
     const access = await roomAccess(found.store, found.room);
     if (!access) return reply({ error: "locked" }, 403);
     const { store, room } = found;
-    const [rows, first, pinned] = await Promise.all([store.messages(room.id, afterId, CHAT_KEEP), afterId > 0 ? store.messages(room.id, 0, 1) : null, store.pinnedMessage(room.id)]);
+    // A page that has nothing yet gets the newest messages: the room may hold more than a page keeps, and the oldest ones
+    // would leave the newest to arrive later as if they were new.
+    const [rows, first, pinned] = await Promise.all([
+      afterId > 0 ? store.messages(room.id, afterId, CHAT_KEEP) : store.newestMessages(room.id, CHAT_KEEP),
+      afterId > 0 ? store.messages(room.id, 0, 1) : null,
+      store.pinnedMessage(room.id),
+    ]);
     const me = access.instance?.id ?? null;
     const view = (m: (typeof rows)[number]): MessageView => ({ id: m.id, author: m.author, tag: m.tag, coordinator: m.coordinator, body: m.body, at: m.createdAt, mine: me !== null && m.instanceId === me, pinned: m.pinned });
     const state: ChatState = {

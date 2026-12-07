@@ -44,6 +44,22 @@ export const MAX_ROOM_AGE_MS = 24 * HOUR;
 export const HEARTBEAT_MS = 3 * MINUTE;
 export const HISTORY_LENGTH = 10;
 
+/** The longest a page waits between two fetches that Realtime pings ask for. */
+export const PING_GAP_MAX_MS = 10_000;
+
+/**
+ * The gap between two ping-driven fetches. A ping carries no data, and anyone
+ * who was in the room knows its topic, so pings that keep bringing nothing new
+ * are noise: the first `free` fetches in a row that changed nothing keep the
+ * normal gap (people joining and renaming cause some), after that each one
+ * doubles it up to PING_GAP_MAX_MS. A fetch that brings a change counts from
+ * zero again, so a real update is never more than that late.
+ */
+export function pingGapMs(base: number, quiet: number, free: number): number {
+  const over = Math.max(0, Math.floor(quiet) - free);
+  return Math.min(PING_GAP_MAX_MS, base * 2 ** Math.min(over, 10));
+}
+
 export const TITLE_MAX = 40;
 export const NAME_MAX = 30;
 export const PASSWORD_MIN = 6;
@@ -204,7 +220,7 @@ export function sortInstances<T extends Pick<InstanceView, "me" | "lastSeenAt">>
 
 /** An instance's own name: like a leader's name, or empty to go back to its tag. */
 export function parseInstanceName(value: unknown): Parsed<string | null> {
-  const name = typeof value === "string" ? value.trim().replace(/\s+/g, " ") : "";
+  const name = typeof value === "string" ? oneLine(value) : "";
   if (!name) return { ok: true, value: null };
   return name.length <= NAME_MAX ? { ok: true, value: name } : { ok: false };
 }
@@ -307,14 +323,22 @@ export function startChanged(leader: Pick<LeaderView, "marchChangedAt" | "previo
 
 export type Parsed<T> = { ok: true; value: T } | { ok: false };
 
+/** Characters no name or message holds: the control characters (the database refuses NUL) except tab and line feed, which callers treat as spaces or lines. */
+export const CONTROL_CHARACTERS = /[\u0000-\u0008\u000B-\u001F\u007F]/g;
+
+/** A typed line: control characters dropped, trimmed, inner whitespace collapsed. */
+export function oneLine(value: string): string {
+  return value.replace(CONTROL_CHARACTERS, " ").trim().replace(/\s+/g, " ");
+}
+
 /** An in-game name: trimmed, inner whitespace collapsed, 1–30 characters. */
 export function parseName(value: unknown): Parsed<string> {
-  const name = typeof value === "string" ? value.trim().replace(/\s+/g, " ") : "";
+  const name = typeof value === "string" ? oneLine(value) : "";
   return name.length >= 1 && name.length <= NAME_MAX ? { ok: true, value: name } : { ok: false };
 }
 
 export function parseTitle(value: unknown): Parsed<string> {
-  const title = typeof value === "string" ? value.trim().replace(/\s+/g, " ") : "";
+  const title = typeof value === "string" ? oneLine(value) : "";
   return title.length <= TITLE_MAX ? { ok: true, value: title } : { ok: false };
 }
 

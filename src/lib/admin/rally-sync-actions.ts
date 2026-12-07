@@ -154,6 +154,9 @@ export async function reissueCoordinatorLink(_previous: ReissueState, formData: 
     if (!room || !isRoomOpen(room, Date.now())) return ROOM_GONE;
     const coordinatorToken = newToken();
     await store.updateRoom(room.id, { coordinatorHash: hashToken(coordinatorToken) });
+    // Browsers that coordinated with the old link lose the mark (and the crown in the chat); whoever opens the new link gets it back.
+    const marked = (await store.instances(room.id).catch(() => [])).filter((instance) => instance.coordinator);
+    await Promise.all(marked.map((instance) => store.updateInstance(instance.id, { coordinator: false }).catch(() => undefined)));
     if (store.kind === "supabase") await audit(access.user, "rally_sync.coordinator_link", "rally_sync_rooms", room.id, { code: room.code });
     log.info("Rally room coordinator link reissued", { room: room.code });
     return {

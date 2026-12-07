@@ -25,7 +25,7 @@ import {
   tokenMatches,
   verifyPassword,
 } from "./access";
-import { JOIN_POLICY } from "./capacity";
+import { joinPolicy } from "./capacity";
 import {
   clearRallies,
   defaultEnemyName,
@@ -216,9 +216,10 @@ export async function unlockRoom(_previous: UnlockRoomState, formData: FormData)
   }
 
   const { store, room } = opened;
+  // The password was right: the try no longer counts, whatever happens next (a full room is no wrong guess).
+  if (attempt.state) await clearThrottle(scope);
   const problem = await enterRoom(store, room, log, address);
   if (problem) return { status: "error", error: problem };
-  if (attempt.state) await clearThrottle(scope);
   log.info("Room unlocked", { room: room.code, via: "password" });
   redirect(localePath(locale, `/tools/rally-sync/${room.code}`));
 }
@@ -238,9 +239,9 @@ export async function unlockRoomWithKey(code: string, key: string): Promise<Sync
     log.info("Room unlock failed", { room: room.code, reason: "invite key", failures: attempt.state?.failures });
     return { ok: false, error: "wrong" };
   }
+  if (attempt.state) await clearThrottle(scope);
   const problem = await enterRoom(store, room, log, address);
   if (problem) return { ok: false, error: problem };
-  if (attempt.state) await clearThrottle(scope);
   log.info("Room unlocked", { room: room.code, via: "invite link" });
   return { ok: true };
 }
@@ -253,9 +254,9 @@ export async function unlockRoomWithKey(code: string, key: string): Promise<Sync
 async function enterRoom(store: RallyStore, room: RoomRow, log: Logger, address: string): Promise<SyncError | null> {
   const current = await roomAccess(store, room).catch(() => null);
   if (current?.instance) return null;
-  // New browsers from one address are budgeted (JOIN_POLICY), so a leaked password can't fill the room by script.
+  // New browsers from one address are budgeted (joinPolicy: half the room's limit), so a leaked password can't fill the room by script.
   if (store.kind === "supabase") {
-    const budget = await takeTry(joinScope(room.id, address), Date.now(), JOIN_POLICY);
+    const budget = await takeTry(joinScope(room.id, address), Date.now(), joinPolicy((await roomCapacity(store))[room.mode].browsers));
     if (!budget.allowed) {
       log.info("Room join budget reached", { room: room.code });
       return "join_limit";

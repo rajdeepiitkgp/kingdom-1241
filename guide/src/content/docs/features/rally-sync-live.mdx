@@ -51,7 +51,7 @@ perform realtime.send(
 The same fetch also returns the server's clock, which feeds the [offset calculation](/kingdom-1241/features/rally-sync-timing/).
 
 <Aside type="caution" title="A ping is a hint, not a command">
-Since the topic is public, anyone could send fake pings. The page therefore makes at most one ping-driven fetch per 1.5 seconds, and only the server's answer can close a room on a page. Real pings are also spread out: each page waits a random 150 to 900 ms before fetching, so a room of phones doesn't hit the site in the same instant.
+Since the topic is public, anyone could send fake pings. The page therefore makes at most one ping-driven fetch per 1.5 seconds, and only the server's answer can close a room on a page. Pings that keep bringing nothing are treated as noise: after twenty such fetches in a row the gap doubles each time, up to ten seconds (`pingGapMs`), and the first fetch that shows a change sets it back, so a real update is never more than ten seconds late even under a flood. A page whose room has closed stops fetching and hangs up its Realtime connection, which frees its place among the 200. Real pings are also spread out: each page waits a random 150 to 900 ms before fetching, so a room of phones doesn't hit the site in the same instant.
 </Aside>
 
 The heartbeat does not ping. The trigger compares the old and new row without `last_seen_at` and `updated_at` and stays silent when nothing else changed. And a failed send never blocks the write: the trigger catches the error and only warns.
@@ -94,7 +94,7 @@ Every browser with a room open holds one Realtime connection, and the free plan 
 
 This is **back-pressure by budget**: refuse at the door instead of failing everyone when the provider's limit hits. A browser counts while it was seen in the last 10 minutes, so one that left frees its place. Lowering a limit never throws anyone out. The settings form is covered in [owner settings](/kingdom-1241/admin/owner-settings/).
 
-New browsers are budgeted per address as well: 30 into one room per 10 minutes (`JOIN_POLICY`). A leaked password can't fill a room, and with it the shared budget, by script.
+New browsers are budgeted per address as well: per 10 minutes one address may bring half the browsers the room may hold, at least 5 and at most 30 (`joinPolicy`), so one address alone never fills a room. A leaked password can't fill a room, and with it the shared budget, by script.
 
 ## The same limits, twice
 

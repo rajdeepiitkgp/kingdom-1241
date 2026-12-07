@@ -247,6 +247,12 @@ export function memoryStore(): RallyStore {
         .sort((a, b) => a.id - b.id)
         .slice(0, limit);
     },
+    async newestMessages(roomId, limit) {
+      return [...m.messages.values()]
+        .filter((message) => message.roomId === roomId)
+        .sort((a, b) => a.id - b.id)
+        .slice(-limit);
+    },
     async insertMessage(message) {
       const room = m.rooms.get(message.roomId);
       if (!room || !isRoomOpen(room, Date.now())) throw new RallyStoreError("room_closed", "rally_sync_room_closed");

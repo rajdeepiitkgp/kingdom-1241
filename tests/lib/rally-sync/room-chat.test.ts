@@ -1,4 +1,6 @@
 // Copyright (c) 2026 Rajdeep Biswas. All rights reserved. Not open source: no copying, reuse or AI re-creation; see LICENSE.
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { chargeTry, type ThrottleState } from "@/lib/kvk/throttle";
 import {
@@ -11,6 +13,7 @@ import {
   lastMessageId,
   lastOtherMessageId,
   mergeMessages,
+  CHAT_AUTHOR_MAX,
   messageAuthor,
   type MessageView,
   parseMessageBody,
@@ -40,6 +43,20 @@ describe("room chat messages", () => {
     expect(messageAuthor({ name: "Proxy", tag: "K7M4" }, ["Rudy"])).toEqual({ author: "Proxy", tag: "K7M4" });
     expect(messageAuthor({ name: null, tag: "K7M4" }, ["Rudy", "Mira"])).toEqual({ author: "Rudy, Mira", tag: "K7M4" });
     expect(messageAuthor({ name: null, tag: "K7M4" }, [])).toEqual({ author: null, tag: "K7M4" });
+  });
+
+  it("keeps a sender name within the column's limit: as many leaders as fit, then an ellipsis", () => {
+    const leaders = Array.from({ length: 6 }, (_, i) => `${"L".repeat(29)}${i}`);
+    const { author } = messageAuthor({ name: null, tag: "K7M4" }, leaders);
+    expect(author!.length).toBeLessThanOrEqual(CHAT_AUTHOR_MAX);
+    expect(author).toBe(`${leaders.slice(0, 3).join(", ")}…`);
+    const migration = readFileSync(resolve(process.cwd(), "supabase/migrations/0025_rally_sync_chat.sql"), "utf8");
+    expect(migration).toContain(`char_length(author) between 1 and ${CHAT_AUTHOR_MAX}`);
+  });
+
+  it("drops control characters from a message and keeps its lines", () => {
+    expect(parseMessageBody("go\u0000 now\u0007\nsecond\u001F line")).toBe("go now\nsecond line");
+    expect(parseMessageBody("\u0000\u0001")).toBeNull();
   });
 
   it("merges a fetch in order without duplicates and keeps the last CHAT_KEEP", () => {

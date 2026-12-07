@@ -89,7 +89,7 @@ create unique index if not exists rally_sync_messages_pinned_idx
   on public.rally_sync_messages (room_id) where pinned;
 ```
 
-Among the pinned rows, `room_id` must be unique, so a room can have any number of unpinned messages and at most one pinned. The store unpins the old one, then pins the new.
+Among the pinned rows, `room_id` must be unique, so a room can have any number of unpinned messages and at most one pinned. The store first checks that the message is still in the room (so a pin on a trimmed message leaves the current pin alone), then unpins the old one and pins the new. Those are two writes; if two coordinators pin in the same moment and the index refuses the second, the store tries once more.
 
 ## Pings without text, fetch after an id
 
@@ -101,11 +101,11 @@ The answer has three parts, and each solves a problem:
 
 | Field | Problem it solves |
 | --- | --- |
-| `messages` | Only those with an id above `after`: a page with 99 messages downloads one, not 100. |
+| `messages` | Only those with an id above `after`: a page with 99 messages downloads one, not 100. A page that has none yet (`after=0`) gets the newest 100, since a room can hold up to 120 and an old pinned one. |
 | `oldest` | The lowest id the room still holds. The page drops anything below it, so a cleared or trimmed chat empties on every page. |
 | `pinned` | The pinned message, whole. A pin on an old message reaches pages that fetched it long ago. |
 
-Asking "everything after id N" is a **cursor**. It is also safe to repeat: fetching twice gives the same list, because `mergeMessages` keys by id and drops duplicates. A burst of pings becomes one fetch (the page waits 800 ms), and without Realtime the chat polls like the room does.
+Asking "everything after id N" is a **cursor**. It is also safe to repeat: fetching twice gives the same list, because `mergeMessages` keys by id and drops duplicates. A burst of pings becomes one fetch (the page waits 800 ms, and longer while chat pings keep bringing nothing), and without Realtime the chat polls like the room does.
 
 <Aside type="note" title="Reading the chat doesn't keep a room open">
 Only the room's state route counts as "somebody is looking". The chat route's comment says so. And a browser with a cookie from before instances existed can read but not write: there is nothing to name it by.

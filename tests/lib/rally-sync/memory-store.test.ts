@@ -156,6 +156,12 @@ describe("rally sync limits (in-memory store, same rules as the database trigger
     for (let i = 0; i < 25; i++) await send(created.id, `after pin ${i}`);
     expect((await store.pinnedMessage(created.id))?.id).toBe(oldest.id);
     expect(await store.messages(created.id, 0, CHAT_KEEP + 10)).toHaveLength(CHAT_KEEP + 1);
+    // A page that opens gets the newest messages, oldest first: an old pinned one is not what pushes the newest out.
+    const opening = await store.newestMessages(created.id, CHAT_KEEP);
+    expect(opening).toHaveLength(CHAT_KEEP);
+    expect(opening.at(-1)!.body).toBe("after pin 24");
+    expect(opening[0].id).toBeGreaterThan(oldest.id);
+    expect(opening.map((m) => m.id)).toEqual([...opening.map((m) => m.id)].sort((a, b) => a - b));
     const newest = (await store.messages(created.id, 0, 200)).at(-1)!;
     expect(await store.pinMessage(created.id, newest.id)).toBe(true);
     expect((await store.messages(created.id, 0, 200)).filter((m) => m.pinned).map((m) => m.id)).toEqual([newest.id]);
