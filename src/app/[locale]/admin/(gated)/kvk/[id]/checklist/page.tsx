@@ -24,6 +24,7 @@ import { requireEditor } from "@/lib/auth/server";
 import { getTranslationSettings } from "@/lib/config/settings";
 import { getLanguages } from "@/lib/data";
 import { pick, type Localized } from "@/lib/i18n/localized";
+import { ownValue } from "@/lib/own-value";
 
 export const metadata: Metadata = { title: "Edit commander checklist" };
 
@@ -71,7 +72,7 @@ async function ChecklistEditor({
   const enabled = languages.filter((l) => l.enabled);
   const lang = parseEditLang(typeof query.lang === "string" ? query.lang : "en", enabled.map((l) => l.code));
   const editorHref = adminPath(locale, `/kvk/${plan.planId}/checklist`);
-  const notice = typeof query.error === "string" ? (NOTICES[query.error] ?? "That didn't work. Try again.") : null;
+  const notice = typeof query.error === "string" ? (ownValue(NOTICES, query.error) ?? "That didn't work. Try again.") : null;
 
   const header = (
     <>

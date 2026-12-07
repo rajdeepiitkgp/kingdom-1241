@@ -11,6 +11,7 @@ import { listRetrospectives } from "@/lib/admin/retro-data";
 import { adminPath } from "@/lib/auth/paths";
 import { requireEditor } from "@/lib/auth/server";
 import { pick } from "@/lib/i18n/localized";
+import { ownValue } from "@/lib/own-value";
 
 export const metadata: Metadata = { title: "Feedback" };
 
@@ -33,7 +34,7 @@ async function FeedbackList({ locale, searchParams }: { locale: string; searchPa
   if (!user) return null;
   const [params, retros, plans] = await Promise.all([searchParams, listRetrospectives(), listPlans()]);
   const retroByPlan = new Map(retros.map((r) => [r.planId, r]));
-  const notice = typeof params.error === "string" ? (NOTICES[params.error] ?? "That didn't work. Try again.") : null;
+  const notice = typeof params.error === "string" ? (ownValue(NOTICES, params.error) ?? "That didn't work. Try again.") : null;
 
   return (
     <div className="space-y-5">

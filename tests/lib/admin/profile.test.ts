@@ -17,6 +17,14 @@ describe("parseGameName", () => {
     expect(parseGameName("R").ok).toBe(false);
     expect(parseGameName("x".repeat(41)).ok).toBe(false);
     expect(parseGameName("Rudy\u0007").ok).toBe(false);
+    // Invisible characters are dropped, and the names the site signs its own audit entries with are taken.
+    expect(parseGameName("Ru\u200Bdy\u202E")).toEqual({ ok: true, value: "Rudy" });
+    expect(parseGameName("Site").ok).toBe(false);
+    expect(parseGameName(" si\u200Bte ").ok).toBe(false);
+    expect(parseGameName("ＳＩＴＥ").ok).toBe(false);
+    expect(parseGameName("Sitel").ok).toBe(true);
+    expect(gameNameTaken("Ru\u200Bdy", "me", [{ id: "other", game_name: "rudy" }])).toBe(true);
+    expect(gameNameTaken("Rudy", "me", [{ id: "other", game_name: "Ru\u200Ddy" }])).toBe(true);
     expect(parseGameName(undefined).ok).toBe(false);
   });
 });

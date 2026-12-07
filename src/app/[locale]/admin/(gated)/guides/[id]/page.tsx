@@ -21,6 +21,7 @@ import { orderByAlliance } from "@/lib/content/guide-sections";
 import { getAlliances, getLanguages } from "@/lib/data";
 import type { Alliance } from "@/lib/data/types";
 import { pick } from "@/lib/i18n/localized";
+import { ownValue } from "@/lib/own-value";
 
 export const metadata: Metadata = { title: "Edit guide" };
 
@@ -74,7 +75,7 @@ async function Editor({ locale, params, searchParams }: { locale: string; params
   const enabled = languages.filter((l) => l.enabled);
   const lang = parseEditLang(typeof query.lang === "string" ? query.lang : "en", enabled.map((l) => l.code));
   const key = (["created", "deleted", "error"] as const).map((name) => (typeof query[name] === "string" ? `${name}:${query[name]}` : null)).find(Boolean);
-  const [notice, good] = key ? (NOTICES[key] ?? ["That didn't work. Try again.", false]) : [null, false];
+  const [notice, good] = key ? (ownValue(NOTICES, key) ?? ["That didn't work. Try again.", false]) : [null, false];
   const langLabel = enabled.find((l) => l.code === lang)?.nativeName ?? lang;
 
   return (

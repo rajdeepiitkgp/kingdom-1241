@@ -12,6 +12,7 @@ import { utcLabel } from "@/lib/admin/format";
 import { adminPath } from "@/lib/auth/paths";
 import { requireEditor } from "@/lib/auth/server";
 import { pick } from "@/lib/i18n/localized";
+import { ownValue } from "@/lib/own-value";
 
 export const metadata: Metadata = { title: "Announcements" };
 
@@ -46,7 +47,7 @@ async function Announcements({ locale, searchParams }: { locale: string; searchP
   if (!(await requireEditor(locale))) return null;
   const [query, announcements] = await Promise.all([searchParams, listAnnouncements()]);
   const key = typeof query.error === "string" ? query.error : query.deleted ? "deleted" : null;
-  const notice = key ? (NOTICES[key] ?? "That didn't work. Try again.") : null;
+  const notice = key ? (ownValue(NOTICES, key) ?? "That didn't work. Try again.") : null;
   return (
     <div className="space-y-5">
       <SectionTitle

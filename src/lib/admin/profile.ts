@@ -12,8 +12,20 @@ export interface ProfileInput {
   allianceTag: string | null;
 }
 
+/** Names the audit log uses for events without a person behind them (systemAudit). */
+export const RESERVED_NAMES = ["Site", "System"] as const;
+
+/** Characters nobody sees (zero-width, direction marks): two names that differ only in them look the same in the audit log. */
+const INVISIBLE = /\p{Cf}/gu;
+
+/** How two names are compared: invisible characters dropped, look-alike forms folded (NFKC), case and spacing ignored. */
+function nameKey(name: string): string {
+  return name.normalize("NFKC").replace(INVISIBLE, "").trim().replace(/\s+/g, " ").toLocaleLowerCase("en");
+}
+
 export function parseGameName(value: unknown): { ok: true; value: string } | { ok: false; error: string } {
-  const name = typeof value === "string" ? value.trim().replace(/\s+/g, " ") : "";
+  const name = typeof value === "string" ? value.replace(INVISIBLE, "").trim().replace(/\s+/g, " ") : "";
+  if (RESERVED_NAMES.some((reserved) => nameKey(reserved) === nameKey(name))) return { ok: false, error: "That name is used by the site itself. Pick another." };
   if (name.length < 2) return { ok: false, error: "Enter your in-game name (at least 2 characters)." };
   if (name.length > 40) return { ok: false, error: "Keep the name under 40 characters." };
   if (/\p{Cc}/u.test(name)) return { ok: false, error: "The name contains invalid characters." };
@@ -54,9 +66,8 @@ export function formatGameName(gameName: string | null | undefined, allianceTag:
   return allianceTag ? `[${allianceTag}] ${gameName}` : gameName;
 }
 
-/** True when another account already goes by this in-game name (case and spacing ignored), so audit entries can't be made to look like a colleague's. */
+/** True when another account already goes by this in-game name (case, spacing, look-alike forms and invisible characters ignored), so audit entries can't be made to look like a colleague's. */
 export function gameNameTaken(gameName: string, ownId: string, profiles: ReadonlyArray<{ id: string; game_name: string | null }>): boolean {
-  const key = (name: string) => name.trim().replace(/\s+/g, " ").toLocaleLowerCase("en");
-  const wanted = key(gameName);
-  return profiles.some((profile) => profile.id !== ownId && typeof profile.game_name === "string" && key(profile.game_name) === wanted);
+  const wanted = nameKey(gameName);
+  return profiles.some((profile) => profile.id !== ownId && typeof profile.game_name === "string" && nameKey(profile.game_name) === wanted);
 }

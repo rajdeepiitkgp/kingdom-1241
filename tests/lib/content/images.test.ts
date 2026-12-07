@@ -153,6 +153,17 @@ describe("image names and addresses", () => {
     expect(foreignImages(referenced, BASE)).toEqual(["https://i.imgur.com/ref.png", "https://i.imgur.com/ref.png", "https://i.imgur.com/b.png"]);
   });
 
+  it("finds images written in the less common ways too, so the limits can't be written around", () => {
+    const ours = imageUrl(BASE, `content/${ID}-800x600.webp`);
+    expect(imageUrls(`![a [nested] alt](${ours})`)).toEqual([ours]);
+    expect(imageUrls(`![an escaped \\] bracket](${ours})`)).toEqual([ours]);
+    expect(imageUrls(`![a](${ours} 'single')`)).toEqual([ours]);
+    expect(imageUrls(`![a](${ours} (paren))`)).toEqual([ours]);
+    expect(imageUrls(`<img alt="a > b" src="${ours}">`)).toEqual([ours]);
+    expect(imageUrls(`<img alt='>' title=">" src="https://i.imgur.com/x.png">`)).toEqual(["https://i.imgur.com/x.png"]);
+    expect(imageUrls("Text with [a link](https://example.com) and no image.")).toEqual([]);
+  });
+
   it("knows the kinds of text", () => {
     expect(isImageKind("guide")).toBe(true);
     expect(isImageKind("toString")).toBe(false);

@@ -12,6 +12,7 @@ import { deleteGuide } from "@/lib/admin/guides-actions";
 import { adminPath } from "@/lib/auth/paths";
 import { requireEditor } from "@/lib/auth/server";
 import { pick } from "@/lib/i18n/localized";
+import { ownValue } from "@/lib/own-value";
 
 export const metadata: Metadata = { title: "Guides" };
 
@@ -40,7 +41,7 @@ async function Guides({ locale, searchParams }: { locale: string; searchParams: 
   if (!(await requireEditor(locale))) return null;
   const [query, guides] = await Promise.all([searchParams, listGuides()]);
   const key = typeof query.error === "string" ? query.error : query.deleted ? "deleted" : null;
-  const notice = key ? (NOTICES[key] ?? "That didn't work. Try again.") : null;
+  const notice = key ? (ownValue(NOTICES, key) ?? "That didn't work. Try again.") : null;
   return (
     <div className="space-y-5">
       <SectionTitle

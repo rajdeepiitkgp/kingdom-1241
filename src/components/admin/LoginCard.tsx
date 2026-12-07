@@ -3,6 +3,7 @@ import { devLoginEnabled } from "@/lib/auth/dev-login";
 import { ROLE_LABELS } from "@/lib/auth/roles";
 import type { CurrentUser } from "@/lib/auth/server";
 import { DevLoginForm } from "./DevLoginForm";
+import { ownValue } from "@/lib/own-value";
 
 const ERRORS: Record<string, string> = {
   oauth: "Discord sign-in didn't complete. Please try again.",
@@ -25,7 +26,7 @@ export function LoginCard({
     <div className="card p-6">
       {error && (
         <p role="alert" className="mb-4 rounded-xl bg-danger-soft px-3 py-2 text-sm font-bold text-danger">
-          {ERRORS[error] ?? "Something went wrong. Please try again."}
+          {ownValue(ERRORS, error) ?? "Something went wrong. Please try again."}
         </p>
       )}
       {user ? (

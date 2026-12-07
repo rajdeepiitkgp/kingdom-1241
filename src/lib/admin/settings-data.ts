@@ -19,6 +19,7 @@ import { isTranslationConfigured, translationProviderLabel } from "@/lib/transla
 import { TRANSLATABLE_TABLES } from "@/lib/translate/tables";
 import { addCoverage, type TextCoverage } from "./languages";
 import { usageData } from "./usage-data";
+import { readAll } from "@/lib/supabase/read-all";
 
 /**
  * Uncached reads for the owner's settings page (server only). Nothing without
@@ -186,9 +187,9 @@ async function languageSettings(): Promise<LanguageSettings> {
     const tables = await Promise.all(
       TRANSLATABLE_TABLES.map(async (table) => {
         const columns = table.columns.map((column) => column.name);
-        const result = await admin.from(table.table).select(columns.join(", "));
-        if (result.error) throw result.error;
-        return { rows: (result.data ?? []) as unknown as Array<Record<string, unknown>>, columns };
+        // Page by page: one request answers a thousand rows at most, and the interface strings are close to that.
+        const rows = await readAll<Record<string, unknown>>((from, to) => admin.from(table.table).select(columns.join(", ")).order(table.primaryKey).range(from, to));
+        return { rows, columns };
       }),
     );
     const coverage = tables.reduce<TextCoverage>((sum, table) => addCoverage(sum, table.rows, table.columns, others), { total: 0, missing: {} });

@@ -83,9 +83,18 @@ export async function addGrant(_previous: ActionState, formData: FormData): Prom
   // Someone who already signed in as a member gets the role straight away.
   for (const [column, value] of [["discord_username", discordUsername], ["email", email]] as const) {
     if (!value) continue;
-    const { data: profiles } = await admin.from("profiles").select("id, role").eq(column, value);
+    const { data: profiles, error: readError } = await admin.from("profiles").select("id, role").eq(column, value);
+    if (readError) {
+      // The pre-authorisation is stored and applies at the person's next sign-in; only the shortcut failed.
+      log.error("Could not look for a signed-in account to raise", { column, error: readError.message });
+      continue;
+    }
     for (const profile of profiles ?? []) {
-      if (!hasRole(parseRole(profile.role), role)) await admin.from("profiles").update({ role }).eq("id", profile.id);
+      const before = parseRole(profile.role);
+      if (hasRole(before, role)) continue;
+      const { error: raiseError } = await admin.from("profiles").update({ role }).eq("id", profile.id);
+      if (raiseError) log.error("Could not raise a signed-in account", { profile: profile.id, error: raiseError.message });
+      else await audit(access.user, "role.granted", "profiles", profile.id, { role, from: before, matched: column });
     }
   }
 

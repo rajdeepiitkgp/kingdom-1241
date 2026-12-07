@@ -17,6 +17,7 @@ import { adminPath } from "@/lib/auth/paths";
 import { requireEditor } from "@/lib/auth/server";
 import { getLanguages } from "@/lib/data";
 import { pick } from "@/lib/i18n/localized";
+import { ownValue } from "@/lib/own-value";
 
 export const metadata: Metadata = { title: "Edit event" };
 
@@ -66,7 +67,7 @@ async function Editor({ locale, params, searchParams }: { locale: string; params
   if (!event) notFound();
   const enabled = languages.filter((l) => l.enabled);
   const lang = parseEditLang(typeof query.lang === "string" ? query.lang : "en", enabled.map((l) => l.code));
-  const notice = typeof query.created === "string" ? (NOTICES[query.created] ?? null) : null;
+  const notice = typeof query.created === "string" ? (ownValue(NOTICES, query.created) ?? null) : null;
   const langLabel = enabled.find((l) => l.code === lang)?.nativeName ?? lang;
 
   return (

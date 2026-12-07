@@ -249,12 +249,14 @@ export function referencedImagePaths(texts: Iterable<string>): Set<string> {
   return paths;
 }
 
-const MARKDOWN_IMAGE = /!\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g;
-const HTML_IMAGE = /<img\b[^>]*?\bsrc\s*=\s*["']?([^"'\s>]+)/gi;
+/** `![alt](address "title")`: the alt may hold escaped brackets and one level of brackets inside, the title any of Markdown's three forms. */
+const MARKDOWN_IMAGE = /!\[(?:\\.|[^[\]\\]|\[(?:\\.|[^[\]\\])*\])*\]\(\s*<?([^)\s>]+)>?(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*\)/g;
+/** An HTML image; a `>` inside a quoted attribute before `src` doesn't end the tag. */
+const HTML_IMAGE = /<img\b(?:[^>"']|"[^"]*"|'[^']*')*?\bsrc\s*=\s*["']?([^"'\s>]+)/gi;
 /** `[name]: address` on a line of its own: the target of reference-style images. */
 const REFERENCE_DEFINITION = /^[ \t]{0,3}\[([^\]]+)\]:[ \t]*<?([^\s>]+)>?/gm;
 /** `![alt][name]`, `![name][]` or `![name]` (not followed by an address in brackets). */
-const REFERENCE_IMAGE = /!\[([^\]]*)\](?:\[([^\]]*)\])?(?!\()/g;
+const REFERENCE_IMAGE = /!\[((?:\\.|[^[\]\\])*)\](?:\[([^\]]*)\])?(?!\()/g;
 
 /** Reference labels match case-insensitively with their spaces collapsed. */
 function referenceLabel(label: string): string {

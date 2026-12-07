@@ -65,13 +65,15 @@ An image address in a text is a request every reader's browser makes. An image h
 ```ts
 function allowedImage(src: string | undefined): boolean {
   if (!src) return false;
-  // Our own path. `//host/…` and `/\host/…` both resolve to another host in a browser.
-  if (/^\/(?![/\\])/.test(src)) return true;
+  // Our own path. `//host/…` and `/\host/…` both resolve to another host in a browser, and a browser drops tabs and line
+  // breaks from an address before it reads it (`/<tab>/host/…` is `//host/…`), so a path holds no backslash, space or
+  // control character at all.
+  if (/^\/(?!\/)[^\\\u0000-\u0020\u007F]*$/.test(src)) return true;
   return imagePathFromUrl(src, supabaseUrl()) !== null;
 }
 ```
 
-The comment in the middle is the kind of detail that makes sanitising hard: `//example.com/x.png` looks like a local path and isn't. The editor's form refuses foreign images up front (`foreignImages`) with a message, so a moderator isn't surprised by a picture that silently vanishes. How images get into the storage is in [The Markdown editor and images](/kingdom-1241/admin/the-markdown-editor-and-images/).
+The comment in the middle is the kind of detail that makes sanitising hard: `//example.com/x.png` looks like a local path and isn't, and neither does a path with a tab in it, because browsers remove tabs and line breaks from an address before they resolve it. A review found that second case in November 2026; the pattern now refuses any backslash, space or control character. The editor's form refuses foreign images up front (`foreignImages`) with a message, so a moderator isn't surprised by a picture that silently vanishes. How images get into the storage is in [The Markdown editor and images](/kingdom-1241/admin/the-markdown-editor-and-images/).
 
 ## Twice: on write and on render
 
