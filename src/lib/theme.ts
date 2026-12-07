@@ -15,8 +15,16 @@ export function parseTheme(value: unknown): Theme {
   return value === "dark" ? "dark" : DEFAULT_THEME;
 }
 
+/**
+ * The choice of this visit where the browser wouldn't store it (storage
+ * blocked or full): without it, the next look at the empty storage would put
+ * the default straight back (PersistentUiState re-applies what is saved).
+ */
+let unsaved: Theme | null = null;
+
 /** Read the saved preference (browser only). */
 export function readStoredTheme(): Theme {
+  if (unsaved) return unsaved;
   try {
     return parseTheme(window.localStorage.getItem(THEME_STORAGE_KEY));
   } catch {
@@ -33,8 +41,10 @@ export function applyTheme(theme: Theme, persist = true) {
   if (persist) {
     try {
       window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+      unsaved = null;
     } catch {
-      // Storage blocked: the theme still applies for this page view.
+      // Storage blocked: the theme still applies, for this visit.
+      unsaved = theme;
     }
   }
   window.dispatchEvent(new Event(THEME_CHANGE_EVENT));

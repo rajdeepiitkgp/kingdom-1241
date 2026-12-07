@@ -94,6 +94,7 @@ Found by the browser suite and not fixed yet. Each has a decision pending; the t
 | SITE-16 | No part of the site asks through the browser's own `confirm`, `alert` or `prompt` box (a browser may show it late or not at all, and the button then looks dead); questions are drawn by the page. | Unit: tests/architecture/native-dialogs.test.ts |
 | SITE-17 | A time on the visitor's own clock is written in their device's clock style, whatever language the page is in: AM and PM on a twelve-hour device, 24-hour elsewhere (midnight is 00:00); on the server the style is unknown and the language's own stays. UTC times are always 24-hour. | Unit: tests/lib/time.test.ts |
 | SITE-18 | There is one admin area, in English: an admin address in another language (`/de/admin/…`) leads to the English one with its path and query, and the language menu there opens Home in the chosen language. | Browser |
+| SITE-22 | Where the browser stores nothing (private mode, storage off or full), dark mode and a changed text size hold for the visit: across pages and a language switch, never put back a moment later. | Browser |
 
 ### Guided tours
 
@@ -114,7 +115,7 @@ Found by the browser suite and not fixed yet. Each has a decision pending; the t
 | HOME-02 | While transfers are closed, Home shows no "Transfers open" badge, and the transfers page says they're closed and still shows whom to ask. | Browser |
 | HOME-03 | Home shows the gift codes, or says there are none, with kingshot.net's credit and the official redeem page. | Browser |
 | CONT-01 | Events list every event, and an event's guide link opens that guide. | Browser |
-| CONT-02 | Rules show one topic at a time; picking a topic puts it in the address (`#topic`), and a shared `#topic` link opens that topic. | Browser |
+| CONT-02 | Rules show one topic at a time; picking a topic puts it in the address (`#topic`), a shared `#topic` link opens that topic, and a `#topic` link followed after a click switches the tab again. | Browser |
 | CONT-03 | Every guide in the guides list opens. | Browser |
 | CONT-04 | Events repeat on their schedule (fixed time or each alliance's own day, second days included). | Unit: tests/lib/events/occurrences.test.ts |
 | CONT-05 | Gift codes follow kingshot.net: new codes are added, ended ones leave Home, a moderator's own code is never ended. | Unit: tests/lib/gift-codes/sync-plan.test.ts |

@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useRef, useSyncExternalStore } from "react";
 import { SanitizedHtml } from "@/components/content/SanitizedHtml";
 import type { Dictionary } from "@/lib/i18n/dictionary";
 
@@ -29,20 +29,20 @@ const readHash = () => {
 const readServerHash = () => "";
 
 export function RulesTabs({ topics, dict }: { topics: RulesTabTopic[]; dict: Dictionary }) {
-  // Deep links: /rules#kvk opens the KvK tab. A click overrides the hash.
+  // The address is the one source of the open tab: /rules#kvk opens the KvK tab, a click writes the hash, and a
+  // `#topic` link followed later (from a text on the page, or typed) switches the tab again.
   const hashSlug = useSyncExternalStore(subscribeHash, readHash, readServerHash);
-  const [clickedSlug, setClickedSlug] = useState<string | null>(null);
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
-  const wantedSlug = clickedSlug ?? hashSlug;
-  const active = topics.find((t) => t.slug === wantedSlug) ?? topics[0];
+  const active = topics.find((t) => t.slug === hashSlug) ?? topics[0];
   if (!active) {
     return <p className="card px-5 py-6 text-center font-semibold text-ink-muted">{dict["rules.noRules"]}</p>;
   }
 
   function select(slug: string) {
-    setClickedSlug(slug);
     window.history.replaceState(null, "", `#${slug}`);
+    // replaceState fires no hashchange: tell the hash's readers (this component) ourselves.
+    window.dispatchEvent(new Event("hashchange"));
     tabRefs.current[slug]?.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
   }
 

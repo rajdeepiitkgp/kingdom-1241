@@ -3,7 +3,7 @@ import { at, expectHealthyPage, expectNoSidewaysScroll, hydrated, PUBLIC_PAGES, 
 import { expect, test } from "./support/test";
 
 /** The menu of this screen: the header's on a laptop, the bottom bar on a phone (both are named "Main"). */
-const mainMenu = (page: Page) => page.getByRole("navigation", { name: "Main" }).filter({ visible: true });
+const mainMenu = (page: Page) => page.getByRole("navigation", { name: t("nav.main") }).filter({ visible: true });
 
 test("SITE-04 the menu reaches every section", async ({ page }) => {
   test.slow(); // every section and KvK page in turn: a sweep, three times the budget
@@ -71,6 +71,35 @@ test("SITE-06 dark mode stays on across pages and a language switch", async ({ p
   await expect.poll(isDark).toBe(wanted);
   await page.reload();
   expect(await isDark()).toBe(wanted);
+});
+
+test("SITE-22 dark mode and a larger text size hold for the visit where the browser stores nothing", async ({ page }) => {
+  // A browser that refuses to store (private mode, storage switched off or full).
+  await page.addInitScript(() => {
+    Storage.prototype.setItem = () => {
+      throw new DOMException("blocked", "QuotaExceededError");
+    };
+  });
+  await page.goto(at("en", "/"));
+  const isDark = async () => ((await page.locator("html").getAttribute("class")) ?? "").split(/\s+/).includes("dark");
+  const scale = () => page.locator("html").getAttribute("data-text-scale");
+  const wanted = !(await isDark());
+  const toggle = page.getByRole("button", { name: t("theme.toggle") });
+  await hydrated(toggle);
+  await toggle.click();
+  await expect.poll(isDark).toBe(wanted);
+  await page.getByRole("button", { name: t("textSize.larger") }).click();
+  await expect.poll(scale).not.toBeNull();
+  const larger = await scale();
+  // Nothing puts the defaults back a moment later, and both stay on the next page and in another language.
+  await mainMenu(page).getByRole("link", { name: t("nav.rules") }).click();
+  await expect(page).toHaveURL(at("en", "/rules"));
+  expect(await isDark()).toBe(wanted);
+  expect(await scale()).toBe(larger);
+  await page.getByRole("combobox", { name: t("lang.label") }).selectOption("ko");
+  await expect(page).toHaveURL(at("ko", "/rules"));
+  await expect.poll(isDark).toBe(wanted);
+  await expect.poll(scale).toBe(larger);
 });
 
 test("SITE-07 the largest text size is kept across pages and every page still fits", async ({ page }) => {

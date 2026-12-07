@@ -43,8 +43,12 @@ export const TEXT_SCALE_INIT_SCRIPT = `try{var s=localStorage.getItem(${JSON.str
 /** Fired on `window` whenever the text scale is applied, so controls can re-read it. */
 export const TEXT_SCALE_CHANGE_EVENT = "kd1241:text-scale";
 
+/** The choice of this visit where the browser wouldn't store it (see theme.ts). */
+let unsaved: TextScale | null = null;
+
 /** Read the saved preference (browser only). */
 export function readStoredTextScale(): TextScale {
+  if (unsaved) return unsaved;
   try {
     return parseTextScale(window.localStorage.getItem(TEXT_SCALE_STORAGE_KEY));
   } catch {
@@ -60,8 +64,10 @@ export function applyTextScale(scale: TextScale, persist = true) {
     try {
       if (scale === DEFAULT_TEXT_SCALE) window.localStorage.removeItem(TEXT_SCALE_STORAGE_KEY);
       else window.localStorage.setItem(TEXT_SCALE_STORAGE_KEY, scale);
+      unsaved = null;
     } catch {
-      // Storage blocked: the size still applies for this page view.
+      // Storage blocked: the size still applies, for this visit.
+      unsaved = scale;
     }
   }
   window.dispatchEvent(new Event(TEXT_SCALE_CHANGE_EVENT));
