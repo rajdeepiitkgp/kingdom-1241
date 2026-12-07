@@ -30,6 +30,20 @@ describe("renderBattleTokens", () => {
   });
 });
 
+describe("relativeDay without Intl.RelativeTimeFormat", () => {
+  it("answers the date itself instead of throwing", () => {
+    // An older browser has none.
+    const intl = Intl as unknown as { RelativeTimeFormat?: typeof Intl.RelativeTimeFormat };
+    const original = intl.RelativeTimeFormat;
+    intl.RelativeTimeFormat = undefined;
+    try {
+      expect(relativeDay(new Date("2026-11-08T12:00:00.000Z"), new Date("2026-11-07T12:00:00.000Z"), "en", "UTC")).toBe("Sunday, November 8");
+    } finally {
+      intl.RelativeTimeFormat = original;
+    }
+  });
+});
+
 describe("relativeDay", () => {
   const battle = new Date(battleAt);
 

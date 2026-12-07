@@ -17,6 +17,7 @@ import { HeroPortrait, TROOP_ICONS } from "../kvk/HeroAvatar";
 import { useDeviceKey } from "../ministry/device-key";
 import { formatDuration } from "../time/DurationLabel";
 import { useNow } from "../time/useNow";
+import { GOVERNOR_ID_PATTERN } from "@/lib/retro/governor-pattern";
 
 /**
  * The joiner survey as a player sees it: this browser's answers (changed or
@@ -408,7 +409,7 @@ function SurveyForm({
                 className={clsx("input pe-12", governorError && "border-danger")}
                 inputMode="numeric"
                 autoComplete="off"
-                pattern="[0-9 .\-_]{4,24}"
+                pattern={GOVERNOR_ID_PATTERN}
                 required
                 maxLength={20}
                 dir="ltr"

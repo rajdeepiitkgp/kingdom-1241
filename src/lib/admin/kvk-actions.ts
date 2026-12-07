@@ -88,7 +88,7 @@ export async function savePlan(_previous: ActionState, formData: FormData): Prom
   const id = uuidField(formData, "id");
   const admin = createAdminClient();
 
-  type ExistingPlan = { title: Localized; intro: Localized; intro_source: Localized | null; battle_at: string | null; battle_end_at?: string | null; active?: boolean };
+  type ExistingPlan = { title: Localized; intro: Localized; intro_source: Localized | null; battle_at: string | null; battle_end_at?: string | null; active?: boolean; published?: boolean };
   let existing: ExistingPlan | null = null;
   if (id) {
     const { data, error: readError } = await admin.from("kvk_plans").select("*").eq("id", id).maybeSingle();
@@ -139,10 +139,11 @@ export async function savePlan(_previous: ActionState, formData: FormData): Prom
 
   // The feedback page opens with the active plan's password: a battle's plan stays active while its form is open.
   const deactivating = Boolean(existing?.active) && !input.active;
-  if (activating || deactivating) {
+  const unpublishing = Boolean(existing?.active) && input.active && existing?.published !== false && !input.published;
+  if (activating || deactivating || unpublishing) {
     const { data: openFeedback, error: feedbackError } = await admin.from("kvk_retrospectives").select("plan_id").eq("open", true).maybeSingle();
     if (feedbackError) return failed(log, "Reading the feedback forms", feedbackError);
-    const problem = activationProblem({ planId: id, activating, deactivating }, openFeedback ? { planId: String(openFeedback.plan_id) } : null);
+    const problem = activationProblem({ planId: id, activating, deactivating, unpublishing }, openFeedback ? { planId: String(openFeedback.plan_id) } : null);
     if (problem) return invalid({ active: problem });
   }
 
@@ -180,12 +181,29 @@ export async function deletePlan(formData: FormData): Promise<void> {
   const log = await actionLogger();
 
   const admin = createAdminClient();
+  // What goes with the plan (the database deletes it in the same step): counted first, for the audit entry. A plan whose
+  // feedback form is open isn't deleted: players are still answering, and their answers would go without a word.
+  const { data: retro, error: retroError } = await admin.from("kvk_retrospectives").select("id, open").eq("plan_id", id).maybeSingle();
+  if (retroError) {
+    log.error("Reading the plan's feedback form failed", { id, error: retroError.message });
+    redirect(adminPath(locale, "/kvk?error=delete"));
+  }
+  if (retro?.open) redirect(adminPath(locale, "/kvk?error=feedback-open"));
+  const [feedbackAnswers, joinerAnswers] = await Promise.all([
+    retro ? admin.from("kvk_retro_responses").select("id", { count: "exact", head: true }).eq("retrospective_id", retro.id) : null,
+    admin.from("kvk_joiner_responses").select("id", { count: "exact", head: true }).eq("plan_id", id),
+  ]);
   const { data, error } = await admin.from("kvk_plans").delete().eq("id", id).select("slug").maybeSingle();
   if (error) {
     log.error("Deleting the plan failed", { id, error: error.message });
     redirect(adminPath(locale, "/kvk?error=delete"));
   }
-  await audit(access.user, "kvk_plan.delete", "kvk_plans", id, { slug: data?.slug ?? null });
+  await audit(access.user, "kvk_plan.delete", "kvk_plans", id, {
+    slug: data?.slug ?? null,
+    // null: the count couldn't be read (the joiner table before its migration, say).
+    feedbackAnswers: retro ? (feedbackAnswers?.count ?? null) : 0,
+    joinerAnswers: joinerAnswers.error ? null : (joinerAnswers.count ?? 0),
+  });
   updateTag(CACHE_TAGS.kvk);
   redirect(adminPath(locale, "/kvk?deleted=1"));
 }

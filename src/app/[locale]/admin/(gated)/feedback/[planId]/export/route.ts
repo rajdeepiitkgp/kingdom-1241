@@ -1,5 +1,5 @@
 import { audit } from "@/lib/admin/audit";
-import { getRetrospectiveByPlan, listResponses } from "@/lib/admin/retro-data";
+import { getRetrospectiveByPlan, readResponses } from "@/lib/admin/retro-data";
 import { checkAccess } from "@/lib/auth/server";
 import { createLogger, requestId } from "@/lib/log";
 import { csvFileName, responsesCsv } from "@/lib/retro/csv";
@@ -19,7 +19,8 @@ export async function GET(request: Request, context: RouteContext<"/[locale]/adm
   const { planId } = await context.params;
   const retro = await getRetrospectiveByPlan(planId);
   if (!retro) return new Response("Not found.", { status: 404, headers });
-  const responses = await listResponses(retro.id, { identity: false });
+  const responses = await readResponses(retro.id, { identity: false });
+  if (!responses) return new Response("The answers could not be read. Try again in a moment.", { status: 503, headers });
   const csv = responsesCsv(responses, retro.config);
   await audit(access.user, "retro.export", "kvk_retro_responses", retro.id, { slug: retro.plan.slug, rows: responses.length });
   log.info("Feedback exported", { retro: retro.id, rows: responses.length });

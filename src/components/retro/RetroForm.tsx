@@ -10,6 +10,7 @@ import { GAME_NAME_MAX, type RetroConfig, shownRatings, shownTexts, TEXT_MAX, ty
 import { formatDuration } from "../time/DurationLabel";
 import { useNow } from "../time/useNow";
 import { RatingInput } from "./RatingInput";
+import { GOVERNOR_ID_PATTERN } from "@/lib/retro/governor-pattern";
 
 /**
  * The feedback form. Uncontrolled fields (so a reset works), one Server
@@ -188,7 +189,7 @@ export function RetroForm({
                 className={clsx("input pe-12", governorError && "border-danger")}
                 inputMode="numeric"
                 autoComplete="off"
-                pattern="[0-9 .\\-_]{4,24}"
+                pattern={GOVERNOR_ID_PATTERN}
                 required
                 maxLength={20}
                 dir="ltr"

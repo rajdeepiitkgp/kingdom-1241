@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { dueRetrospectives } from "@/lib/retro/prune";
-import { isDue, isOpenNow, openAfterRetentionProblem, pruneAt } from "@/lib/retro/retention";
+import { isDue, isOpenNow, openAfterRetentionProblem, pruneAt, shorterRetentionProblem } from "@/lib/retro/retention";
 
 describe("retention", () => {
   const battle = { battleAt: "2026-10-01T14:00:00Z", createdAt: "2026-09-20T00:00:00Z", retentionDays: 30 };
@@ -39,5 +39,18 @@ describe("retention", () => {
     const due = dueRetrospectives(retros, plans, new Date("2026-11-01T00:00:00Z"));
     expect(due.map((d) => d.plan.slug)).toEqual(["old"]);
     expect(due[0].pruneAt.toISOString()).toBe("2026-10-31T14:00:00.000Z");
+  });
+
+  it("refuses fewer days that would put the answers kept so far up for deletion", () => {
+    const kept = { battleAt: "2026-10-01T14:00:00Z", createdAt: "2026-10-02T00:00:00Z", retentionDays: 90 };
+    const now = new Date("2026-11-20T00:00:00Z"); // 50 days after the battle
+    expect(shorterRetentionProblem(kept, 30, now)).toMatch(/With 30 days the answers would be deleted/);
+    expect(shorterRetentionProblem(kept, 49, now)).toMatch(/deleted/);
+    // Still ahead, more days, or the same: fine.
+    expect(shorterRetentionProblem(kept, 60, now)).toBeNull();
+    expect(shorterRetentionProblem(kept, 120, now)).toBeNull();
+    expect(shorterRetentionProblem(kept, 90, now)).toBeNull();
+    // Answers that were due already aren't made due by the change.
+    expect(shorterRetentionProblem({ ...kept, retentionDays: 40 }, 30, now)).toBeNull();
   });
 });

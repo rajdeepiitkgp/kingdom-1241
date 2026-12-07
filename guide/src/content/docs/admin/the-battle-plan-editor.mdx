@@ -137,7 +137,9 @@ Two pure functions close the trap from both sides:
 | --- | --- | --- |
 | `activationProblem` | Activating another plan | A different plan's form is open |
 | `activationProblem` | Deactivating this plan | Its own form is open |
-| `feedbackOpenProblem` | Opening a form | Its plan is not the active one |
+| `activationProblem` | Unpublishing the active plan | Its own form is open (players unlock the form with the published plan's password) |
+| `deletePlan` | Deleting a plan | Its own form is open; otherwise the audit entry counts the feedback and joiner answers that go with it |
+| `feedbackOpenProblem` | Opening a form | Its plan is not the active one, or isn't published |
 
 Each returns a sentence that tells the moderator what to do first ("close it first: that plan → Player feedback → untick Open"), and the action shows it on the Active tick box. A rule that says how to get unstuck is worth more than a bare "not allowed". The form itself is covered in [Battle feedback](/kingdom-1241/features/battle-feedback/).
 

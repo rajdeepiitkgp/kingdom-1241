@@ -116,6 +116,17 @@ export async function translateResponses(admin: SupabaseClient, responses: reado
   return { translated, translationFailures, usage };
 }
 
+/** Ids per request when checking that the answers a summary read are still there (they travel in the address). */
+const STILL_THERE_BATCH = 100;
+
+/** Answers were deleted (or the form removed) while the summary was written: nothing was stored. */
+export class AnswersChangedError extends Error {
+  constructor() {
+    super("Answers were deleted while the summary was written; nothing was stored.");
+    this.name = "AnswersChangedError";
+  }
+}
+
 export async function translateAndAnalyse(admin: SupabaseClient, retro: AnalyseTarget, responses: readonly RetroResponse[], options: AnalyseOptions = {}): Promise<AnalyseResult> {
   const generate = options.generate ?? defaultGenerate;
   const now = options.now ?? new Date();
@@ -136,11 +147,28 @@ export async function translateAndAnalyse(admin: SupabaseClient, retro: AnalyseT
   const analysis = parseAnalysis(result.data, textKeys, { model: result.model, usage });
   if (!analysis) throw new Error("The model's summary did not have the expected shape; nothing was stored.");
 
-  const { error } = await admin
+  // The run takes a while: an answer deleted meanwhile must not live on as a quote in the summary (deleting clears the
+  // stored one for that reason), so the summary is stored only while every answer it read is still there.
+  const ids = responses.map((r) => r.id);
+  let remaining = 0;
+  for (let from = 0; from < ids.length; from += STILL_THERE_BATCH) {
+    const { count, error: countError } = await admin
+      .from("kvk_retro_responses")
+      .select("id", { count: "exact", head: true })
+      .eq("retrospective_id", retro.id)
+      .in("id", ids.slice(from, from + STILL_THERE_BATCH));
+    if (countError) throw new Error(`Checking the answers failed: ${countError.message}`);
+    remaining += count ?? 0;
+  }
+  if (remaining !== ids.length) throw new AnswersChangedError();
+
+  const { data: stored, error } = await admin
     .from("kvk_retrospectives")
     .update({ analysis, analysis_at: now.toISOString(), analysis_count: responses.length })
-    .eq("id", retro.id);
+    .eq("id", retro.id)
+    .select("id");
   if (error) throw new Error(`Storing the analysis failed: ${error.message}`);
+  if ((stored?.length ?? 0) === 0) throw new AnswersChangedError();
 
   return { translated: translated.size, translationFailures, analysed: responses.length, omittedTexts: input.omittedTexts, analysis, usage };
 }
