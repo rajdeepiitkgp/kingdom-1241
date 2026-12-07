@@ -49,6 +49,13 @@ test("CONT-02 rules open one topic at a time, and a #topic address opens that to
   await expect(tab(second.title)).toHaveAttribute("aria-selected", "true");
   await expect(page).toHaveURL(new RegExp(`#${second.slug}$`));
   await expect(page.getByRole("tabpanel")).toContainText(second.rules[0].title);
+  // A #topic link followed after a click (from a text on the page, or typed) switches the tab again.
+  await page.evaluate((slug) => {
+    window.location.hash = slug;
+  }, first.slug);
+  await expect(tab(first.title)).toHaveAttribute("aria-selected", "true");
+  await tab(second.title).click();
+  await expect(tab(second.title)).toHaveAttribute("aria-selected", "true");
   // A shared link lands on its topic.
   await page.goto(at("en", `/rules#${second.slug}`));
   await page.reload();

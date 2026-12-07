@@ -40,12 +40,10 @@ The part of an address after `#` is the **hash**. The browser never sends it to 
 ```ts
 // src/components/rules/RulesTabs.tsx (trimmed)
 const hashSlug = useSyncExternalStore(subscribeHash, readHash, readServerHash);
-const [clickedSlug, setClickedSlug] = useState<string | null>(null);
-const wantedSlug = clickedSlug ?? hashSlug;
-const active = topics.find((t) => t.slug === wantedSlug) ?? topics[0];
+const active = topics.find((t) => t.slug === hashSlug) ?? topics[0];
 ```
 
-Three sources, in order: what the visitor tapped, else the hash, else the first topic. The server's snapshot of the hash is an empty string, so the server renders the first tab and the page still shows rules before any script runs. A tap also writes the new hash with `history.replaceState`, so copying the address bar gives a link to that tab without filling the Back button's history.
+The hash is the one source of the open tab, with the first topic when it names none. The server's snapshot of the hash is an empty string, so the server renders the first tab and the page still shows rules before any script runs. A tap writes the new hash with `history.replaceState`, so copying the address bar gives a link to that tab without filling the Back button's history; since `replaceState` fires no `hashchange`, the tap sends that event itself so the component reads the hash again. An earlier version kept the tapped tab in its own state next to the hash, and after one tap a `#topic` link no longer switched tabs: two sources of truth for one fact.
 
 <Aside type="note" title="Tabs done properly">
 The buttons carry `role="tab"` and `aria-selected`, only the open tab is in the Tab key's order, and the arrow keys move between tabs. In Arabic the row runs right to left, so the arrow keys are mirrored: "forward" is <kbd>←</kbd>. On a phone the row scrolls sideways and the chosen tab is scrolled to the middle.

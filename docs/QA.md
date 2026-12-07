@@ -83,6 +83,7 @@ Found by the browser suite and not fixed yet. Each has a decision pending; the t
 | SITE-05 | The language switcher opens the same page in the chosen language, with its query and anchor, and the choice is remembered for addresses without a language. | Browser |
 | SITE-06 | Dark mode stays on across pages, a language switch and a reload. | Browser |
 | SITE-07 | The largest text size (125 %) stays on across pages, and every page still fits a phone in German, the longest language. | Browser |
+| SITE-22 | Where the browser stores nothing (private mode, storage off or full), dark mode and a changed text size hold for the visit: across pages and a language switch, never put back a moment later. | Browser |
 | SITE-08 | Search engines are asked to stay away (robots meta and `robots.txt`). | Browser |
 | SITE-09 | Reviewed translations keep every placeholder of the English and step aside once the English changes. | Unit: tests/content/seed/ui-reviewed.test.ts |
 | SITE-10 | The admin area asks to sign in when nobody is signed in: the login page, never the error page. | Browser |
@@ -117,7 +118,7 @@ Found by the browser suite and not fixed yet. Each has a decision pending; the t
 | HOME-02 | While transfers are closed, Home shows no "Transfers open" badge, and the transfers page says they're closed and still shows whom to ask. | Browser |
 | HOME-03 | Home shows the gift codes, or says there are none, with kingshot.net's credit and the official redeem page. | Browser |
 | CONT-01 | Events list every event, and an event's guide link opens that guide. | Browser |
-| CONT-02 | Rules show one topic at a time; picking a topic puts it in the address (`#topic`), and a shared `#topic` link opens that topic. | Browser |
+| CONT-02 | Rules show one topic at a time; picking a topic puts it in the address (`#topic`), a shared `#topic` link opens that topic, and a `#topic` link followed after a click switches the tab again. | Browser |
 | CONT-03 | Every guide in the guides list opens. | Browser |
 | CONT-04 | Events repeat on their schedule (fixed time or each alliance's own day, second days included). | Unit: tests/lib/events/occurrences.test.ts |
 | CONT-05 | Gift codes follow kingshot.net: new codes are added, ended ones leave Home, a moderator's own code is never ended. | Unit: tests/lib/gift-codes/sync-plan.test.ts |

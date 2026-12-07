@@ -20,6 +20,8 @@ export const UI_STRINGS = {
   "nav.guides": { en: "Guides", de: "Guides", ko: "가이드", pl: "Poradniki", ar: "الأدلة" },
   "nav.tools": { en: "Tools", de: "Tools", ko: "도구", pl: "Narzędzia", ar: "الأدوات" },
   "nav.kvk": { en: "KvK", de: "KvK", ko: "KvK", pl: "KvK", ar: "KvK" },
+  // The name of the menu itself for screen readers (the header's and the phone's bottom bar).
+  "nav.main": { en: "Main", de: "Hauptmenü", ko: "주 메뉴", pl: "Menu główne", ar: "القائمة الرئيسية" },
   "nav.transfers": { en: "Transfers", de: "Transfers", ko: "왕국 이민", pl: "Transfery", ar: "الانتقالات" },
 
   // Common
