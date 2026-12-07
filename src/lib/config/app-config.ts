@@ -35,3 +35,33 @@ export async function writeConfig(supabase: SupabaseClient, key: ConfigKey, valu
   const { error } = await supabase.from("app_config").upsert({ key, value });
   if (error) throw error;
 }
+
+/** A setting as it was read, with the stamp of its last write (null: no row yet). */
+export interface ConfigRead {
+  value: unknown;
+  updatedAt: string | null;
+}
+
+/** Like `readConfig`, with what `writeConfigIf` needs to tell whether someone wrote in between. */
+export async function readConfigRow(supabase: SupabaseClient, key: ConfigKey): Promise<ConfigRead> {
+  const { data, error } = await supabase.from("app_config").select("value, updated_at").eq("key", key).maybeSingle();
+  if (error) throw error;
+  return { value: data?.value ?? null, updatedAt: (data?.updated_at as string | undefined) ?? null };
+}
+
+/**
+ * Writes a setting only while it is still as `read` found it (a compare-and-swap
+ * on `updated_at`; a row that didn't exist is only inserted). False: someone
+ * else saved since, and nothing was written. For settings that are read,
+ * changed in part and written back whole, where a plain write would undo the
+ * other save without a word.
+ */
+export async function writeConfigIf(supabase: SupabaseClient, key: ConfigKey, value: unknown, read: ConfigRead): Promise<boolean> {
+  const table = supabase.from("app_config");
+  const write = read.updatedAt
+    ? table.update({ value }).eq("key", key).eq("updated_at", read.updatedAt).select("key")
+    : table.upsert({ key, value }, { onConflict: "key", ignoreDuplicates: true }).select("key");
+  const { data, error } = await write;
+  if (error) throw error;
+  return (data?.length ?? 0) > 0;
+}

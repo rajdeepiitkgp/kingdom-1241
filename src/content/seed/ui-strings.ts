@@ -1933,6 +1933,13 @@ export const UI_STRINGS = {
     pl: "Rada przeniosła dni buffów, gdy ta strona była otwarta, więc nic nie zapisano. Odśwież stronę i sprawdź swoje dni.",
     ar: "نقل المجلس أيام التعزيز أثناء فتح هذه الصفحة، فلم يُحفظ شيء. أعد تحميل الصفحة وراجع أيامك.",
   },
+  "ministry.error.deviceLimit": {
+    en: "This device has signed up {count} accounts, the most one device may. Ask a moderator to add another one.",
+    de: "Dieses Gerät hat {count} Konten angemeldet, mehr geht von einem Gerät nicht. Bitte einen Moderator, ein weiteres einzutragen.",
+    ko: "이 기기에서 계정 {count}개를 신청했습니다. 한 기기에서 신청할 수 있는 최대입니다. 추가는 운영진에게 요청하세요.",
+    pl: "Z tego urządzenia zapisano {count} kont, a to najwięcej dla jednego urządzenia. Poproś moderatora o dodanie kolejnego.",
+    ar: "سجّل هذا الجهاز {count} حسابات، وهو الحد الأقصى لجهاز واحد. اطلب من أحد المشرفين إضافة حساب آخر.",
+  },
   "ministry.error.full": { en: "The list is full. Tell the council.", de: "Die Liste ist voll. Sag dem Rat Bescheid.", ko: "신청이 가득 찼습니다. 운영진에게 알려 주세요.", pl: "Lista jest pełna. Daj znać radzie.", ar: "القائمة ممتلئة. أخبر المجلس." },
 
   // KvK prep days (public)

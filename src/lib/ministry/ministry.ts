@@ -348,6 +348,16 @@ export const KEEP_AFTER_ROUND = 14 * DAY;
 
 /** At most this many sign-ups per round: far above the kingdom's players, a lid on a flood. */
 export const MAX_SIGNUPS_PER_ROUND = 600;
+/**
+ * Accounts one browser may sign up for a round (the owner's number, Dec 2026:
+ * players have two accounts, rarely three). Moderators add more on their page.
+ */
+export const MAX_SIGNUPS_PER_BROWSER = 10;
+
+/** Whether a browser that holds `own` entries of a round may add one more. */
+export function browserMayAdd(own: number): boolean {
+  return own < MAX_SIGNUPS_PER_BROWSER;
+}
 
 /** A round's sign-ups are due for deletion: two weeks after its week (Day 0 + 7 days) ended. */
 export function roundDue(roundStart: Date, now: Date): boolean {

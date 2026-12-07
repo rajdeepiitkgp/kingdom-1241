@@ -8,7 +8,7 @@ import { notifyCouncil } from "@/lib/alerts";
 import { getAlliances, getSettings } from "@/lib/data";
 import { kvkSessionSecret } from "@/lib/kvk/access";
 import { dayStart, type ScoringDay } from "@/lib/kvk/prep";
-import type { LockoutPolicy } from "@/lib/kvk/throttle";
+import { type LockoutPolicy, NEW_ENTRY_POLICY } from "@/lib/kvk/throttle";
 import { addressHash, clearThrottle, takeTry } from "@/lib/kvk/throttle-store";
 import { createLogger, requestId } from "@/lib/log";
 import { isGovernorId, isHoneypotFilled, normalizeGovernorId } from "@/lib/retro/form";
@@ -17,7 +17,7 @@ import { lookupGovernor as fetchGovernor, mightPulseConfigured } from "@/lib/ret
 import { HOUR } from "@/lib/time";
 import { holdsAppointment, lateCandidates, lateNotice } from "./assign";
 import { FIELD, isDeviceKey, parseSignupForm, type SignupErrors } from "./form";
-import { type Amounts, MAX_SIGNUPS_PER_ROUND, rankSection, sectionOn, type SlotChoice } from "./ministry";
+import { type Amounts, browserMayAdd, MAX_SIGNUPS_PER_BROWSER, MAX_SIGNUPS_PER_ROUND, rankSection, sectionOn, type SlotChoice } from "./ministry";
 import { type LateOffer, lateOffer, publishedRoster, rosterDays, rosterFor } from "./roster";
 import { type ShownStanding, SHOWN_STANDING, standingOn } from "./standing";
 import { type MinistryRound, ministryUnlocked, openDays, openMinistryRound } from "./state";
@@ -79,8 +79,11 @@ export interface FindState {
 }
 
 export interface SubmitState {
-  /** `moved`: the council moved the buff days while the form was open; the page has to be loaded again. */
-  status: "idle" | "ok" | "invalid" | "taken" | "closed" | "moved" | "full" | "unknownGovernor" | "throttled" | "unavailable";
+  /**
+   * `moved`: the council moved the buff days while the form was open; the page has to be loaded again.
+   * `deviceLimit`: this browser has signed up as many accounts as one browser may.
+   */
+  status: "idle" | "ok" | "invalid" | "taken" | "closed" | "moved" | "full" | "deviceLimit" | "unknownGovernor" | "throttled" | "unavailable";
   errors?: SignupErrors;
   /** `throttled`: when (ms since epoch) this address may try again. */
   retryAt?: number;
@@ -316,6 +319,17 @@ export async function submitMinistrySignup(_previous: SubmitState, formData: For
       if ((await store.count(round.key)) >= MAX_SIGNUPS_PER_ROUND) {
         log.warn("Ministry sign-up refused: the round is full", { round: round.key, max: MAX_SIGNUPS_PER_ROUND });
         return { status: "full" };
+      }
+      // One browser signs up a player's own few accounts, and one address a limited number of new players a day:
+      // a Governor ID nobody can check is accepted, so without these one visitor could fill the round.
+      if (!browserMayAdd((await store.byDevice(round.key, device)).length)) {
+        log.warn("Ministry sign-up refused: this browser has its accounts", { round: round.key, max: MAX_SIGNUPS_PER_BROWSER });
+        return { status: "deviceLimit" };
+      }
+      const fresh = await takeTry(`ministry:new:${round.key}:${addressHash(requestHeaders)}`, now, NEW_ENTRY_POLICY);
+      if (!fresh.allowed) {
+        log.warn("Ministry sign-up refused: too many new entries from one address", { round: round.key, waitMs: fresh.retryAt - now });
+        return { status: "throttled", retryAt: fresh.retryAt };
       }
       const saved = await store.insert({
         round: round.key,

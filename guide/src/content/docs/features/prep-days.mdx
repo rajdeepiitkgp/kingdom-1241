@@ -114,6 +114,8 @@ Moderators pick the days on `/admin/prep` for the current round and the next one
 
 A round with no entry follows `TEMPLATE_SCHEDULE`: construction on Day 1, research on Day 2. `parsePrepSchedules` reads the value tolerantly: a malformed key or a day that isn't 1, 2 or 5 is skipped, so a broken setting means the template, not a broken page. At each save, `withRound` drops rounds that are over, so the value never grows.
 
+The save reads the whole value, changes one round and writes the whole value back. Two moderators saving in the same second would each write back what they read, and the later write would undo the earlier one without a word. So the save is a **compare-and-swap** (write only if nothing changed since the read): `readConfigRow` returns the value with its `updated_at`, and `writeConfigIf` updates the row only where `updated_at` is still that stamp. No row written means someone else saved in between, and the second moderator is told to reload and save again.
+
 The third buff, training, isn't the council's choice: the game scores trained troops on Day 4, so `TRAINING_DAY` is a constant. Players sign up for a time slot on these buff days; that is [Ministry sign-ups](/kingdom-1241/features/ministry-sign-ups/).
 
 ## Same page for everyone, until the clock arrives

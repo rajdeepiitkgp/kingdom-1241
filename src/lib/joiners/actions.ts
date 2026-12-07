@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { headers } from "next/headers";
 import { getAlliances, getSettings } from "@/lib/data";
 import { kvkSessionSecret } from "@/lib/kvk/access";
-import type { LockoutPolicy } from "@/lib/kvk/throttle";
+import { type LockoutPolicy, NEW_ENTRY_POLICY } from "@/lib/kvk/throttle";
 import { addressHash, clearThrottle, takeTry } from "@/lib/kvk/throttle-store";
 import { createLogger, requestId } from "@/lib/log";
 import { isDeviceKey } from "@/lib/ministry/form";
@@ -223,6 +223,12 @@ export async function submitJoinerAnswer(_previous: SubmitState, formData: FormD
     if ((await store.count(planId)) >= MAX_RESPONSES_PER_PLAN) {
       log.warn("Survey answer refused: the survey is full", { plan: planId, max: MAX_RESPONSES_PER_PLAN });
       return { status: "full" };
+    }
+    // New answers one address may store in a day: a Governor ID nobody can check is accepted.
+    const fresh = await takeTry(`joiners:new:${planId}:${addressHash(requestHeaders)}`, now, NEW_ENTRY_POLICY);
+    if (!fresh.allowed) {
+      log.warn("Survey answer refused: too many answers from one address", { plan: planId, waitMs: fresh.retryAt - now });
+      return { status: "throttled", retryAt: fresh.retryAt };
     }
     const stored = await store.insert({ planId, governorId: answer.governorId, ...values, deviceHash: device });
     // Two browsers at the same instant: the other one's answer stands.

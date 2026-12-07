@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { ADDRESS_POLICY, addressScope, addressScopePrefix, chargeTry, countFailure, laterStamp, PLAN_ALERT, planScope, recordFailure, retryAfter, shouldAlert, triesLeft, type ThrottleState } from "@/lib/kvk/throttle";
-import { HOUR, MINUTE } from "@/lib/time";
+import { ADDRESS_POLICY, NEW_ENTRY_POLICY, addressScope, addressScopePrefix, chargeTry, countFailure, laterStamp, PLAN_ALERT, planScope, recordFailure, retryAfter, shouldAlert, triesLeft, type ThrottleState } from "@/lib/kvk/throttle";
+import { DAY, HOUR, MINUTE } from "@/lib/time";
 
 function fail(times: number, start: number, gap = 1000): ThrottleState {
   let state: ThrottleState | null = null;
@@ -100,5 +100,40 @@ describe("compare-and-swap stamps", () => {
     // Postgres returns microseconds and an offset; the stamp still moves forward.
     expect(Date.parse(laterStamp("2026-11-01T10:00:00.123456+00:00", t0 + 123))).toBeGreaterThan(Date.parse("2026-11-01T10:00:00.123Z"));
     expect(laterStamp("not a date", t0)).toBe(new Date(t0).toISOString());
+  });
+});
+
+describe("new entries from one address in a day", () => {
+  const start = Date.UTC(2026, 11, 7, 9);
+  const take = (count: number, gap = MINUTE) => {
+    let state: ThrottleState | null = null;
+    let allowed = 0;
+    for (let i = 0; i < count; i++) {
+      const charge = chargeTry(state, start + i * gap, NEW_ENTRY_POLICY);
+      if ("retryAt" in charge) continue;
+      state = charge.next;
+      allowed += 1;
+    }
+    return { state, allowed };
+  };
+
+  it("stores thirty and refuses the thirty-first", () => {
+    expect(take(30).allowed).toBe(30);
+    expect(take(40).allowed).toBe(30);
+  });
+
+  it("opens again a day after the thirtieth, never longer", () => {
+    const { state } = take(30);
+    const thirtieth = start + 29 * MINUTE;
+    expect(chargeTry(state, thirtieth + DAY - 1, NEW_ENTRY_POLICY)).toEqual({ retryAt: thirtieth + DAY });
+    expect("next" in chargeTry(state, thirtieth + DAY + 1, NEW_ENTRY_POLICY)).toBe(true);
+    // A second full day locks for a day again, not for two.
+    expect(NEW_ENTRY_POLICY.maxLock).toBe(NEW_ENTRY_POLICY.firstLock);
+  });
+
+  it("counts a fresh day from nothing", () => {
+    const { state } = take(10);
+    const next = chargeTry(state, start + 2 * DAY, NEW_ENTRY_POLICY);
+    expect("next" in next && next.next.failures).toBe(1);
   });
 });
