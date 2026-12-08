@@ -25,6 +25,9 @@ jobs:
     timeout-minutes: 30
     env:
       NEXT_TELEMETRY_DISABLED: "1"
+      # The KvK status page is part of the static shell, so the made-up record the browser suite expects
+      # (playwright.config.ts) has to be there when the site is built, not only when it is served.
+      KVK_RECORD_STORE: memory
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -104,6 +107,9 @@ jobs:
     timeout-minutes: 30
     env:
       NEXT_TELEMETRY_DISABLED: "1"
+      # The KvK status page is part of the static shell, so the made-up record the browser suite expects
+      # (playwright.config.ts) has to be there when the site is built, not only when it is served.
+      KVK_RECORD_STORE: memory
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 

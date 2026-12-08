@@ -19,9 +19,13 @@ const PAGE_STRINGS = ["alliance", "common", "home", "record", "tour.*", "tour.re
 /** The page's KvK number: digits only, as kingshot.net counts them. */
 const numberOf = (value: string) => (/^\d{1,4}$/u.test(value) ? Number(value) : null);
 
+/** With Cache Components a build wants at least one address: before the first look has stored anything, one no KvK has (it answers "not found"). */
+const NO_KVK = "0";
+
 export async function generateStaticParams() {
   const overview = await getKvkOverview();
-  return (overview?.matches ?? []).map((match) => ({ number: String(match.number) }));
+  const numbers = (overview?.matches ?? []).map((match) => ({ number: String(match.number) }));
+  return numbers.length > 0 ? numbers : [{ number: NO_KVK }];
 }
 
 export async function generateMetadata({ params }: PageProps<"/[locale]/kvk/status/[number]">): Promise<Metadata> {
