@@ -37,7 +37,7 @@ export function RecapForm({ recap, bodySource, kvks, locale }: { recap: AdminRec
 
       <Field label="KvK" htmlFor="number" error={errors.number} tour="recap-kvk" hint="The KvK of our kingdom this recap is shown with. Each KvK has one recap.">
         {options.length > 0 ? (
-          <select id="number" name="number" className="input" defaultValue={recap ? String(recap.number) : String(options[0].number)}>
+          <select id="number" name="number" className="input select-chevron" defaultValue={recap ? String(recap.number) : String(options[0].number)}>
             {options.map((kvk) => (
               <option key={kvk.number} value={kvk.number}>
                 {kvk.label}
