@@ -144,6 +144,18 @@ Found by the browser suite and not fixed yet. Each has a decision pending; the t
 | KVK-13 | The feedback form's retention can't be shortened so far that the answers kept until now would be deleted at the next clean-up, and the AI summary is stored only while every answer it read is still there. | Unit: tests/lib/retro/retention.test.ts |
 | KVK-14 | The Governor ID field of the feedback, ministry and joiner forms takes digits with spaces, dots, hyphens and underscores (one pattern, compiled the way browsers do), as the server does. | Unit: tests/lib/retro/governor-pattern.test.ts |
 
+### KvK status
+
+| ID | What must hold | Checked by |
+| --- | --- | --- |
+| REC-01 | The KvK status page shows the newest KvK (the other kingdom, the battle day, who won the prep phase and the castle battle), both kingdoms side by side with their strongest players and alliances, and every KvK so far; each KvK of the history opens its own page, and "All KvKs" leads back. | Browser |
+| REC-02 | A KvK the site has prep points for shows them in total and day by day, and none where it has none; a KvK without a saved snapshot of the kingdoms shows its result and says so. | Browser |
+| REC-03 | A KvK number the kingdom never played, or an address that isn't a number, shows the not-found page. | Browser |
+| REC-04 | kingshot.net's list of KvKs is read for the configured kingdom on either side, newest first; anything that isn't the list, or holds no KvK of the kingdom, counts as a failed read and never as "no KvKs"; the count of wins and what happened at the castle follow from it. | Unit: tests/lib/kvk/record/matches.test.ts |
+| REC-05 | The record is looked up once a day, and hourly only while something is awaited (a castle result after the battle, a prep round's pairing, a missing snapshot), never twice within 50 minutes; the newest KvK's snapshot of both kingdoms is refreshed until its battle day and frozen then, past KvKs get theirs once, two per look; a stored snapshot or points of a KvK that is gone or names another kingdom are dropped. | Unit: tests/lib/kvk/record/state.test.ts |
+| REC-06 | MightPulse's kingdom numbers and rankings are read tolerantly (a player by name, tag and power, never an id), and a comparison bar's share is our part of both numbers, the middle when there is nothing to compare. | Unit: tests/lib/kvk/record/figures.test.ts |
+| REC-07 | Prep points are read only from an answer that carries them for both kingdoms (anything else is "none"), their days keep their status, and they are refreshed only while the prep phase isn't final. | Unit: tests/lib/kvk/record/prep-scores.test.ts |
+
 ### Ministry sign-ups
 
 | ID | What must hold | Checked by |

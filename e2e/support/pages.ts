@@ -25,6 +25,9 @@ export const PUBLIC_PAGES: ReadonlyArray<{ route: string; path: string }> = [
   { route: "/kvk/leaders", path: "/kvk/leaders" },
   { route: "/kvk/checklist", path: "/kvk/checklist" },
   { route: "/kvk/prep", path: "/kvk/prep" },
+  { route: "/kvk/status", path: "/kvk/status" },
+  // KvK #8 of the made-up record the test server shows (KVK_RECORD_STORE=memory).
+  { route: "/kvk/status/[number]", path: "/kvk/status/8" },
   { route: "/kvk/ministry", path: "/kvk/ministry" },
   { route: "/kvk/joiners", path: "/kvk/joiners" },
   { route: "/kvk/feedback", path: "/kvk/feedback" },
