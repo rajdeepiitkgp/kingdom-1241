@@ -7,7 +7,7 @@ import { localePath } from "@/lib/i18n/paths";
 /** The Tools page's entry to Rally Sync (the tool has its own pages). */
 export function RallySyncCard({ dict, locale }: { dict: Dictionary; locale: string }) {
   return (
-    <section className="card p-5 md:p-6" aria-labelledby="rally-sync-title">
+    <section className="card p-5 md:p-6" aria-labelledby="rally-sync-title" data-tour="tools-sync">
       <header className="flex items-start gap-3">
         <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-gold-soft text-gold-ink">
           <Timer className="size-6" aria-hidden />

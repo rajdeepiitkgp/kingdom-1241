@@ -97,7 +97,7 @@ export function PackValueCalculator({ dict, locale }: { dict: Dictionary; locale
 
   return (
     <section className="card p-5 md:p-6" aria-labelledby="pack-title">
-      <header className="flex items-start gap-3">
+      <header className="flex items-start gap-3" data-tour="tools-pack">
         <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-gold-soft text-gold-strong">
           <Gem className="size-6" aria-hidden />
         </span>
@@ -109,7 +109,7 @@ export function PackValueCalculator({ dict, locale }: { dict: Dictionary; locale
 
       <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
         {/* Inputs */}
-        <div className="space-y-5">
+        <div className="space-y-5" data-tour="tools-pack-inputs">
           <div className="grid grid-cols-2 gap-3">
             <NumberField label={dict["tools.pack.price"]} value={price} onChange={setPrice} decimals />
             <NumberField label={dict["tools.pack.gemsPerUnit"]} value={gemsPerUnit} onChange={setGemsPerUnit} decimals />
@@ -211,7 +211,7 @@ export function PackValueCalculator({ dict, locale }: { dict: Dictionary; locale
         </div>
 
         {/* Results */}
-        <div className="space-y-3">
+        <div className="space-y-3" data-tour="tools-pack-result">
           <div className={clsx("rounded-3xl p-5 text-center", RATING_STYLE[result.rating])}>
             <p className="text-xs font-bold tracking-wider uppercase opacity-80">{dict["tools.pack.valuePercent"]}</p>
             <p className="mt-1 text-5xl/none font-black tabular" suppressHydrationWarning>
