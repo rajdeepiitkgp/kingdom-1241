@@ -24,3 +24,10 @@ export function randomDigits(length = SUGGESTED_CODE_LENGTH, random: RandomBytes
   }
   return code;
 }
+
+/** `count` codes that all differ: the pages of one battle never share a password. */
+export function distinctCodes(count: number, length = SUGGESTED_CODE_LENGTH, random: RandomBytes = secureBytes): string[] {
+  const codes = new Set<string>();
+  while (codes.size < count) codes.add(randomDigits(length, random));
+  return [...codes];
+}

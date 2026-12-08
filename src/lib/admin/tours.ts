@@ -126,17 +126,17 @@ export const ADMIN_TOURS: Record<AdminPage, Tour> = {
     id: "admin-plans",
     version: 1,
     steps: [
-      step("plans-new", "New plan", "Starts an empty plan. Usually quicker: Duplicate the last plan below and change the date, the passwords and the details."),
+      step("plans-new", "New plan", "Starts an empty plan. Usually quicker: Duplicate the last plan below and change the date and the details."),
       step("plans-list", "One plan per battle", "Active (green) is the plan players see on the KvK page; only one plan is active at a time. Unpublished plans stay hidden from players."),
       step(
         "plans-actions",
         "The buttons",
-        "Edit: the plan for all players. Rally leaders and Checklist: the two other pages of the same battle, each with its own password. Duplicate: a copy for the next battle (rally start times are cleared). Delete (administrators only) removes the plan with all its pages and feedback.",
+        "Edit: the plan for all players. Rally leaders and Checklist: the two other pages of the same battle, each with its own password. Duplicate: a copy for the next battle (rally start times are cleared, and each of its three pages gets a new password). Delete (administrators only) removes the plan with all its pages and feedback.",
       ),
       step(
         null,
         "The usual cycle",
-        "1. Duplicate the current plan. 2. Edit the copy: date, new passwords, instructions, formations. 3. Update its rally-leader page and checklist. 4. Tick Active on the copy and save: players see it at once. 5. Share each password with its own group.",
+        "1. Duplicate the current plan. 2. Edit the copy: date, instructions, formations. Its three passwords are already new: keep them or type your own. 3. Update its rally-leader page and checklist. 4. Tick Active on the copy and save: players see it at once. 5. Share each password with its own group.",
       ),
     ],
   },
