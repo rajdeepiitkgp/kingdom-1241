@@ -127,7 +127,7 @@ describe("discordInvite", () => {
 describe("parseTransfersForm", () => {
   it("takes everything as optional", () => {
     const empty = parseTransfersForm(form({ open: "on", info: "", contact: "" }));
-    expect(empty.ok && empty.value).toEqual({ discordUrl: null, open: true, terms: NO_TRANSFER_TERMS, info: "", contact: "", transferDiscordUrl: null });
+    expect(empty.ok && empty.value).toEqual({ discordUrl: null, open: true, terms: NO_TRANSFER_TERMS, info: "", contact: "", transferDiscordUrl: null, privacyDiscordUrl: null });
   });
 
   it("reads the game's terms: kingdoms, the window in UTC and the power caps in millions", () => {
@@ -177,6 +177,10 @@ describe("parseTransfersForm", () => {
     expect(both.ok && [both.value.discordUrl, both.value.transferDiscordUrl]).toEqual(["https://discord.gg/k1241", "https://discord.com/invite/k1241-transfers"]);
     const bad = parseTransfersForm(form({ contact: "Ask Rudy.", discordUrl: "https://t.me/k1241", transferDiscordUrl: "x" }));
     expect(!bad.ok && Object.keys(bad.errors).sort()).toEqual(["discordUrl", "transferDiscordUrl"]);
+    const contact = parseTransfersForm(form({ contact: "", privacyDiscordUrl: "discord.gg/k1241-contact" }));
+    expect(contact.ok && contact.value.privacyDiscordUrl).toBe("https://discord.gg/k1241-contact");
+    const wrong = parseTransfersForm(form({ contact: "", privacyDiscordUrl: "https://example.com/x" }));
+    expect(!wrong.ok && Object.keys(wrong.errors)).toEqual(["privacyDiscordUrl"]);
   });
 });
 

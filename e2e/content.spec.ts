@@ -29,6 +29,19 @@ test("HOME-02 while transfers are closed there is no badge and the page says so"
   await expect(page.getByRole("heading", { name: t("transfers.contactTitle") })).toBeVisible();
 });
 
+test("HOME-04 the footer leads to the privacy page, which says what is kept and whom to ask", async ({ page }) => {
+  await page.goto(at("en", "/"));
+  await page.getByRole("contentinfo").getByRole("link", { name: t("footer.privacy"), exact: true }).click();
+  await expect(page).toHaveURL(at("en", "/privacy"));
+  for (const key of ["privacy.short.title", "privacy.device.title", "privacy.forms.title", "privacy.keep.title", "privacy.contact.title"] as const) {
+    await expect(page.getByRole("heading", { name: t(key), exact: true })).toBeVisible();
+  }
+  await expect(page.getByText(t("privacy.contact.body"))).toBeVisible();
+  // No invite is set in the seed, so the page offers no button: the text alone says whom to ask.
+  await expect(page.getByRole("link", { name: t("privacy.contact.discord") })).toHaveCount(0);
+  await expectHealthyPage(page, "en");
+});
+
 test("CONT-01 an event's guide link opens that guide", async ({ page }) => {
   await page.goto(at("en", "/events"));
   for (const event of SEED_EVENTS) await expect(page.getByText(event.name, { exact: true }).first()).toBeVisible();

@@ -144,6 +144,8 @@ export interface SiteSettings {
   transferTerms: TransferTerms;
   /** A separate Discord invite for players who want to move here; null = the kingdom's own Discord. */
   transferDiscordUrl: string | null;
+  /** The Discord invite the privacy page offers for questions and removal requests; null = the kingdom's own Discord. */
+  privacyDiscordUrl: string | null;
   /** In-game name of the site's creator, shown in the footer ("Created by …"). */
   createdBy: string | null;
 }

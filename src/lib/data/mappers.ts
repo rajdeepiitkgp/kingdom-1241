@@ -226,6 +226,7 @@ export function mapSettings(rows: Row[], defaults: SiteSettings): SiteSettings {
     transferInfo: values.transfer_info ? loc(values.transfer_info) : defaults.transferInfo,
     transferTerms: "transfer_terms" in values ? parseTransferTerms(values.transfer_terms) : defaults.transferTerms,
     transferDiscordUrl: inviteOrNull(values.transfer_discord_url) ?? defaults.transferDiscordUrl,
+    privacyDiscordUrl: inviteOrNull(values.privacy_discord_url) ?? defaults.privacyDiscordUrl,
     createdBy: strOrNull(values.created_by) ?? defaults.createdBy,
   };
 }
@@ -248,6 +249,7 @@ export function settingsToRows(settings: SiteSettings): Array<{ key: string; val
     { key: "transfer_info", value: settings.transferInfo },
     { key: "transfer_terms", value: hasTransferTerms(settings.transferTerms) ? settings.transferTerms : null },
     { key: "transfer_discord_url", value: settings.transferDiscordUrl },
+    { key: "privacy_discord_url", value: settings.privacyDiscordUrl },
     { key: "created_by", value: settings.createdBy },
   ];
   return rows.filter((row) => row.value !== null && row.value !== undefined);

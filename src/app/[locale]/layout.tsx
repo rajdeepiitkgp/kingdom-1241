@@ -15,6 +15,7 @@ import { showAnalytics } from "@/lib/analytics";
 import { adminPath } from "@/lib/auth/paths";
 import { getLanguages, getSettings } from "@/lib/data";
 import { getDictionary } from "@/lib/i18n/get-dictionary";
+import { localePath } from "@/lib/i18n/paths";
 import { getLanguageInfo } from "@/lib/i18n/languages";
 import { pick } from "@/lib/i18n/localized";
 
@@ -115,6 +116,7 @@ export default async function RootLayout({
             joinLabel={dict["home.joinDiscord"]}
             createdBy={settings.createdBy}
             adminHref={adminPath()}
+            privacyHref={localePath(currentLocale, "/privacy")}
           />
         <BottomNav locale={currentLocale} dict={dict} />
         {/* Visitor counts and page speed, on Vercel only: elsewhere the scripts would 404 (src/lib/analytics.ts). */}

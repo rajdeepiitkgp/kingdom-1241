@@ -740,6 +740,11 @@ export const ADMIN_TOURS: Record<AdminPage, Tour> = {
         "The invite to the server for all of 1241. With it, Home shows a Join our Discord button and every page links it at the bottom. Use an invite that never expires; empty hides both.",
       ),
       step(
+        "privacy-discord",
+        "Discord for privacy questions",
+        "Optional: the invite behind the button on the Privacy page, for players who ask what the site keeps about them or want it removed. It can be a small server made only for that. Empty: the kingdom Discord. Remember that an invite shows who made it, and paste a new one if it expires.",
+      ),
+      step(
         "transfers-switch",
         "Open or closed",
         "What players see next to the alliances on Home and on the transfers page; while open, Home's banner also shows a Transfers open badge. Nothing changes for them until you save.",
