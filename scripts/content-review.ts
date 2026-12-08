@@ -46,7 +46,8 @@ async function main() {
   const tables = TRANSLATABLE_TABLES.filter((t) => t.table !== "ui_strings" && (!only || only.includes(t.table)));
   const cells: Cell[] = [];
   for (const config of tables) {
-    const isPlanTable = config.table.startsWith("kvk_");
+    // The season recaps belong to a KvK number, not to a battle plan: all of them are read.
+    const isPlanTable = config.table.startsWith("kvk_") && config.table !== "kvk_recaps";
     if (isPlanTable && planIds.length === 0) continue;
     const columns = [config.primaryKey, ...config.columns.map((c) => c.name)];
     let query = supabase.from(config.table).select(columns.join(", "));

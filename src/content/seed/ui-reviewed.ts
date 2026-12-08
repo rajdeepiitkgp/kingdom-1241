@@ -60,9 +60,17 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     ja: "移民受付中",
     "zh-TW": "開放移民",
   },
+  "joiners.away.hint": {
+    en: "Tick this and send, so the council knows not to plan with you. If that changes later, tell a moderator.",
+    ja: "こちらにチェックを入れて送信すると、評議会はあなたを計画に含めません。後で状況が変わった場合は、モデレーターにお知らせください。",
+  },
   "joiners.away.shield": {
     en: "Please put up a shield before the battle starts and keep it up until the battle is over.",
     "zh-TW": "請在戰鬥開始前開啟防護罩，並持續保持到戰鬥結束。",
+  },
+  "joiners.error.hours": {
+    en: "Tick at least one hour, or tick that you can't play.",
+    "zh-TW": "至少勾選一小時，或勾選你無法參加。",
   },
   "joiners.error.troops": {
     en: "Pick the tier and the Truegold level.",
@@ -79,11 +87,48 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
   "joiners.heroes.none": {
     en: "None of these at 4★ with the top-right skill at level 5",
     tr: "Hiçbiri 4★ değil ve Ana Sefer Yeteneği seviye 5 değil",
+    "zh-TW": "以上英雄皆未達 4★ 且右上角技能 5 級",
+  },
+  "joiners.heroes.title": {
+    en: "Joiner heroes",
+    tr: "Katılımcı kahramanları",
+  },
+  "joiners.hours.hint": {
+    en: "Tick every hour of the battle you can be online. The times are UTC, the game's clock.",
+    tr: "Savaşta çevrimiçi olabileceğin her saati işaretle. Saatler UTC, yani oyunun saati.",
+  },
+  "joiners.hours.local": {
+    en: "My time",
+    tr: "Benim saatim",
+    ja: "自分の時刻",
+    fr: "Mon heure",
   },
   "joiners.how": {
     en: "One answer per account. The council uses the answers to place joiners with the rally leaders. Check it before you send: a sent answer can't be changed here.",
     it: "Una risposta per account. Il consiglio usa le risposte per assegnare chi si unisce ai leader delle adunate. Controllala prima di inviare: una risposta inviata non può essere modificata qui.",
     tr: "Hesap başına bir cevap. Konsey, katılanları seferberlik liderleriyle eşleştirmek için cevapları kullanır. Göndermeden önce kontrol et: gönderilen cevap burada değiştirilemez.",
+  },
+  "joiners.mine.away": {
+    en: "Not available: can't play in this battle",
+    tr: "Müsait değil: bu savaşta oynayamıyor",
+    it: "Non disponibile: non gioca in questa battaglia",
+    ja: "参加不可：このバトルではプレイできません",
+    "zh-TW": "無法參加：這場戰鬥無法上線",
+    fr: "Indisponible : ne peut pas jouer dans cette bataille",
+  },
+  "joiners.mine.hours": {
+    en: "Available",
+    tr: "Müsait",
+    ja: "参加可能",
+    "zh-TW": "可上線",
+  },
+  "joiners.note.hint": {
+    en: "Up to {max} characters. For example: you will be 20 minutes late, or you play a second account.",
+    tr: "En fazla {max} karakter. Örneğin: 20 dakika geç kalacaksın ya da ikinci bir hesapla oynuyorsun.",
+  },
+  "joiners.note.title": {
+    en: "Anything else?",
+    "zh-TW": "還有其他要補充的嗎？",
   },
   "joiners.subtitle": {
     en: "Tell the council when you can join rallies on battle day, and what you bring.",
@@ -122,6 +167,7 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     en: "[KvK] alliance — castle rallies",
     tr: "[KvK] ittifakı — şato seferberlikleri",
     ja: "[KvK]同盟 — 王城への集結",
+    it: "Alleanza [KvK] — adunate sul castello",
   },
   "kvk.cycle": {
     en: "Castle battle and KvK alternate every two weeks. This page always shows the plan for the next one.",
@@ -142,6 +188,7 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     ja: "以下の編成をすべて事前に準備し、ゲーム内の兵士比率プリセットにそれぞれ保存してね。どれを使うかはコーディネーターが伝えます。",
     "zh-TW": "請事先準備好以下所有陣容，並分別儲存在遊戲的士兵比例預設中。協調員會告訴你要用哪一個。",
     fr: "Prépare à l'avance toutes les formations ci-dessous et enregistre chacune dans les préréglages de taux de troupes du jeu. Les coordinateurs t'indiqueront laquelle utiliser.",
+    it: "Prepara in anticipo tutte le formazioni qui sotto e salvale nei preset di Rateo truppe del gioco. I coordinatori ti diranno quale usare.",
   },
   "kvk.menu.joinersHint": {
     en: "Say when you can join rallies",
@@ -179,6 +226,9 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
   "kvk.req.skill": {
     en: "Only use heroes whose Top Expedition Skill (the top-right skill with the flag icon) is at level {level}.",
     tr: "Yalnızca Ana Sefer Yeteneği (bayrak simgeli sağ üstteki beceri) {level} seviyesinde olan kahramanları kullan.",
+    it: "Usa solo eroi la cui Abilità di spedizione principale (quella in alto a destra con l'icona della bandiera) è al livello {level}.",
+    ja: "最上位遠征スキル（旗アイコンの付いた右上のスキル）がレベル{level}の英雄だけを使ってね。",
+    "zh-TW": "只使用首要遠征技能（右上角有旗幟圖示的技能）達到 {level} 級的英雄。",
   },
   "kvk.role.garrison_join": {
     en: "Garrison join",
@@ -204,15 +254,19 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     en: "Rally join",
     fr: "Rejoindre un ralliement",
     it: "Partecipa all'adunata",
+    tr: "Seferberliğe katıl",
   },
   "kvk.role.rally_lead": {
     en: "Rally lead",
     fr: "Chef de ralliement",
     it: "Guida adunata",
+    tr: "Seferberlik lideri",
   },
   "kvk.skillLevel": {
     en: "Top Expedition Skill level",
     tr: "Ana Sefer Yeteneği seviyesi",
+    ja: "最上位遠征スキルのレベル",
+    "zh-TW": "首要遠征技能等級",
   },
   "kvk.subtitle": {
     en: "Formations, coordinators and instructions for the next castle battle or KvK. For governors of Kingdom 1241 only.",
@@ -227,6 +281,7 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     tr: "Birlik Oranı",
     ja: "兵士比率",
     "zh-TW": "士兵比例",
+    it: "Rateo truppe",
   },
   "leaders.audience.garrison": {
     en: "Garrison leads",
@@ -297,13 +352,36 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     en: "Sign-ups for this day are closed. A moderator can still change your entry.",
     "zh-TW": "這一天的報名已截止。版主仍可以修改您的登記內容。",
   },
+  "ministry.error.lateTaken": {
+    en: "The free appointments in these times were taken a moment ago. Pick another time.",
+    "zh-TW": "這些時段的空閒任命剛剛被選走了。請選擇其他時間。",
+  },
   "ministry.error.noAmount": {
     en: "Enter what you will use on this day.",
     "zh-TW": "請輸入您這一天要使用的內容。",
   },
+  "ministry.late.free": {
+    en: "{count} free",
+    tr: "{count} boş",
+    ja: "空き {count}",
+    "zh-TW": "{count} 個空閒",
+    fr: "{count} libre(s)",
+  },
+  "ministry.late.hint": {
+    en: "Tap the free appointment you want. If you tap several, you get the first of them that is still free.",
+    tr: "İstediğiniz boş randevuya dokunun. Birkaçına dokunursanız, hâlâ boş olan ilkini alırsınız.",
+    it: "Tocca l'orario libero che desideri. Se ne tocchi più di uno, ottieni il primo ancora libero.",
+    ja: "希望する空き枠をタップしてください。複数タップした場合は、そのうち最初に空いている枠になります。",
+    "zh-TW": "點選您想要的空閒時段。若點選多個，將取得其中第一個仍空閒的時段。",
+    fr: "Appuyez sur le créneau libre de votre choix. Si vous en touchez plusieurs, vous obtenez le premier encore libre.",
+  },
   "ministry.mine.another": {
     en: "Sign up another account",
     "zh-TW": "為另一個帳號報名",
+  },
+  "ministry.mine.late": {
+    en: "This time is held for you. Message a moderator in the game now: they appoint you by hand, so they need to know.",
+    tr: "Bu saat sizin için ayrıldı. Hemen oyun içinden bir moderatöre mesaj gönderin: onlar sizi elle atayacak, bu yüzden bilmeleri gerekiyor.",
   },
   "ministry.mine.locked": {
     en: "A deadline has passed for this sign-up. Ask a moderator to remove it.",
@@ -312,6 +390,10 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
   "ministry.mine.noAppointment": {
     en: "No appointment on this day: every time you picked went to a player with a higher score. Message a moderator in the game for one of the free times.",
     "zh-TW": "這一天沒有任命：您選擇的每個時間都分給了分數較高的玩家。請在遊戲中私訊版主，索取其中一個空閒時段。",
+  },
+  "ministry.mine.noAppointment.free": {
+    en: "No appointment on this day yet, but some times are still free. Tap {button} to take one.",
+    "zh-TW": "這一天尚無任命，但仍有空閒時段。點選{button}即可取得一個。",
   },
   "ministry.mine.withdraw": {
     en: "Withdraw",
@@ -359,6 +441,13 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     ja: "「空き」と表示されている時間枠にはまだ誰もいません。ご希望の場合は、ゲーム内でモデレーターにメッセージをお送りください。",
     "zh-TW": "標示為「空閒」的時段目前還沒有人。想要一個嗎？請在遊戲中私訊版主。",
   },
+  "ministry.roster.freeNote.take": {
+    en: "The times marked \"Free\" have nobody yet. Want one? Take it yourself in the sign-up form on this page before it starts.",
+    tr: "\"Boş\" olarak işaretlenen saatlerde henüz kimse yok. Bir tane ister misiniz? Başlamadan önce bu sayfadaki kayıt formundan kendiniz alın.",
+    it: "Gli orari contrassegnati come \"Libero\" non hanno ancora nessuno. Ne vuoi uno? Prendilo tu stesso nel modulo di iscrizione su questa pagina prima che inizi.",
+    ja: "「空き」と表示されている時間枠にはまだ誰もいません。ご希望の場合は、開始前にこのページの登録フォームからご自身で取得してください。",
+    "zh-TW": "標示為「空閒」的時段目前還沒有人。想要一個嗎？請在該時段開始前，自行在本頁的報名表單中選取。",
+  },
   "ministry.roster.onlyFree": {
     en: "Free times only",
     tr: "Yalnızca boş saatler",
@@ -367,6 +456,14 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     "zh-TW": "僅顯示空閒時段",
     fr: "Créneaux libres uniquement",
   },
+  "ministry.saved.late": {
+    en: "Saved for {name}. The free appointment is held for you. Now message a moderator in the game so they appoint you at that time.",
+    tr: "{name} için kaydedildi. Boş randevu sizin için ayrıldı. Şimdi oyun içinde bir moderatöre mesaj gönderin, böylece sizi o saatte atasınlar.",
+    it: "Salvato per {name}. L'orario libero è riservato per te. Ora scrivi a un moderatore nel gioco in modo che ti nomini a quell'ora.",
+    ja: "{name}さんの分を保存しました。空き枠を確保しています。ゲーム内でモデレーターにメッセージを送り、その時間に任命してもらってください。",
+    "zh-TW": "已為{name}保存。空閒時段已為您保留。請立即在遊戲中私訊管理員，讓他們於該時段為您任命。",
+    fr: "Enregistré pour {name}. Le créneau libre vous est réservé. Envoyez maintenant un message à un modérateur en jeu afin qu'il vous nomme à cette heure-là.",
+  },
   "ministry.score": {
     en: "Your score for this day: {points} points",
     tr: "Bu gün için puanınız: {points} puan",
@@ -374,15 +471,52 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     "zh-TW": "你這一天的分數：{points} 分",
     fr: "Votre score pour ce jour : {points} points",
   },
+  "ministry.slots.hint": {
+    en: "Tap your times in the order you want them: your first tap is the time you want most.",
+    tr: "Saatlerine istediğin sırayla dokun: ilk dokunduğun, en çok istediğin saattir.",
+  },
   "ministry.slots.local": {
     en: "My time",
     tr: "Benim saatim",
     ja: "自分の時刻",
     fr: "Mon heure",
   },
+  "ministry.slots.order": {
+    en: "Your order",
+    tr: "Sıranız",
+    ja: "希望順",
+    "zh-TW": "你的順序",
+    fr: "Votre ordre",
+  },
+  "ministry.slots.order.remove": {
+    en: "Remove this time",
+    ja: "この時間を削除",
+  },
+  "ministry.slots.picked": {
+    en: "Times picked: {n}",
+    tr: "Seçilen saatler: {n}",
+    ja: "選択した時間：{n}",
+    fr: "Heures choisies : {n}",
+  },
   "ministry.speedups.research": {
     en: "Research speedups you will use",
     "zh-TW": "你會使用的研究加速",
+  },
+  "ministry.standing.moreTimes": {
+    en: "Every time you picked would go to another player. Pick more times with {button} and you could still get an appointment.",
+    tr: "Şu anda seçtiğiniz her saat başka bir oyuncuya gidiyor. {button} ile daha fazla saat seçerseniz yine de bir randevu alabilirsiniz.",
+    it: "Tutti gli orari che hai scelto andrebbero a un altro giocatore. Scegli altri orari con {button} e potresti ancora ottenere un appuntamento.",
+    ja: "選んだ時間はすべて、今のところ他のプレイヤーに割り当てられます。{button}で時間を追加すれば、まだ枠を得られる可能性があります。",
+    "zh-TW": "你選的每個時間目前都會分給其他玩家。用{button}多選幾個時間，你仍有機會獲得任命。",
+    fr: "Toutes les heures que vous avez choisies iraient à un autre joueur. Choisissez plus d'heures avec {button} et vous pourriez encore obtenir un créneau.",
+  },
+  "ministry.standing.title": {
+    en: "Where you stand right now",
+    tr: "Şu anki durumunuz",
+    it: "La tua situazione attuale",
+    ja: "現在の状況",
+    "zh-TW": "你目前的狀況",
+    fr: "Votre situation actuelle",
   },
   "ministry.submit": {
     en: "Sign up",
@@ -392,6 +526,10 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     en: "Ministry appointments",
     ja: "役職任命",
     "zh-TW": "官職任命",
+  },
+  "nav.main": {
+    en: "Main",
+    "zh-TW": "主選單",
   },
   // Set before the first machine run: the top bar's label threshold was measured with these words (NavLinks.tsx).
   "nav.transfers": {
@@ -438,6 +576,7 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     tr: "{day}. gün başlıyor: biriktirdiğin 08:00 ödüllerini al, ardından mevcut tüm Bilgi Görevlerini tamamla: bekleyenleri, yenileri ve Master Pan'ın yeni setini.",
     ja: "{day}日目開始：保存しておいた08:00の報酬を受け取り、受けられる情報イベントをすべて完了しよう：残っていた任務、新しい任務、そしてマスター・パンの新しい任務セット。",
     "zh-TW": "第 {day} 天開始：領取保留的 08:00 獎勵，然後完成所有可用的情報事件：等待中的、新出現的，以及潘大師的新一批任務。",
+    fr: "Début du jour {day} : récupère les récompenses de 08:00 mises de côté, puis termine toutes les missions de renseignement disponibles : celles en attente, les nouvelles et la nouvelle série de Master Pan.",
   },
   "prep.item.charms": {
     en: "Governor Charms",
@@ -486,6 +625,7 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
   "prep.item.research": {
     en: "Research & speedups",
     fr: "Recherche et accélérateurs",
+    it: "Ricerca e acceleratori",
   },
   "prep.item.roulette": {
     en: "Hero Roulette",
@@ -677,6 +817,7 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     tr: "00:00 UTC'de: biriktirdiğin 08:00 Bilgi Görevi ödüllerini al, ardından mevcut tüm Bilgi Görevlerini tamamla: bekleyen 16:00 ve Master Pan görevleri, yeni gelenler ve Master Pan'in yeni seti.",
     ja: "00:00 UTCに：取っておいた08:00の情報イベントの報酬を受け取り、その後、利用可能な情報イベントをすべて完了しよう：待機中の16:00分とマスター・パンの任務、新しい任務、そしてマスター・パンの新しいセット。",
     "zh-TW": "00:00 UTC 時：領取保留的 08:00 情報獎勵，然後完成所有可做的情報事件：待完成的 16:00 任務和潘大師任務、新刷新的任務，以及潘大師的新一批任務。",
+    fr: "À 00:00 UTC : récupère les récompenses de renseignements de 08:00 mises de côté, puis termine toutes les missions de renseignement disponibles : celles de 16:00 et de Master Pan en attente, les nouvelles et la nouvelle série de Master Pan.",
   },
   "prep.tip.intelSaturday": {
     en: "Saturday's 00:00 and 08:00 UTC intel batches still count: complete and claim them before the invasion at {invasion}.",
@@ -697,6 +838,43 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     ja: "今日は通常研究と戦争学院研究の両方を進めよう。研究加速はどちらにも使えるよ。戦争学院研究には黄金微粒子も必要だよ。",
     "zh-TW": "今天兩種研究都要做：一般研究和戰爭學院研究。研究加速對兩者都有效；戰爭學院研究還需要黃金微粒。",
   },
+  "record.credit": {
+    en: "Results from {results}, kingdom numbers from {numbers}. Updated {date} UTC.",
+    tr: "Sonuçlar: {results}, krallık verileri: {numbers}. Güncelleme: {date} UTC.",
+    ja: "結果は{results}、王国の数値は{numbers}より。{date} UTC 更新。",
+    "zh-TW": "結果來自 {results}，王國數據來自 {numbers}。更新於 {date} UTC。",
+    fr: "Résultats de {results}, chiffres des royaumes de {numbers}. Mis à jour le {date} UTC.",
+  },
+  "record.empty.text": {
+    en: "The KvK results are read once a day. Please look again later.",
+    ja: "KvKの結果は1日1回読み込まれます。後ほど再度ご確認ください。",
+  },
+  "record.lost": {
+    en: "Lost",
+    tr: "Kaybedildi",
+    ja: "敗北",
+    "zh-TW": "落敗",
+  },
+  "record.noDetails": {
+    en: "No numbers were saved for this KvK.",
+    ja: "このKvKの数値は保存されていません。",
+  },
+  "record.points.behind": {
+    en: "We are behind by {points}",
+    tr: "{points} farkla gerideyiz",
+    ja: "{points}リードされています",
+  },
+  "record.points.lead": {
+    en: "We lead by {points}",
+    tr: "{points} farkla öndeyiz",
+    ja: "{points}リードしています",
+    fr: "Nous menons de {points}",
+  },
+  "record.points.soon": {
+    en: "Soon",
+    ja: "まもなく",
+    "zh-TW": "即將開始",
+  },
   // The pipeline's model answered this one-word label with an empty text in every language (Dec 2026), which failed the translate run; the words are given here.
   "record.recap.source": {
     en: "Source:",
@@ -705,6 +883,20 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     ja: "出典：",
     tr: "Kaynak:",
     "zh-TW": "來源：",
+  },
+  "record.rivals.met": {
+    en: "We met in",
+    tr: "Karşılaştığımız KvK:",
+    ja: "対戦したKvK：",
+    "zh-TW": "曾交手於",
+  },
+  "record.story.defend": {
+    en: "They won the prep phase, so we defend our castle.",
+    ja: "相手が準備フェーズに勝利したため、当王国は王城を防衛します。",
+  },
+  "record.won": {
+    en: "Won",
+    tr: "Kazanıldı",
   },
   "retro.error.duplicate": {
     en: "Feedback for this Governor ID has already been recorded. If that wasn't you, tell the council on Discord.",
@@ -750,6 +942,7 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     ja: "集結同期に戻る",
     it: "Torna a Sincronizzazione Adunate",
     tr: "Seferberlik Senkronu'na geri dön",
+    fr: "Retour à la Synchro des ralliements",
   },
   "sync.backIn": {
     en: "Back in",
@@ -774,6 +967,7 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     fr: "Ordre du contre-ralliement, à lancer ce délai après le début de ce ralliement :",
     it: "Ordine delle contro-adunate, parti a questa distanza dall'inizio di quell'adunata:",
     tr: "Karşı seferberlik sırası, o seferberlik başladıktan bu kadar sonra başlat:",
+    ja: "カウンター順：その集結の開始からこの時間後に開始：",
   },
   "sync.chat.counterTitle": {
     en: "Counter order ({wait} timer), start when that rally shows:",
@@ -912,6 +1106,7 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     en: "Enemy rallies hit our castle ({clock}):",
     tr: "Düşman seferberlikleri şatomuza vuruyor ({clock}):",
     ja: "敵の集結が王城に着弾（{clock}）：",
+    it: "Adunate nemiche sul nostro castello ({clock}):",
   },
   "sync.gar.correct": {
     en: "Correct landing time",
@@ -1006,12 +1201,14 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     en: "Refill windows appear here once two rallies are marked.",
     it: "Le finestre di rinforzo appariranno qui quando avrai segnato due adunate.",
     tr: "İki seferberlik işaretlendiğinde yeniden doldurma aralıkları burada görünür.",
+    fr: "Les créneaux de recharge apparaîtront ici dès que deux ralliements seront marqués.",
   },
   "sync.hero.nextRally": {
     en: "You're in from the next rally: this one (lands {time}) was already under way. Your start time appears when the coordinator sets the next hit time.",
     "zh-TW": "你將從下一次集結開始加入：這次集結（{time} 抵達）已在進行中。協調員設定下一次攻擊時間後，就會顯示你的出發時間。",
     it: "Parteciperai dalla prossima adunata: questa (arriva alle {time}) era già in corso. Il tuo orario di partenza apparirà quando il coordinatore imposterà l'orario del prossimo colpo.",
     tr: "Bir sonraki seferberlikte yer alıyorsun: bu seferberlik ({time} tarihinde ulaşıyor) zaten başlamıştı. Koordinatör bir sonraki vuruş zamanını belirlediğinde başlangıç zamanın görünecek.",
+    ja: "次の集結から参加になります。今回の集結（{time}着弾）はすでに進行中でした。コーディネーターが次の着弾時刻を設定すると、あなたの開始時刻が表示されます。",
   },
   "sync.hero.tooLateHint": {
     en: "Your rally can't make this hit time. Ask the coordinator to re-sync.",
@@ -1046,6 +1243,7 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     en: "Rally Sync room {code}, password {password}: {url}",
     it: "Stanza Sincronizzazione Adunate {code}, password {password}: {url}",
     tr: "Seferberlik Senkronu odası {code}, şifre {password}: {url}",
+    fr: "Salon Synchro des ralliements {code}, mot de passe {password} : {url}",
   },
   "sync.join.body": {
     en: "Your coordinator shares the room ID and password on Discord, or sends an invite link that opens the room directly.",
@@ -1097,6 +1295,7 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     en: "Changed your march time (pets, new position)? Update it here; your start time moves with it.",
     fr: "Ton temps de marche a changé (animaux, nouvelle position) ? Mets-le à jour ici ; ton heure de départ s'ajustera en conséquence.",
     it: "Il tempo di marcia è cambiato (animaletti, nuova posizione)? Aggiornalo qui; il tuo orario di partenza si adatterà di conseguenza.",
+    tr: "Sefer süren değişti mi (evcil hayvanlar, yeni konum)? Buradan güncelle; başlangıç saatin de buna göre kayar.",
   },
   "sync.me.running": {
     en: "A rally is under way (lands {time}). A new march time is saved for the next rally; this one keeps {march}.",
@@ -1133,6 +1332,7 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     en: "Start your rally when the in-game clock shows your start time.",
     fr: "Lance ton ralliement quand l'horloge du jeu affiche ton heure de départ.",
     it: "Avvia la tua adunata quando l'orologio di gioco segna il tuo orario di partenza.",
+    tr: "Oyun içi saat başlangıç saatini gösterdiğinde seferberliğini başlat.",
   },
   "sync.row.nextRally": {
     en: "Next rally",
@@ -1168,6 +1368,8 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     en: "Rally room",
     it: "Sala adunate",
     tr: "Seferberlik odası",
+    "zh-TW": "集結房間",
+    fr: "Salon de ralliement",
   },
   "sync.watching.label": {
     en: "Your name in this room (optional)",
@@ -1201,6 +1403,7 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
   "tools.pack.category.speedups": {
     en: "Speedups",
     fr: "Accélérateurs",
+    it: "Acceleratori",
   },
   "tools.pack.description": {
     en: "Rebuild a pack from its contents to see how many gems it is worth compared with buying gems directly.",
@@ -1456,9 +1659,32 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     en: "Leaders' password",
     "zh-TW": "集結隊長密碼",
   },
+  "tour.ministry.late.body": {
+    en: "Sign-ups for this day have closed, but some appointments are still free. Switch on {{ui:ministry.join}}, enter what you will use and pick a time. The earliest free half-hour in it is yours as soon as you save. Then message a moderator in the game.",
+    it: "Le iscrizioni per questo giorno sono chiuse, ma alcuni turni sono ancora liberi. Attiva {{ui:ministry.join}}, inserisci ciò che userai e scegli un orario. La prima mezz'ora libera sarà tua non appena salvi. Poi scrivi a un moderatore in gioco.",
+  },
+  "tour.ministry.late.title": {
+    en: "Free appointments after the deadline",
+    tr: "Son tarihten sonra boş randevular",
+    it: "Orari liberi dopo la scadenza",
+    ja: "締め切り後の空き枠",
+    "zh-TW": "截止後的空閒時段",
+    fr: "Créneaux libres après la date limite",
+  },
+  "tour.ministry.mine.body": {
+    en: "The accounts you signed up on this device. {{ui:ministry.mine.edit}} opens one again, {{ui:ministry.mine.withdraw}} removes it, and {{ui:ministry.mine.another}} adds a second account. While a day still takes sign-ups, its tile tells you when every time you picked would go to other players right now, so you can pick more times.",
+    tr: "Bu cihazda kaydettiğiniz hesaplar. {{ui:ministry.mine.edit}} düğmesi birini yeniden açar, {{ui:ministry.mine.withdraw}} düğmesi kaldırır ve {{ui:ministry.mine.another}} düğmesi ikinci bir hesap ekler. Bir gün hâlâ kayıt alıyorsa ve seçtiğiniz bütün saatler şu anda başka oyunculara gidecekse, o günün kutucuğu bunu söyler; böylece daha fazla saat seçebilirsiniz.",
+    "zh-TW": "您在此裝置上註冊的帳號。{{ui:ministry.mine.edit}} 可重新開啟，{{ui:ministry.mine.withdraw}} 可移除，{{ui:ministry.mine.another}} 可新增第二個帳號。當某一天仍在接受報名，而您選的每個時間目前都會分給其他玩家時，該日的方塊會提醒您，方便您再多選幾個時間。",
+    fr: "Les comptes que vous avez inscrits sur cet appareil. {{ui:ministry.mine.edit}} en rouvre un, {{ui:ministry.mine.withdraw}} le supprime, et {{ui:ministry.mine.another}} ajoute un second compte. Tant qu'un jour accepte encore des inscriptions, sa case vous prévient lorsque toutes les heures que vous avez choisies iraient en ce moment à d'autres joueurs, afin que vous puissiez en choisir d'autres.",
+  },
   "tour.ministry.send.body": {
     en: "Saves your sign-up. You can change it on this device until each day's deadline; after that the council assigns the appointments.",
     ja: "登録内容を保存します。各日の締め切りまでは、このデバイスで変更できます。締め切り後は、評議会が任命を割り当てます。",
+  },
+  "tour.ministry.slots.body": {
+    en: "Tap every half-hour you can be online, the one you want most first; the more you pick, the better your chance. The numbers show your order, and you can change it under {{ui:ministry.slots.order}}. The times are on your own clock; {{ui:ministry.slots.utc}} shows them as in the game.",
+    tr: "Çevrimiçi olabileceğiniz her yarım saate dokunun, en çok istediğinize önce; ne kadar çok seçerseniz şansınız o kadar artar. Numaralar sıranızı gösterir ve bunu {{ui:ministry.slots.order}} altından değiştirebilirsiniz. Saatler kendi saatinize göredir; {{ui:ministry.slots.utc}} bunları oyundaki gibi gösterir.",
+    "zh-TW": "點選你能上線的每個半小時，最想要的先點；選得越多，機會越大。數字代表你的順序，你可以在{{ui:ministry.slots.order}}中更改。時間以你的本地時鐘顯示；{{ui:ministry.slots.utc}}會以遊戲內的方式顯示時間。",
   },
   "tour.prep.council.body": {
     en: "The council's buff days for this round, and the training day the game fixes. Truegold, Tempered Truegold and construction speedups take their ✅ on the construction day, Truegold Dust and research speedups on the research day; the other two scoring days are 🆗.",
@@ -1471,6 +1697,19 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
   "tour.prep.day.body": {
     en: "What to use, what also counts, what to get ready and what to keep, with the points each item scores and the council's tips.",
     fr: "Ce qu'il faut utiliser, ce qui compte aussi, ce qu'il faut préparer et ce qu'il faut garder, avec les points rapportés par chaque objet et les astuces du conseil.",
+  },
+  "tour.record.compare.body": {
+    en: "Our kingdom next to the other one: power, players, kills and each kingdom's KvK record so far. The longer side of a bar is the stronger kingdom.",
+    tr: "Krallığımız diğer krallığın yanında: güç, oyuncular, öldürmeler ve her krallığın şimdiye kadarki KvK kaydı. Çubuğun daha uzun tarafı daha güçlü krallıktır.",
+    ja: "当王国と相手の王国の比較：戦力、プレイヤー数、撃破数、そしてこれまでの各王国のKvK記録です。バーの長い方が、より強い王国を示します。",
+  },
+  "tour.record.match.title": {
+    en: "The pairing",
+    fr: "L'affrontement",
+  },
+  "tour.record.rivals.body": {
+    en: "The kingdoms next to ours by number: their own record and how their latest KvK went. One we have met links to that KvK.",
+    ja: "当王国と番号が近い王国です。各王国の戦績と、直近のKvKの結果を表示します。対戦したことのある王国には、そのKvKへのリンクがあります。",
   },
   "tour.site.nav.body": {
     en: "Events, rules, guides, the KvK pages and tools such as {{ui:kvk.menu.rallySync}}. On a phone this menu sits at the bottom of the screen.",
