@@ -53,7 +53,7 @@ export function RallyRefillCalculator({ dict, locale }: { dict: Dictionary; loca
 
   return (
     <section className="card p-5 md:p-6" aria-labelledby="refill-title">
-      <header className="flex items-start gap-3">
+      <header className="flex items-start gap-3" data-tour="tools-refill">
         <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-primary-soft text-primary">
           <Swords className="size-6" aria-hidden />
         </span>
@@ -65,7 +65,7 @@ export function RallyRefillCalculator({ dict, locale }: { dict: Dictionary; loca
 
       <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
         {/* Inputs */}
-        <div className="space-y-5">
+        <div className="space-y-5" data-tour="tools-refill-inputs">
           <NumberField label={dict["tools.refill.capacity"]} value={capacity} onChange={setCapacity} />
 
           <fieldset>
@@ -126,7 +126,7 @@ export function RallyRefillCalculator({ dict, locale }: { dict: Dictionary; loca
         </div>
 
         {/* Results */}
-        <div className="space-y-3">
+        <div className="space-y-3" data-tour="tools-refill-result">
           {result.invalidRatio && <Warning>{dict["tools.refill.ratioSumWarning"]}</Warning>}
           {result.full && !result.invalidRatio && <Warning>{dict["tools.refill.fullWarning"]}</Warning>}
           {result.overTarget && !result.full && !result.invalidRatio && <Warning>{dict["tools.refill.overTargetWarning"]}</Warning>}
