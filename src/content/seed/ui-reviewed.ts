@@ -697,6 +697,15 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     ja: "今日は通常研究と戦争学院研究の両方を進めよう。研究加速はどちらにも使えるよ。戦争学院研究には黄金微粒子も必要だよ。",
     "zh-TW": "今天兩種研究都要做：一般研究和戰爭學院研究。研究加速對兩者都有效；戰爭學院研究還需要黃金微粒。",
   },
+  // The pipeline's model answered this one-word label with an empty text in every language (Dec 2026), which failed the translate run; the words are given here.
+  "record.recap.source": {
+    en: "Source:",
+    fr: "Source :",
+    it: "Fonte:",
+    ja: "出典：",
+    tr: "Kaynak:",
+    "zh-TW": "來源：",
+  },
   "retro.error.duplicate": {
     en: "Feedback for this Governor ID has already been recorded. If that wasn't you, tell the council on Discord.",
     "zh-TW": "此領主ID的回饋已經記錄過了。如果不是你提交的，請在 Discord 上告知議會。",
