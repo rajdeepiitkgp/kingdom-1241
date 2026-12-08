@@ -187,6 +187,31 @@ describe("the memory store", () => {
     await store.clearRoster(round, 5);
   });
 
+  it("a run from scratch replaces the whole day in one step, and steps aside when the day changed since it was planned", async () => {
+    const store = memoryMinistryStore();
+    const [a, b, c, d] = await store.list(round);
+    await store.clearRoster(round, 5);
+    await store.assign(round, 5, [{ signupId: a.id, slot: 4 }], false);
+    await store.publish(round, 5);
+    await store.place(round, 5, b.id, 10, "moderator");
+    const live = [{ signupId: a.id, day: 5, slot: 4, source: "auto" }];
+
+    // Planned while the day held two appointments; a player takes a free time before the write: nothing changes.
+    expect(await store.takeLate(round, 5, d.id, 20)).toBe("ok");
+    expect(await store.assignFresh(round, 5, [{ signupId: c.id, slot: 4 }], 2)).toBe("clash");
+    expect((await store.roster(round)).appointments.filter((held) => held.day === 5).map((held) => held.signupId)).toEqual([a.id, b.id, d.id]);
+
+    // Planned on the day as it is: the placing by hand and the late player are forgotten, the copy players see stays.
+    expect(await store.assignFresh(round, 5, [{ signupId: c.id, slot: 4 }, { signupId: a.id, slot: 6 }], 3)).toBe("done");
+    const after = await store.roster(round);
+    expect(after.appointments.filter((held) => held.day === 5)).toEqual([
+      { signupId: c.id, day: 5, slot: 4, source: "auto" },
+      { signupId: a.id, day: 5, slot: 6, source: "auto" },
+    ]);
+    expect(after.published[5]).toEqual([...live, { signupId: d.id, day: 5, slot: 20, source: "late" }]);
+    await store.clearRoster(round, 5);
+  });
+
   it("empties a round: its sign-ups, appointments and marks go, another round stays", async () => {
     const store = memoryMinistryStore();
     const other = "2099-01-04";

@@ -86,6 +86,12 @@ export interface MinistryStore {
   roster(round: string): Promise<RoundRoster>;
   /** Replaces the day's `auto` appointments with `rows` and marks the day assigned, all or nothing. */
   assign(round: string, day: ScoringDay, rows: ReadonlyArray<{ signupId: string; slot: number }>, first: boolean): Promise<AssignOutcome>;
+  /**
+   * A run from scratch: every appointment of the day goes (placings by hand and free times players took included) and
+   * `rows` come in, in one step (migration 0036). `held` is how many appointments the day had when the run was
+   * planned: with another number now (a player took a free time meanwhile) nothing changes, `clash`.
+   */
+  assignFresh(round: string, day: ScoringDay, rows: ReadonlyArray<{ signupId: string; slot: number }>, held: number): Promise<Exclude<AssignOutcome, "skipped">>;
   /** Puts a player into a slot (moving them when they had another one that day); `slotTaken` when someone else holds it. */
   place(round: string, day: ScoringDay, signupId: string, slot: number, source: AppointmentSource): Promise<"ok" | "slotTaken">;
   /** Two players of a day trade their slots (both count as placed by hand); false when one of them holds none any more. */
@@ -102,7 +108,7 @@ export interface MinistryStore {
   publish(round: string, day: ScoringDay): Promise<void>;
   /** The day's appointments go back to what players see (a draft is dropped); false when the day was never published. */
   restore(round: string, day: ScoringDay): Promise<boolean>;
-  /** Every appointment of the day goes, the day stays assigned and what players see stays (a run from scratch follows). */
+  /** Every appointment of the day goes, the day stays assigned and what players see stays (the first half of a run from scratch before migration 0036). */
   clearAppointments(round: string, day: ScoringDay): Promise<void>;
   /** Back to "not assigned": the day's appointments and its mark go (sign-ups were opened again). */
   clearRoster(round: string, day: ScoringDay): Promise<void>;

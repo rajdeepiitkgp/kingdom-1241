@@ -193,6 +193,13 @@ export function memoryMinistryStore(): MinistryStore {
       state.assigned.set(key, new Date().toISOString());
       return "done";
     },
+    async assignFresh(round, day, rows, held) {
+      const others = state.appointments.filter((row) => !(row.round === round && row.day === day));
+      if (state.appointments.length - others.length !== held) return "clash";
+      state.appointments = [...others, ...rows.map((row) => ({ round, day, slot: row.slot, signupId: row.signupId, source: "auto" as const }))];
+      state.assigned.set(`${round}:${day}`, new Date().toISOString());
+      return "done";
+    },
     async place(round, day, signupId, slot, source) {
       if (state.appointments.some((held) => held.round === round && held.day === day && held.slot === slot && held.signupId !== signupId)) return "slotTaken";
       state.appointments = [...state.appointments.filter((held) => !(held.round === round && held.day === day && held.signupId === signupId)), { round, day, slot, signupId, source }];

@@ -297,10 +297,9 @@ export async function assignMinistryDay(_previous: ActionState, formData: FormDa
     if (!closedDays(round, now).includes(day)) {
       return { status: "error", message: "Players can still sign up for this day. The appointments are given out by themselves at the deadline; to do it now, set the day's deadline to a time that has passed." };
     }
-    // From scratch: the times placed by hand (and those of players who took a free one) are forgotten first, so everyone is placed by the rules alone.
+    // From scratch: the times placed by hand (and those of players who took a free one) are forgotten, so everyone is placed by the rules alone.
     const fresh = textField(formData, "fresh") === "1";
-    if (fresh) await store.clearAppointments(round.key, day);
-    const run = await runAssignment(store, round, day, false);
+    const run = await runAssignment(store, round, day, false, fresh);
     if (run.outcome === "unavailable") return NO_ROSTER_TABLE;
     if (run.outcome === "clash") return { status: "error", message: "A player took a free appointment at the same moment, so nothing was changed. Press the button again." };
     await record(access.user, "ministry.assign", null, { round: round.key, day, placed: run.placed, unplaced: run.unplaced, at: "button", ...(fresh ? { fresh: true } : {}) });

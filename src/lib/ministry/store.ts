@@ -227,6 +227,11 @@ function supabaseStore(supabase: SupabaseClient): MinistryStore {
       if (error && !noColumn(error)) throw error;
     },
     async restore(round, day) {
+      // One transaction under the assignment's lock (migration 0036), so a free time taken in the same moment is never lost.
+      const atOnce = await supabase.rpc("ministry_restore", { p_round: round, p_day: day });
+      if (!atOnce.error) return atOnce.data === true;
+      if (!notMigrated(atOnce.error)) throw atOnce.error;
+      // Before 0036: read, delete and insert in separate calls, as it was.
       const mark = await supabase.from(ROSTERS).select("published").eq("round", round).eq("day", day).maybeSingle();
       if (mark.error) throw mark.error;
       const snapshot = (mark.data as Row | null)?.published;
@@ -272,6 +277,24 @@ function supabaseStore(supabase: SupabaseClient): MinistryStore {
       }
       return data === false ? "skipped" : "done";
     },
+    async assignFresh(round, day, rows, held) {
+      const entries = rows.map((row) => ({ signup_id: row.signupId, slot: row.slot }));
+      const atOnce = await supabase.rpc("ministry_assign_fresh", { p_round: round, p_day: day, p_rows: entries, p_held: held });
+      if (!atOnce.error) return atOnce.data === false ? "clash" : "done";
+      if (atOnce.error.code === "23505" || atOnce.error.code === "23503") return "clash";
+      if (!notMigrated(atOnce.error)) throw atOnce.error;
+      // Before 0036: empty the day, then the run that keeps what it finds (nothing, unless a player was quicker).
+      const out = await supabase.from(APPOINTMENTS).delete().eq("round", round).eq("day", day);
+      if (notMigrated(out.error)) return "unavailable";
+      if (out.error) throw out.error;
+      const { error } = await supabase.rpc("ministry_assign", { p_round: round, p_day: day, p_rows: entries, p_first: false });
+      if (notMigrated(error)) return "unavailable";
+      if (error) {
+        if (error.code === "23505" || error.code === "23503") return "clash";
+        throw error;
+      }
+      return "done";
+    },
     async place(round, day, signupId, slot, source) {
       const moved = await supabase.from(APPOINTMENTS).update({ slot, source }).eq("round", round).eq("day", day).eq("signup_id", signupId).select("id");
       if (moved.error) {
@@ -316,6 +339,10 @@ function supabaseStore(supabase: SupabaseClient): MinistryStore {
       if (error && !notMigrated(error)) throw error;
     },
     async clearRoster(round, day) {
+      // Both in one transaction under the assignment's lock (migration 0036).
+      const atOnce = await supabase.rpc("ministry_clear_roster", { p_round: round, p_day: day });
+      if (!atOnce.error) return;
+      if (!notMigrated(atOnce.error)) throw atOnce.error;
       const held = await supabase.from(APPOINTMENTS).delete().eq("round", round).eq("day", day);
       if (held.error && !notMigrated(held.error)) throw held.error;
       const mark = await supabase.from(ROSTERS).delete().eq("round", round).eq("day", day);
