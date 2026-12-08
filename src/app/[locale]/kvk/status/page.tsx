@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
 import { locale as rootLocale } from "next/root-params";
-import { KvkCredit, KvkEmpty, KvkHistory, KvkKingdoms, KvkMatchup } from "@/components/kvk/KvkStatus";
+import { KvkRecapCards } from "@/components/kvk/KvkRecapCards";
+import { KvkCredit, KvkEmpty, KvkHistory, KvkKingdoms, KvkMatchup, KvkNeighbours, rankingNote } from "@/components/kvk/KvkStatus";
 import { PrepPoints } from "@/components/kvk/PrepPoints";
+import { PrepRanking } from "@/components/kvk/PrepRanking";
+import { type StatusTab, StatusTabs } from "@/components/kvk/StatusTabs";
 import { PageGuide } from "@/components/tour/PageGuide";
 import { PageHeader } from "@/components/ui/SectionTitle";
-import { getKvkOverview } from "@/lib/data";
+import { getKvkOverview, getKvkRecap, getKvkRecapNumbers } from "@/lib/data";
 import { getDictionary } from "@/lib/i18n/get-dictionary";
 import { tally } from "@/lib/kvk/record/matches";
 import { KVK_STATUS_TOUR } from "@/lib/kvk/tours/status";
@@ -26,20 +29,42 @@ export async function generateMetadata(): Promise<Metadata> {
  */
 export default async function KvkStatusPage() {
   const locale = await rootLocale();
-  const [dict, overview] = await Promise.all([getDictionary(locale, PAGE_STRINGS), getKvkOverview()]);
+  // The newest recap the council published: during a prep week that is still the season before.
+  const [dict, overview, recap, recaps] = await Promise.all([getDictionary(locale, PAGE_STRINGS), getKvkOverview(), getKvkRecap(null, locale), getKvkRecapNumbers()]);
   const newest = overview?.matches[0];
+  const shared = { dict, locale };
+
+  // A tab only for what there is: no prep ranking without MightPulse's paid key, no other kingdoms before a neighbour is read.
+  const tabs: StatusTab[] =
+    overview && newest
+      ? [
+          {
+            id: "overview",
+            icon: "⚔️",
+            label: dict["record.tab.overview"],
+            content: (
+              <>
+                <KvkMatchup kingdom={overview.kingdom} match={newest} {...shared} />
+                {/* Only with MightPulse's paid key; live until the prep phase is decided. */}
+                {overview.scores && <PrepPoints scores={overview.scores} live={!newest.prep} kingdom={overview.kingdom} {...shared} />}
+                {overview.details && <KvkKingdoms kingdom={overview.kingdom} opponent={newest.opponent} details={overview.details} match={newest} ourTally={tally(overview.matches)} {...shared} />}
+              </>
+            ),
+          },
+          ...(overview.ranking ? [{ id: "ranking", icon: "🏅", label: dict["record.tab.ranking"], content: <PrepRanking ranking={overview.ranking} note={rankingNote(overview.ranking, dict, locale)} kingdom={overview.kingdom} opponent={newest.opponent} {...shared} /> }] : []),
+          ...(recap ? [{ id: "recap", icon: "📰", label: dict["record.tab.recap"], content: <KvkRecapCards recap={recap} others={recaps} {...shared} /> }] : []),
+          { id: "history", icon: "📜", label: dict["record.history.title"], content: <KvkHistory matches={overview.matches} {...shared} /> },
+          ...(overview.neighbours.length > 0 ? [{ id: "rivals", icon: "🌍", label: dict["record.tab.rivals"], content: <KvkNeighbours kingdom={overview.kingdom} neighbours={overview.neighbours} matches={overview.matches} {...shared} /> }] : []),
+        ]
+      : [];
 
   return (
     <div className="mx-auto max-w-4xl">
       <PageHeader icon="🏆" title={dict["record.title"]} subtitle={dict["record.subtitle"]} guide={<PageGuide tour={KVK_STATUS_TOUR} dict={dict} />} />
-      {overview && newest ? (
+      {overview && tabs.length > 0 ? (
         <div className="space-y-8">
-          <KvkMatchup kingdom={overview.kingdom} match={newest} dict={dict} locale={locale} />
-          {/* Only with MightPulse's paid key; live until the prep phase is decided. */}
-          {overview.scores && <PrepPoints scores={overview.scores} live={!newest.prep} kingdom={overview.kingdom} dict={dict} locale={locale} />}
-          {overview.details && <KvkKingdoms kingdom={overview.kingdom} opponent={newest.opponent} details={overview.details} ourTally={tally(overview.matches)} dict={dict} locale={locale} />}
-          <KvkHistory matches={overview.matches} dict={dict} locale={locale} />
-          <KvkCredit at={overview.at} dict={dict} locale={locale} />
+          <StatusTabs label={dict["record.title"]} tabs={tabs} />
+          <KvkCredit at={overview.at} {...shared} />
         </div>
       ) : (
         <KvkEmpty dict={dict} />

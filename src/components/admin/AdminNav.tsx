@@ -14,6 +14,7 @@ import {
   Megaphone,
   Menu,
   MessageSquareText,
+  Newspaper,
   ScrollText,
   Settings,
   Shield,
@@ -42,6 +43,7 @@ const ICONS: Record<AdminNavIcon, typeof Menu> = {
   alliances: Shield,
   transfers: ArrowRightLeft,
   giftCodes: Gift,
+  recaps: Newspaper,
   users: Users,
   settings: Settings,
 };

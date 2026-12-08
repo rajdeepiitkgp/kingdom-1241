@@ -4,10 +4,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { locale as rootLocale } from "next/root-params";
 import { Suspense } from "react";
-import { KvkKingdoms, KvkMatchup } from "@/components/kvk/KvkStatus";
+import { KvkRecapCards } from "@/components/kvk/KvkRecapCards";
+import { KvkKingdoms, KvkMatchup, rankingNote } from "@/components/kvk/KvkStatus";
 import { PrepPoints } from "@/components/kvk/PrepPoints";
+import { PrepRanking } from "@/components/kvk/PrepRanking";
+import { StatusTabs } from "@/components/kvk/StatusTabs";
 import { PageGuide } from "@/components/tour/PageGuide";
-import { getKvkMatch, getKvkOverview } from "@/lib/data";
+import { getKvkMatch, getKvkOverview, getKvkRecap, getKvkRecapNumbers } from "@/lib/data";
 import { format } from "@/lib/i18n/dictionary";
 import { getDictionary } from "@/lib/i18n/get-dictionary";
 import { localePath } from "@/lib/i18n/paths";
@@ -52,7 +55,7 @@ export default function KvkMatchPage(props: PageProps<"/[locale]/kvk/status/[num
 async function KvkMatch({ params }: Pick<PageProps<"/[locale]/kvk/status/[number]">, "params">) {
   const [{ number }, locale] = await Promise.all([params, rootLocale()]);
   const kvk = numberOf(number);
-  const [dict, view] = await Promise.all([getDictionary(locale, PAGE_STRINGS), kvk ? getKvkMatch(kvk) : null]);
+  const [dict, view, recap, recaps] = await Promise.all([getDictionary(locale, PAGE_STRINGS), kvk ? getKvkMatch(kvk) : null, kvk ? getKvkRecap(kvk, locale) : null, getKvkRecapNumbers()]);
   if (!view) notFound();
 
   return (
@@ -64,15 +67,31 @@ async function KvkMatch({ params }: Pick<PageProps<"/[locale]/kvk/status/[number
         </Link>
         <PageGuide tour={KVK_STATUS_TOUR} dict={dict} />
       </div>
-      <div className="space-y-8">
-        <KvkMatchup kingdom={view.kingdom} match={view.match} dict={dict} locale={locale} as="h1" />
-        {view.scores && <PrepPoints scores={view.scores} live={view.newest && !view.match.prep} kingdom={view.kingdom} dict={dict} locale={locale} />}
-        {view.details ? (
-          <KvkKingdoms kingdom={view.kingdom} opponent={view.match.opponent} details={view.details} dict={dict} locale={locale} />
-        ) : (
-          <p className="card p-5 text-center font-semibold text-ink-muted">{dict["record.noDetails"]}</p>
-        )}
-      </div>
+      <StatusTabs
+        label={format(dict["record.match"], { number: view.match.number })}
+        tabs={[
+          {
+            id: "overview",
+            icon: "⚔️",
+            label: dict["record.tab.overview"],
+            content: (
+              <>
+                <KvkMatchup kingdom={view.kingdom} match={view.match} dict={dict} locale={locale} as="h1" />
+                {view.scores && <PrepPoints scores={view.scores} live={view.newest && !view.match.prep} kingdom={view.kingdom} dict={dict} locale={locale} />}
+                {view.details ? (
+                  <KvkKingdoms kingdom={view.kingdom} opponent={view.match.opponent} details={view.details} match={view.match} dict={dict} locale={locale} />
+                ) : (
+                  <p className="card p-5 text-center font-semibold text-ink-muted">{dict["record.noDetails"]}</p>
+                )}
+              </>
+            ),
+          },
+          // Only for a KvK whose prep ranking the site has (MightPulse's paid key at the time).
+          ...(view.ranking ? [{ id: "ranking", icon: "🏅", label: dict["record.tab.ranking"], content: <PrepRanking ranking={view.ranking} note={rankingNote(view.ranking, dict, locale)} kingdom={view.kingdom} opponent={view.match.opponent} dict={dict} locale={locale} /> }] : []),
+          // Only for a KvK the council wrote a season recap for.
+          ...(recap ? [{ id: "recap", icon: "📰", label: dict["record.tab.recap"], content: <KvkRecapCards recap={recap} others={recaps} dict={dict} locale={locale} /> }] : []),
+        ]}
+      />
     </div>
   );
 }

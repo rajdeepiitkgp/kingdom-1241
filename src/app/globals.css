@@ -382,6 +382,10 @@ body {
   .prose-game tbody td { @apply border-t border-line px-3 py-2 align-top; }
   .prose-game tbody tr:nth-child(even) td { background-color: color-mix(in oklab, var(--card-soft) 60%, transparent); }
   .prose-game .table-wrap { @apply overflow-x-auto; }
+  /* Result cells of a KvK season recap ("✅ Won", "❌ Lost" in the Markdown; recapChips draws the chip). */
+  .prose-game .recap-chip { @apply inline-block rounded-full px-2 py-0.5 text-[0.8em] font-extrabold whitespace-nowrap; }
+  .prose-game .recap-won { @apply bg-success-soft text-success; }
+  .prose-game .recap-lost { @apply bg-danger-soft text-danger; }
   /* A table whose header cells are centred (`|:-:|` in Markdown) is a diagram, not a list (the battle plan's map of
      the battlefield): it stays narrow and centred, and its cells centre vertically. Wider than the screen (the largest
      text size on a phone), it scrolls inside its wrapper like any table. */
