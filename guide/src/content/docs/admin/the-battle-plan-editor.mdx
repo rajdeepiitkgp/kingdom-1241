@@ -70,16 +70,16 @@ create unique index if not exists kvk_plans_one_active_idx on public.kvk_plans (
 
 This is a **partial unique index**: it covers only the rows where `active` is true, and says their `active` value must be unique. Since that value is always `true`, at most one such row can exist. Inactive plans aren't in the index, so there can be any number of them.
 
-That index makes the save order matter. Saving plan B as active while plan A still is would be refused. Switching A off first and then saving B is worse: if B's save fails (say its address is taken), the kingdom has no plan. So `savePlan` does it in three steps:
+That index makes the save order matter. Saving plan B as active while plan A still is would be refused. Switching A off first and then saving B is worse: if B's save fails (say its address is taken), the kingdom has no plan. So `savePlan` does it in two writes:
 
 ```mermaid
 flowchart TB
   A["1 · Save B with active = false"] -->|"fails"| X["Stop. A is still active.<br/>Nothing lost."]
-  A -->|"saved"| B["2 · Switch every other active plan off"]
-  B --> C["3 · Switch B on"]
+  A -->|"saved"| B["2 · kvk_activate_plan(B):<br/>others off, B on,<br/>in one transaction"]
+  B -->|"fails"| Y["Stop. A is still active.<br/>B is saved, inactive."]
 ```
 
-The risky part, the save with all its fields, happens while the old plan is still live. Only then come two tiny updates. These three writes are not one database transaction, so a failure between steps 2 and 3 would leave no active plan and an error on the moderator's screen; pressing Save again repairs it. It is an honest trade-off to name in an interview: the fix would be one database function that does all three in a transaction.
+The risky part, the save with all its fields, happens while the old plan is still live. The switch itself needs two updates (the others off, then B on: two rows can't trade the flag in one statement, because the index is checked row by row), and they run inside one database function, `kvk_activate_plan` (migration 0038). A function body is one **transaction**: both updates happen or neither does. Until Dec 2026 the site sent them as two separate calls, and a failure of the second would have left the kingdom with no active plan until a moderator pressed Save again. While the function is missing (a deploy that runs ahead of its migration) the save falls back to those two calls.
 
 ## Three pages, three passwords
 
@@ -123,6 +123,7 @@ Battles repeat every two weeks and most of a plan carries over. `duplicatePlan` 
 | Battle start and end | Empty | The next battle's date is always new |
 | Rally start times | Empty | They belonged to the old battle |
 | Active, published | Both off | A copy never goes live by itself |
+| The three passwords | New, six random digits each, all different (`distinctCodes`) | The last battle's passwords have been passed around for two weeks; a new battle must not open with them |
 | `id`, `created_at`, `updated_at` | New | The database fills them |
 
 What it deliberately keeps is each row's `source_hash`, the fingerprint of the English text that the translation pipeline compares. The copy has the same English and the same translations, so nothing is translated again except the new title, and corrections a moderator made by hand in one language survive the copy.
@@ -155,14 +156,14 @@ Each returns a sentence that tells the moderator what to do first ("close it fir
 
 <TryIt>
 1. Run `npx vitest run tests/lib/admin/kvk-forms.test.ts -t activationProblem --reporter=verbose`.
-2. Open <CodeLink path="src/lib/admin/kvk-actions.ts" />, find `const activating =` in `savePlan` and follow the three steps of the diagram in the code.
+2. Open <CodeLink path="src/lib/admin/kvk-actions.ts" />, find `const activating =` in `savePlan` and follow the two steps of the diagram in the code; then read <CodeLink path="supabase/migrations/0038_kvk_activate_plan.sql" />.
 3. In the same file, find `ROW_META` and read the comment above it. Which column is copied on purpose?
 </TryIt>
 
 ## Interview questions
 
 <QA q="How do you make sure only one plan is active?">
-"With a partial unique index in Postgres: unique on the active column, only for rows where active is true. The database then refuses a second active row whatever the code does. In the save I order the writes around it: first save the plan as inactive, then switch the others off, then switch this one on, so a failed save never leaves the site without an active plan."
+"With a partial unique index in Postgres: unique on the active column, only for rows where active is true. The database then refuses a second active row whatever the code does. In the save I order the writes around it: first save the plan as inactive, then one database function switches the others off and this one on in a single transaction, so neither a failed save nor a failed switch leaves the site without an active plan."
 </QA>
 
 <QA q="Why enforce a rule in the database when the code already checks it?">

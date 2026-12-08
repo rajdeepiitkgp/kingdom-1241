@@ -12,6 +12,7 @@ import type { KvkArea } from "@/lib/kvk/access";
 import type { Logger } from "@/lib/log";
 import { battleMinutes } from "@/lib/kvk/battle-window";
 import { latestPetsOffset } from "@/lib/kvk/leaders";
+import { distinctCodes } from "@/lib/random-code";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isTranslationConfigured } from "@/lib/translate/provider";
 import { actionLogger, denied, failed, invalid } from "./action-helpers";
@@ -54,6 +55,9 @@ const PLAN_GONE: ActionState = { status: "error", message: "This plan no longer 
  * the same English and the same translations, so only the columns the copy
  * changes (its title) are translated again, and hand-made fixes survive.
  */
+/** The database doesn't have the function yet (a deploy ahead of its migration). */
+const functionMissing = (error: { code?: string }): boolean => error.code === "PGRST202" || error.code === "42883";
+
 const ROW_META = new Set(["id", "created_at", "updated_at"]);
 
 function withoutRowMeta(row: Record<string, unknown>): Record<string, unknown> {
@@ -157,10 +161,17 @@ export async function savePlan(_previous: ActionState, formData: FormData): Prom
 
   const planId = String(result.data.id);
   if (activating) {
-    const { error: offError } = await admin.from("kvk_plans").update({ active: false }).eq("active", true).neq("id", planId);
-    if (offError) return failed(log, "Deactivating other plans", offError);
-    const { error: onError } = await admin.from("kvk_plans").update({ active: true }).eq("id", planId);
-    if (onError) return failed(log, "Activating the plan", onError);
+    // One transaction in the database (migration 0038): this plan is active, or nothing changed.
+    const atOnce = await admin.rpc("kvk_activate_plan", { p_plan: planId });
+    if (atOnce.error && !functionMissing(atOnce.error)) return failed(log, "Activating the plan", atOnce.error);
+    if (!atOnce.error && atOnce.data !== true) return PLAN_GONE;
+    if (atOnce.error) {
+      // Before 0038: two calls, as it was.
+      const { error: offError } = await admin.from("kvk_plans").update({ active: false }).eq("active", true).neq("id", planId);
+      if (offError) return failed(log, "Deactivating other plans", offError);
+      const { error: onError } = await admin.from("kvk_plans").update({ active: true }).eq("id", planId);
+      if (onError) return failed(log, "Activating the plan", onError);
+    }
   }
   await audit(access.user, id ? "kvk_plan.update" : "kvk_plan.create", "kvk_plans", planId, {
     slug: input.slug,
@@ -221,6 +232,10 @@ export async function duplicatePlan(formData: FormData): Promise<void> {
   const { data: plan, error } = await admin.from("kvk_plans").select("*").eq("id", id).maybeSingle();
   if (error || !plan) redirect(adminPath(locale, "/kvk?error=missing"));
 
+  // A new battle never opens with the last one's passwords: each page of the copy gets its own fresh one.
+  const [planPassword, leadersPassword, checklistPassword] = distinctCodes(3);
+  const briefPasswords: Record<string, string> = { kvk_leader_briefs: leadersPassword, kvk_checklist_briefs: checklistPassword };
+
   const copyTitle = `Copy of ${String((plan.title as Localized)?.en ?? plan.slug)}`.slice(0, 120);
   const copy = await admin
     .from("kvk_plans")
@@ -231,6 +246,7 @@ export async function duplicatePlan(formData: FormData): Promise<void> {
       title: { en: copyTitle },
       battle_at: null,
       ...("battle_end_at" in plan ? { battle_end_at: null } : {}),
+      password: planPassword,
       active: false,
       published: false,
     })
@@ -258,7 +274,12 @@ export async function duplicatePlan(formData: FormData): Promise<void> {
     if (rowsError) log.error("Reading plan rows to copy failed", { table, from: id, error: rowsError.message });
     if (!rows || rows.length === 0) continue;
     // Rally start times belong to the old battle, like its battle time.
-    const copies = rows.map((row) => ({ ...withoutRowMeta(row as Record<string, unknown>), plan_id: newId, ...(table === "kvk_rally_leaders" ? { start_at: null } : {}) }));
+    const copies = rows.map((row) => ({
+      ...withoutRowMeta(row as Record<string, unknown>),
+      plan_id: newId,
+      ...(table === "kvk_rally_leaders" ? { start_at: null } : {}),
+      ...(table in briefPasswords ? { password: briefPasswords[table] } : {}),
+    }));
     const { error: copyError } = await admin.from(table).insert(copies);
     if (copyError) log.error("Copying plan rows failed", { table, from: id, to: newId, error: copyError.message });
   }
