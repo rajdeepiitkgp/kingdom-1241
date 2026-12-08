@@ -70,13 +70,13 @@ As of 8 December 2026, six weeks after the first commit:
 | --- | --- |
 | Languages | 10: five with hand-written interface text, five machine-translated and reviewed |
 | Public pages | 19 (each in every language) |
-| Admin pages | 34 |
+| Admin pages | 36 |
 | API routes | 7 |
-| Database tables | 39, built up by 36 migration files |
-| Interface strings | about 1,080, each in every language |
-| Code | about 62,000 lines of TypeScript in 448 files (`src/`, without the tests) |
-| Unit tests | 1,121, in 153 files |
-| Browser tests | 72 tests, each run on 3 devices: 216 |
+| Database tables | 40, built up by 37 migration files |
+| Interface strings | about 1,100, each in every language |
+| Code | about 63,000 lines of TypeScript in 452 files (`src/`, without the tests) |
+| Unit tests | 1,154, in 156 files |
+| Browser tests | 75 tests, each run on 3 devices: 225 |
 | Commits | 535, in 161 merged pull requests |
 
 <Aside type="note" title="How it was built so fast">
@@ -97,7 +97,7 @@ The site was written with Claude Code, an AI coding assistant, as the pair progr
    find "src/app/[locale]" -name page.tsx | wc -l
    ```
 
-   You'll get 54: the 19 public pages, the 34 admin pages, and one catch-all page that turns any unknown address into the "not found" page.
+   You'll get 56: the 19 public pages, the 36 admin pages, and one catch-all page that turns any unknown address into the "not found" page.
 </TryIt>
 
 ## Interview questions

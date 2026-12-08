@@ -43,6 +43,7 @@ const OFFLINE_ENV: Record<string, string> = {
   // The KvK status page shows a made-up record (REC-01…), whatever a local review pasted.
   KVK_RECORD_STORE: "memory",
   KVK_RECORD_LOCAL: "",
+  KVK_RECAP_LOCAL: "",
   // Plain http://localhost: WebKit refuses the Secure flag there (secure-cookies.ts; Vercel ignores this).
   E2E_HTTP_COOKIES: "1",
   LOG_LEVEL: "warn",
