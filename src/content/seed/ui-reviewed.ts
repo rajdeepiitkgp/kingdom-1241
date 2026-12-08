@@ -1431,9 +1431,9 @@ export const REVIEWED_UI: Partial<Record<UiKey, ReviewedText>> = {
     "zh-TW": "禮包的鑽石價值",
   },
   "tools.pack.valuesNote": {
-    en: "Gem values are community estimates and can be edited per item.",
-    ja: "ダイヤの価値はコミュニティによる推定値で、アイテムごとに編集できます。",
-    "zh-TW": "鑽石價值為社群估算，每個項目皆可編輯。",
+    en: "The gem values are estimates, so the result is a rough guide, not a guarantee. You can change the value of any item.",
+    ja: "ダイヤの価値は推定値のため、結果はおおよその目安であり、保証するものではありません。各アイテムの値は変更できます。",
+    "zh-TW": "鑽石價值為估算值，因此結果僅供參考，並非保證。每個項目的數值皆可修改。",
   },
   "tools.refill.capacity": {
     en: "Rally capacity",
