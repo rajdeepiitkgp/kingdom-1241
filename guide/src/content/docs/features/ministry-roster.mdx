@@ -79,8 +79,11 @@ The first request holds the lock, checks, writes the row and the published copy,
 | `ministry_take_late` | Checks both copies, inserts the appointment, appends it to the published copy | Two players in one slot; a late player missing from one copy; a second appointment for one player |
 | `ministry_publish` | Rebuilds the published copy from the appointments | A late player who arrives between "read the draft" and "write the copy" being left out |
 | `ministry_swap` | Takes one player out, moves the other over, puts the first back in the freed half-hour | A player left without an appointment when a swap stops half-way |
+| `ministry_restore` | Discard the draft: empties the day and puts back the published copy, for players still on the day's list | A late player who arrives between "read the copy" and "write it back" being in the copy but not in the draft, so the next Publish would take the time away |
+| `ministry_assign_fresh` | Start from scratch: empties the whole day and writes the new run's places | An empty day when the second of two calls fails; a late player the run never saw being wiped (it compares the number of appointments it planned on and answers "press again") |
+| `ministry_clear_roster` | A deadline moved back: removes the day's appointments and its mark | A late player's appointment left behind on a day that takes sign-ups again |
 
-All four take the same lock for a round and day, so a run, a publish, a late player and a swap never interleave.
+All seven take the same lock for a round and day, so a run, a publish, a late player, a swap, a discard and a cleared day never interleave. The last three came with migration 0036; while a function is missing (a deploy ahead of its migration), the store falls back to the separate calls it made before.
 
 ## The last line of defence
 
@@ -117,6 +120,7 @@ Players never receive Governor IDs either. The roster carries names only; "find 
 - <CodeLink path="supabase/migrations/0028_ministry_roster_publish.sql" />: the published copy.
 - <CodeLink path="supabase/migrations/0029_ministry_late_signups.sql" />: `ministry_take_late` and `ministry_publish`.
 - <CodeLink path="supabase/migrations/0031_ministry_swap.sql" />: `ministry_swap`.
+- <CodeLink path="supabase/migrations/0036_ministry_roster_lock.sql" />: `ministry_restore`, `ministry_assign_fresh` and `ministry_clear_roster`.
 - <CodeLink path="src/components/ministry/MinistryRoster.tsx" />: the players' table.
 
 <TryIt>

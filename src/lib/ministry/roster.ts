@@ -42,15 +42,19 @@ export interface AssignmentRun {
   unplaced: number;
 }
 
-/** Runs a buff day's assignment over the round's current sign-ups. Throws on a database problem. */
-export async function runAssignment(store: MinistryStore, round: MinistryRound, day: ScoringDay, first: boolean): Promise<AssignmentRun> {
+/**
+ * Runs a buff day's assignment over the round's current sign-ups. Throws on a database problem.
+ * `fresh`: from scratch, so the day's placings by hand and the free times players took are forgotten, not planned around.
+ */
+export async function runAssignment(store: MinistryStore, round: MinistryRound, day: ScoringDay, first: boolean, fresh = false): Promise<AssignmentRun> {
   const section = sectionOn(round.sections, day);
   if (!section) return { outcome: "unavailable", placed: 0, unplaced: 0 };
   const [signups, roster] = await Promise.all([store.list(round.key), store.roster(round.key)]);
   if (!roster.available) return { outcome: "unavailable", placed: 0, unplaced: 0 };
-  const plan = assignDay(day, rankSection(signups, section), roster.appointments, (signup) => orderOf(signup, round.sections)[day]);
-  const rows = plan.appointments.filter((held) => held.source === "auto").map(({ signupId, slot }) => ({ signupId, slot }));
-  const outcome = await store.assign(round.key, day, rows, first);
+  const held = roster.appointments.filter((appointment) => appointment.day === day);
+  const plan = assignDay(day, rankSection(signups, section), fresh ? [] : held, (signup) => orderOf(signup, round.sections)[day]);
+  const rows = plan.appointments.filter((appointment) => appointment.source === "auto").map(({ signupId, slot }) => ({ signupId, slot }));
+  const outcome = fresh ? await store.assignFresh(round.key, day, rows, held.length) : await store.assign(round.key, day, rows, first);
   return { outcome, placed: rows.length, unplaced: plan.unplaced.length };
 }
 

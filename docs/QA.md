@@ -169,6 +169,7 @@ Found by the browser suite and not fixed yet. Each has a decision pending; the t
 | MIN-19 | One browser signs up at most 10 accounts for a round; the eleventh is refused with a message to ask a moderator, who can add more on the admin page. Changing an entry the browser already has is never refused by this. | Unit: tests/lib/ministry/ministry.test.ts |
 | MIN-20 | One address stores at most 30 new entries a day on each form behind the battle plan's password (ministry sign-ups per round, feedback per form, joiner survey per battle); a stored entry does not clear this count, the next one is told when to try again, and a new day starts from nothing. | Unit: tests/lib/kvk/throttle.test.ts |
 | MIN-21 | Two moderators saving the prep buff days at the same moment: the second save is refused with "someone else saved", and the first one's days stay. | Manual |
+| MIN-22 | Start this day from scratch replaces the whole day in one step: placings by hand and free times players took are forgotten, what players see stays until Publish, and when a player took a free time since the run was planned nothing changes ("press again"). Discarding a draft and clearing a day's roster are one step each as well. | Unit: tests/lib/ministry/store.test.ts |
 
 ### Joiner survey
 
