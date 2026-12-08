@@ -12,12 +12,17 @@ export const KVK_STATUS_TOUR: Tour<UiKey> = {
   version: 1,
   steps: [
     uiStep("record-back", "record.back", "record.back"),
+    uiStep("record-tabs", "record.tabs"),
     uiStep("record-match", "record.match"),
     uiStep("record-points", "record.points", "record.points.title"),
     uiStep("record-compare", "record.compare", "record.compare.title"),
+    uiStep("record-radar", "record.radar", "record.radar.title"),
     uiStep("record-strongest", "record.strongest", "record.players"),
+    uiStep("record-ranking", "record.ranking", "record.tab.ranking"),
+    uiStep("record-recap", "record.recap", "record.tab.recap"),
     uiStep("record-history", "record.history", "record.history.title"),
     uiStep("record-row", "record.row", "record.details"),
+    uiStep("record-rivals", "record.rivals", "record.rivals.title"),
     uiStep("record-empty", "record.empty", "record.empty.title"),
   ],
 };

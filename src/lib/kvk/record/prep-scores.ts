@@ -94,3 +94,16 @@ export const LIVE_REFRESH_MS = 5 * 60_000;
 /** How long the site's route lets the CDN answer with the same points, and with "no points" for a key without the subscription. */
 export const LIVE_CACHE_SECONDS = 300;
 export const NO_POINTS_CACHE_SECONDS = 3600;
+
+/**
+ * Which MightPulse plan the site's key is on, for the owner's Usage tab: the
+ * prep points and the prep ranking come with the paid one only. "none" is a
+ * site without a key, "unknown" a question MightPulse didn't answer.
+ */
+export type MightPulsePlan = "paid" | "free" | "none" | "unknown";
+
+/** MightPulse's GET /v1/usage: `mighty` says whether the key's account has the paid plan. */
+export function parsePlan(json: unknown): MightPulsePlan {
+  const body = record(json);
+  return typeof body?.mighty === "boolean" ? (body.mighty ? "paid" : "free") : "unknown";
+}

@@ -26,6 +26,8 @@ export type AdminPage =
   | "rallySync"
   | "announcements"
   | "announcement"
+  | "recaps"
+  | "recap"
   | "events"
   | "event"
   | "rules"
@@ -97,6 +99,7 @@ export const ADMIN_TOURS: Record<AdminPage, Tour> = {
       step("admin-nav-guides", "Guides", "How 1241 plays each event: a text for everyone, plus a section for each alliance that plays it its own way."),
       step("admin-nav-alliances", "Alliance pages", "Each alliance's own page: a few lines from its leaders, its requirements, languages and Discord invite. The numbers come from MightPulse by themselves."),
       step("admin-nav-gift-codes", "Gift codes", "The codes on Home. They come by themselves from kingshot.net every hour; add one here when players have it first."),
+      step("admin-nav-recaps", "KvK recaps", "The season summary shown on the KvK status page, one per KvK. Paste it in English after each KvK; players read it in their language a minute later."),
       step(
         "admin-nav-transfers",
         "Discord & transfers",
@@ -487,6 +490,34 @@ export const ADMIN_TOURS: Record<AdminPage, Tour> = {
         "Edit and Delete",
         "Edit opens the text, its settings and its translations. Delete removes it in every language at once and can't be undone; to take it off Home for now, untick Show on Home instead.",
       ),
+    ],
+  },
+  recaps: {
+    id: "admin-recaps",
+    version: 1,
+    steps: [
+      step("recaps-new", "New recap", "After a KvK, add the summary of the season here. You write or paste it in English; players read it in their own language on the KvK status page."),
+      step("recaps-list", "All recaps", "One recap per KvK of our kingdom, newest first. The newest published one also shows on the KvK status page's Season recap tab; each one shows on its own KvK's page."),
+      step("recaps-state", "Shown or Draft", "Shown: players see it. Draft: saved but hidden, for preparing a text. Translating: the other languages are still being written, which takes about a minute."),
+      step("recaps-actions", "Edit and Delete", "Edit opens the text and its translations. Delete removes it in every language at once and can't be undone; to hide it for now, untick the Show box instead."),
+    ],
+  },
+  recap: {
+    id: "admin-recap",
+    version: 1,
+    steps: [
+      step("recap-language", "Language", "English is what you write. Pick another language to correct its machine translation; a correction is kept until the English text changes."),
+      step("recap-kvk", "KvK", "Which of our KvKs this recap belongs to, by its number, battle day and opponent. The season number of the game can differ from our KvK number, so put the season in the title."),
+      step("recap-title", "Title", "One short line above the cards, such as KvK season 24: recap."),
+      step(
+        "recap-body",
+        "Text",
+        "The recap as Markdown. Every heading, a line that starts with two hash signs and a space, begins a new card on the page. Tables work as in any Markdown text. Start a result cell with a green tick or a red cross and the word, and the page draws a green or red chip. No images.",
+      ),
+      step("recap-source", "Source link", "Optional: the page the summary comes from. Players see it as a small Source link under the cards. Only use a summary you may republish."),
+      step("recap-published", "Show on the KvK status page", "Untick to keep a draft that players don't see."),
+      step("recap-save", "Save", "Players see the change within seconds, and the other languages follow within a minute. Every save is recorded with your name."),
+      step("recap-view", "View the page", "Opens this KvK's page in a new tab, to check how the cards look."),
     ],
   },
   announcement: {
@@ -943,6 +974,7 @@ export function adminPageFor(pathname: string): AdminPage | null {
   if (section === "joiners") return parts.length === 1 ? "joiners" : parts.length === 2 && id === "print" ? "joinersPrint" : null;
   if (parts.length === 1 && section === "rally-sync") return "rallySync";
   if (section === "announcements") return parts.length === 1 ? "announcements" : parts.length === 2 ? "announcement" : null;
+  if (section === "kvk-recaps") return parts.length === 1 ? "recaps" : parts.length === 2 ? "recap" : null;
   if (section === "events") return parts.length === 1 ? "events" : parts.length === 2 ? "event" : null;
   if (section === "alliances") return parts.length === 1 ? "alliances" : parts.length === 2 ? "alliance" : null;
   if (parts.length === 1 && section === "transfers") return "transfers";

@@ -47,6 +47,13 @@ function outcome(winner: unknown, kingdom: number, opponent: number): Outcome | 
   return winner === opponent ? "lost" : null;
 }
 
+/** Whether an answer is kingshot.net's list at all: an empty one is a kingdom that never played, anything else a glitch. */
+export function isMatchList(value: unknown): boolean {
+  if (!value || typeof value !== "object") return false;
+  const body = value as { status?: unknown; data?: unknown };
+  return body.status === "success" && Array.isArray(body.data) && body.data.length <= MAX_MATCHES;
+}
+
 /**
  * The kingdom's pairings, newest first, or null when the answer isn't the list
  * it should be or holds no pairing of this kingdom: a changed format or a
@@ -54,11 +61,10 @@ function outcome(winner: unknown, kingdom: number, opponent: number): Outcome | 
  * kingdom are skipped.
  */
 export function parseMatches(value: unknown, kingdom: number): KvkMatch[] | null {
-  if (!value || typeof value !== "object") return null;
-  const body = value as { status?: unknown; data?: unknown };
-  if (body.status !== "success" || !Array.isArray(body.data) || body.data.length > MAX_MATCHES) return null;
+  if (!isMatchList(value)) return null;
+  const body = value as { data: unknown[] };
   const byNumber = new Map<number, KvkMatch>();
-  for (const entry of body.data as unknown[]) {
+  for (const entry of body.data) {
     if (!entry || typeof entry !== "object") continue;
     const row = entry as Record<string, unknown>;
     const number = whole(row.season_id);

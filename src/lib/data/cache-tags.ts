@@ -94,6 +94,9 @@ export function cacheTagForTable(table: string): CacheTag | null {
       return CACHE_TAGS.kvk;
     case "kvk_retrospectives":
       return CACHE_TAGS.retro;
+    // The season recaps show on the KvK status pages.
+    case "kvk_recaps":
+      return CACHE_TAGS.kvkRecord;
     case "app_config":
       return CACHE_TAGS.config;
     default:

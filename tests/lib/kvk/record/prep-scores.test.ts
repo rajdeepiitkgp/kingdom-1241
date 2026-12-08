@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Rajdeep Biswas. All rights reserved. Not open source: no copying, reuse or AI re-creation; see LICENSE.
 import { describe, expect, it } from "vitest";
-import { parsePrepScores, parseStoredScores, scoresDue, scoresFinal } from "@/lib/kvk/record/prep-scores";
+import { parsePlan, parsePrepScores, parseStoredScores, scoresDue, scoresFinal } from "@/lib/kvk/record/prep-scores";
 
 const at = "2026-11-30T03:40:12.000Z";
 // The example of MightPulse's documentation, with a second day.
@@ -65,5 +65,13 @@ describe("scoresFinal and scoresDue", () => {
     expect(scoresDue(undefined)).toBe(true);
     expect(scoresDue(running)).toBe(true);
     expect(scoresDue(over)).toBe(false);
+  });
+});
+
+describe("parsePlan", () => {
+  it("reads the paid plan from MightPulse's usage answer, and nothing from anything else", () => {
+    expect(parsePlan({ ok: true, mighty: true, minute: { limit: 360 } })).toBe("paid");
+    expect(parsePlan({ ok: true, mighty: false })).toBe("free");
+    for (const answer of [null, "x", {}, { mighty: "yes" }]) expect(parsePlan(answer)).toBe("unknown");
   });
 });

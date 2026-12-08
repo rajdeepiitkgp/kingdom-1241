@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Rajdeep Biswas. All rights reserved. Not open source: no copying, reuse or AI re-creation; see LICENSE.
 import { describe, expect, it } from "vitest";
-import { castleStory, type KvkMatch, matchesUrl, MAX_MATCHES, parseMatches, tally } from "@/lib/kvk/record/matches";
+import { castleStory, isMatchList, type KvkMatch, matchesUrl, MAX_MATCHES, parseMatches, tally } from "@/lib/kvk/record/matches";
 
 const row = (over: Record<string, unknown>) => ({
   kvk_id: 1,
@@ -46,6 +46,12 @@ describe("parseMatches", () => {
       expect(parseMatches(value, 1241)).toBeNull();
     }
     expect(parseMatches(feed(...Array.from({ length: MAX_MATCHES + 1 }, (_, index) => row({ season_id: index + 1 }))), 1241)).toBeNull();
+  });
+
+  it("tells a list without a pairing (a kingdom that never played) from an answer that isn't the list", () => {
+    expect(isMatchList(feed())).toBe(true);
+    expect(isMatchList(feed(row({})))).toBe(true);
+    for (const value of [null, "x", {}, { status: "error", data: [] }, { status: "success", data: {} }]) expect(isMatchList(value)).toBe(false);
   });
 
   it("asks for the kingdom's whole history in one call", () => {

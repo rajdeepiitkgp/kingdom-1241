@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { prepRound } from "@/lib/kvk/prep";
 import { demoKvkRecord } from "@/lib/kvk/record/demo";
 import type { KvkMatch } from "@/lib/kvk/record/matches";
+import { neighbourKingdoms } from "@/lib/kvk/record/neighbours";
 import {
   BACKFILL_PER_LOOK,
   detailsDue,
@@ -26,7 +27,7 @@ const saturday = "2026-12-05";
 const match = (over: Partial<KvkMatch> = {}): KvkMatch => ({ number: 21, date: saturday, opponent: 1170, prep: "won", castle: "lost", attacked: true, captured: false, ...over });
 const older = (number: number): KvkMatch => match({ number, date: `2026-0${number - 10}-15`, opponent: 1000 + number });
 const snapshot = (at: string): MatchDetails => ({ ...demoKvkRecord(1241).details[8], at });
-const record = (over: Partial<KvkRecord> = {}): KvkRecord => ({ at: "2026-12-06T06:23:00.000Z", kingdom: 1241, matches: [match()], details: { 21: snapshot("2026-12-04T06:23:00.000Z") }, scores: {}, ...over });
+const record = (over: Partial<KvkRecord> = {}): KvkRecord => ({ at: "2026-12-06T06:23:00.000Z", kingdom: 1241, matches: [match()], details: { 21: snapshot("2026-12-04T06:23:00.000Z") }, scores: {}, ranks: {}, neighbours: {}, ...over });
 
 describe("parseKvkRecordState", () => {
   it("reads back what the sync stores, the demo record included", () => {
@@ -62,6 +63,22 @@ describe("the stored prep points", () => {
   });
 });
 
+describe("the stored prep ranking and the neighbours", () => {
+  const demo = demoKvkRecord(1241);
+
+  it("keeps a ranking with its pairing only", () => {
+    const ranking = { ...demo.ranks[8], opponent: 1170 };
+    expect(parseKvkRecordState({ record: { ...record(), ranks: { 21: ranking, 20: ranking } } }).record!.ranks).toEqual({ 21: ranking });
+    expect(parseKvkRecordState({ record: { ...record(), ranks: { 21: demo.ranks[8] } } }).record!.ranks).toEqual({});
+  });
+
+  it("keeps a kingdom only while it is one of ours' neighbours, one that never played included", () => {
+    const kept = parseKvkRecordState({ record: { ...record(), neighbours: { ...demo.neighbours, 1300: demo.neighbours[1239], 1240: { at: "never" } } } }).record!;
+    expect(kept.neighbours).toEqual(demo.neighbours);
+    expect(kept.neighbours[1242]).toMatchObject({ last: null, tally: { played: 0 } });
+  });
+});
+
 describe("sameRecord", () => {
   it("ignores when the pairings were read, and nothing else", () => {
     expect(sameRecord(record(), record({ at: "2027-01-01T00:00:00.000Z" }))).toBe(true);
@@ -76,7 +93,13 @@ describe("syncDue", () => {
   const quiet = Date.parse("2026-12-10T12:00:00Z"); // the Thursday after the battle
   const state = (at: number, matches = [match()], attemptAt = at) => ({
     attemptAt: iso(attemptAt),
-    record: record({ at: iso(at), matches, details: Object.fromEntries(matches.map((entry) => [entry.number, snapshot(iso(at))])) }),
+    // Every snapshot is there and every neighbour was read at that look, so only the clock and the results decide.
+    record: record({
+      at: iso(at),
+      matches,
+      details: Object.fromEntries(matches.map((entry) => [entry.number, snapshot(iso(at))])),
+      neighbours: Object.fromEntries(neighbourKingdoms(1241).map((kingdom) => [kingdom, { kingdom, at: iso(at), tally: { played: 1, prepWon: 1, prepLost: 0, castleWon: 0, castleLost: 1 }, last: null }])),
+    }),
   });
 
   it("looks when nothing is stored, and once a day after that", () => {
@@ -96,13 +119,24 @@ describe("syncDue", () => {
     expect(syncDue(quiet, filling)).toBe(true);
   });
 
+  it("looks every hour while a neighbour is still to be read, or to be read again after a season", () => {
+    const unread = state(quiet - 2 * HOUR);
+    delete unread.record.neighbours[1246];
+    expect(syncDue(quiet, unread)).toBe(true);
+    // Read during the prep week: once our castle result is listed, it is due again.
+    const stale = state(quiet - 2 * HOUR);
+    stale.record.neighbours[1240].at = "2026-12-02T06:00:00.000Z";
+    expect(syncDue(quiet, stale)).toBe(true);
+  });
+
   it("looks every hour from the end of the castle battle until the result is in", () => {
     const open = [match({ castle: null, captured: null })];
     const during = Date.parse(`${saturday}T16:00:00Z`);
     const after = Date.parse(`${saturday}T18:30:00Z`);
     expect(syncDue(during, state(during - 2 * HOUR, open))).toBe(false);
     expect(syncDue(after, state(after - 2 * HOUR, open))).toBe(true);
-    expect(syncDue(after, state(after - 2 * HOUR))).toBe(false);
+    // The result is in and everything was read after the battle's end: back to once a day.
+    expect(syncDue(after, state(after - HOUR))).toBe(false);
   });
 
   it("looks every hour from the Sunday a prep week begins until its pairing is listed", () => {
@@ -147,12 +181,15 @@ describe("what a page gets", () => {
     expect(overview.matches).toBe(stored.matches);
     expect(overview.details).toBe(stored.details[8]);
     expect(overview.scores).toBe(stored.scores[8]);
+    expect(overview.ranking).toBe(stored.ranks[8]);
+    // The neighbours read so far that have played a KvK, lowest number first.
+    expect(overview.neighbours.map((neighbour) => neighbour.kingdom)).toEqual([1239, 1244]);
     expect(overviewOf({ ...stored, details: {} }).details).toBeNull();
   });
 
   it("gives a KvK's page that pairing, with or without a snapshot, and nothing for an unknown number", () => {
-    expect(matchViewOf(stored, 6)).toEqual({ kingdom: 1241, match: stored.matches[2], details: stored.details[6], scores: null, newest: false });
-    expect(matchViewOf(stored, 8)).toMatchObject({ scores: stored.scores[8], newest: true });
+    expect(matchViewOf(stored, 6)).toEqual({ kingdom: 1241, match: stored.matches[2], details: stored.details[6], scores: null, ranking: null, newest: false });
+    expect(matchViewOf(stored, 8)).toMatchObject({ scores: stored.scores[8], ranking: stored.ranks[8], newest: true });
     expect(matchViewOf(stored, 7)?.details).toBeNull();
     expect(matchViewOf(stored, 99)).toBeNull();
   });

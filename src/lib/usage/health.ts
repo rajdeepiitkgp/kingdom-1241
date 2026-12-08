@@ -2,6 +2,7 @@
 import type { AllianceSyncState } from "@/lib/alliances/sync-plan";
 import type { GiftCodeSyncState } from "@/lib/gift-codes/sync-plan";
 import { IMAGE_BUDGET_BYTES, IMAGE_TARGET_BYTES } from "@/lib/content/images";
+import type { MightPulsePlan } from "@/lib/kvk/record/prep-scores";
 import { BROWSER_BUDGET } from "@/lib/rally-sync/capacity";
 import { DAY, HOUR, MINUTE } from "@/lib/time";
 
@@ -42,6 +43,7 @@ export const LINKS = {
   vercelAnalytics: "https://vercel.com/d?to=%2F%5Bteam%5D%2F%5Bproject%5D%2Fanalytics",
   vercelSpeedInsights: "https://vercel.com/d?to=%2F%5Bteam%5D%2F%5Bproject%5D%2Fspeed-insights",
   anthropicUsage: "https://platform.claude.com/usage",
+  mightPulse: "https://api.mightpulse.com",
 } as const;
 
 /** The project's database report (the `_` placeholder lets Supabase ask for the project). */
@@ -133,6 +135,8 @@ export interface UsageInput {
   rally: { browsers: number; rooms: number } | null;
   alliances: Pick<AllianceSyncState, "at" | "ok">;
   giftCodes: Pick<GiftCodeSyncState, "at" | "okAt" | "listed">;
+  /** The KvK status page: when the results were last read, and which MightPulse plan the key is on. */
+  kvk: { at: string | null; plan: MightPulsePlan };
   backup: { at: string } | null;
   prune: { at: string } | null;
   translation: { configured: boolean; paused: boolean; label: string };
@@ -299,6 +303,38 @@ function cronCheck(snapshot: UsageSnapshot | null, now: number): Check | null {
   };
 }
 
+const KVK_PLAN: Record<MightPulsePlan, { value: string; detail: string }> = {
+  paid: {
+    value: "MightPulse paid plan active: prep points on",
+    detail: "The KvK status page shows the prep points and the Prep ranking tab, live during a prep week. If you end the subscription they stop for new KvKs; what is stored stays, and nothing needs changing here.",
+  },
+  free: {
+    value: "MightPulse free plan: prep points off",
+    detail: "The KvK status page shows results and both kingdoms; the prep points and the Prep ranking tab are not shown for new KvKs (players see no message, the parts are simply not there). They come back by themselves once the key's account has MightPulse's paid plan.",
+  },
+  none: {
+    value: "No MightPulse key: results only",
+    detail: "The KvK status page shows the results from kingshot.net. Both kingdoms' numbers need MIGHTPULSE_API_KEY, and prep points its paid plan.",
+  },
+  unknown: {
+    value: "MightPulse didn't say which plan the key is on",
+    detail: "It was asked just now and gave no answer; open this tab again in a while. The KvK status page keeps what it has.",
+  },
+};
+
+/** The KvK status page: fresh while the daily look works, and which plan the key is on (the owner's choice, so never a warning). */
+function kvkCheck(kvk: UsageInput["kvk"], now: number): Check {
+  const plan = KVK_PLAN[kvk.plan];
+  return {
+    id: "kvk-status",
+    title: "KvK status (kingshot.net, MightPulse)",
+    value: `${kvk.at ? `Results read ${ago(kvk.at, now)}` : "Results not read yet"} · ${plan.value}`,
+    level: kvk.at ? ageLevel(kvk.at, now, 50 * HOUR, 5 * DAY) : "ok",
+    detail: `Looked up once a day by the hourly Gift codes run, hourly while a result is awaited. ${plan.detail}`,
+    link: { label: "MightPulse", href: LINKS.mightPulse },
+  };
+}
+
 function jobChecks(input: UsageInput, now: number): Check[] {
   const checks: Check[] = [];
   checks.push(
@@ -353,6 +389,7 @@ function jobChecks(input: UsageInput, now: number): Check[] {
     detail: "Every hour. A few failed checks only delay new codes; after six hours the workflow run fails and GitHub e-mails you.",
     link: { label: "Gift codes page", href: "/gift-codes" },
   });
+  checks.push(kvkCheck(input.kvk, now));
   const { translation } = input;
   checks.push({
     id: "translation",

@@ -18,10 +18,13 @@ export interface KingdomFigures {
   heroPower: number | null;
   researchPower: number | null;
   kills: number | null;
+  /** Governor gear and governor charms: where a kingdom's biggest spenders show. Missing in a snapshot stored before Dec 2026. */
+  gearPower: number | null;
+  charmPower: number | null;
 }
 
 /** The lines of the comparison, in the order shown. */
-export const FIGURE_KEYS = ["power", "alliancePower", "players", "troopPower", "heroPower", "researchPower", "kills"] as const satisfies readonly (keyof KingdomFigures)[];
+export const FIGURE_KEYS = ["power", "alliancePower", "players", "troopPower", "heroPower", "researchPower", "gearPower", "charmPower", "kills"] as const satisfies readonly (keyof KingdomFigures)[];
 export type FigureKey = (typeof FIGURE_KEYS)[number];
 
 export interface TopPlayer {
@@ -56,6 +59,8 @@ function figures(row: Record<string, unknown> | null, names: Record<FigureKey, s
     heroPower: whole(row[names.heroPower]),
     researchPower: whole(row[names.researchPower]),
     kills: whole(row[names.kills]),
+    gearPower: whole(row[names.gearPower]),
+    charmPower: whole(row[names.charmPower]),
   };
 }
 
@@ -67,6 +72,8 @@ const MIGHTPULSE_NAMES: Record<FigureKey, string> = {
   heroPower: "hero_total",
   researchPower: "research_power",
   kills: "kills",
+  gearPower: "governor_gear_power",
+  charmPower: "governor_charm_power",
 };
 const OWN_NAMES = Object.fromEntries(FIGURE_KEYS.map((key) => [key, key])) as Record<FigureKey, string>;
 
@@ -132,4 +139,41 @@ export function formatCompact(value: number, locale: string): string {
 export function shareOf(ours: number, theirs: number): number {
   const total = ours + theirs;
   return total > 0 ? Math.round((ours / total) * 100) : 50;
+}
+
+/**
+ * The axes of the strength radar, in the order drawn (clockwise from the top):
+ * what players compare before a KvK. Gear and charms show the big spenders,
+ * research and heroes the depth, alliance power and active players the breadth.
+ */
+export const RADAR_KEYS = ["gearPower", "charmPower", "researchPower", "alliancePower", "players", "heroPower"] as const satisfies readonly FigureKey[];
+
+export interface RadarAxis {
+  key: FigureKey;
+  /** 0–100 each: the stronger kingdom is 100, the other its share of that. */
+  ours: number;
+  theirs: number;
+}
+
+/**
+ * Both kingdoms on the radar's axes: each axis is scaled so the higher of the
+ * two is 100, which makes numbers of very different sizes (power in billions,
+ * players in hundreds) comparable at a glance. An axis either kingdom has no
+ * number for is left out; with fewer than three there is no shape to draw.
+ */
+export function radarAxes(ours: KingdomFigures, theirs: KingdomFigures): RadarAxis[] {
+  const axes = RADAR_KEYS.flatMap((key) => {
+    const mine = ours[key];
+    const other = theirs[key];
+    const top = Math.max(mine ?? 0, other ?? 0);
+    return mine === null || other === null || top <= 0 ? [] : [{ key, ours: Math.round((mine / top) * 100), theirs: Math.round((other / top) * 100) }];
+  });
+  return axes.length >= 3 ? axes : [];
+}
+
+/** Where a value (0–100) of axis `index` of `count` sits in a square of side `size`: the first axis points up, the rest follow clockwise. */
+export function radarPoint(index: number, count: number, value: number, size: number): { x: number; y: number } {
+  const angle = (2 * Math.PI * index) / count - Math.PI / 2;
+  const radius = (size / 2) * (value / 100);
+  return { x: Math.round((size / 2 + radius * Math.cos(angle)) * 10) / 10, y: Math.round((size / 2 + radius * Math.sin(angle)) * 10) / 10 };
 }

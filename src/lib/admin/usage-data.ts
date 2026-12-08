@@ -2,6 +2,8 @@ import { parseAllianceSyncState } from "@/lib/alliances/sync-plan";
 import { type ConfigKey, readConfig } from "@/lib/config/app-config";
 import { getTranslationSettings } from "@/lib/config/settings";
 import { parseGiftCodeSyncState } from "@/lib/gift-codes/sync-plan";
+import { parseKvkRecordState } from "@/lib/kvk/record/state";
+import { readMightPulsePlan } from "@/lib/kvk/record/sync";
 import { createLogger } from "@/lib/log";
 import { CAPACITY_MODES } from "@/lib/rally-sync/capacity";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -13,7 +15,8 @@ import type { RallyCapacitySettings } from "./settings-data";
 /**
  * The owner's Usage tab (server only, called through settings-data's owner
  * check): the database's own figures (public.usage_snapshot, migration 0019),
- * the background jobs' notes in app_config and the live Rally Sync browsers,
+ * the background jobs' notes in app_config, the live Rally Sync browsers and
+ * the MightPulse plan the site's key is on (asked when the owner looks),
  * judged by the pure rules in src/lib/usage/health.ts. Uncached: it is read
  * when the owner looks.
  */
@@ -48,7 +51,7 @@ async function config(key: ConfigKey): Promise<unknown> {
 }
 
 export async function usageData(rally: RallyCapacitySettings): Promise<UsageData> {
-  const [usage, alliances, giftCodes, backup, prune, translation, label] = await Promise.all([
+  const [usage, alliances, giftCodes, backup, prune, translation, label, kvkRecord, plan] = await Promise.all([
     snapshot(),
     config("alliance_sync"),
     config("gift_code_sync"),
@@ -56,6 +59,9 @@ export async function usageData(rally: RallyCapacitySettings): Promise<UsageData
     config("last_prune"),
     getTranslationSettings(),
     translationProviderLabel(),
+    config("kvk_record"),
+    // One call to MightPulse when the owner looks: which plan the key is on (it never throws).
+    readMightPulsePlan(),
   ]);
   const now = Date.now();
   const report = usageReport(
@@ -69,6 +75,7 @@ export async function usageData(rally: RallyCapacitySettings): Promise<UsageData
         : null,
       alliances: parseAllianceSyncState(alliances),
       giftCodes: parseGiftCodeSyncState(giftCodes),
+      kvk: { at: parseKvkRecordState(kvkRecord).record?.at ?? null, plan },
       backup: parseJobRun(backup),
       prune: parseJobRun(prune),
       translation: { configured: isTranslationConfigured(), paused: translation.paused, label },

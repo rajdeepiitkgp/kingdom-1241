@@ -2,7 +2,9 @@
 import { roundFor } from "@/lib/kvk/prep";
 import { type KingdomFigures, parseStoredAlliances, parseStoredFigures, parseStoredPlayers, type TopAlliance, type TopPlayer } from "./figures";
 import type { KvkMatch, KvkTally, Outcome } from "./matches";
+import { parseStoredRanking, type PrepRanking } from "./prep-ranking";
 import { parseStoredScores, type PrepScores } from "./prep-scores";
+import { type Neighbour, neighbourKingdoms, neighboursOf, neighboursToRead } from "./neighbours";
 
 /**
  * What the KvK status pages show, as the sync stores it in app_config
@@ -45,6 +47,10 @@ export interface KvkRecord {
   details: Record<number, MatchDetails>;
   /** The prep points, by the pairing's number: only for KvKs read with MightPulse's paid key. */
   scores: Record<number, PrepScores>;
+  /** Who scored what in the prep phase, by the pairing's number: with the paid key only, like the points. */
+  ranks: Record<number, PrepRanking>;
+  /** The kingdoms next to ours, by their number. */
+  neighbours: Record<number, Neighbour>;
 }
 
 /** The stored value: the record and when a sync last tried (it may have failed). */
@@ -109,6 +115,31 @@ function storedScores(value: unknown, matches: readonly KvkMatch[]): Record<numb
   return scores;
 }
 
+function storedRanks(value: unknown, matches: readonly KvkMatch[]): Record<number, PrepRanking> {
+  const rows = record(value);
+  const ranks: Record<number, PrepRanking> = {};
+  if (!rows) return ranks;
+  for (const match of matches) {
+    const parsed = parseStoredRanking(rows[match.number]);
+    if (parsed && parsed.opponent === match.opponent) ranks[match.number] = parsed;
+  }
+  return ranks;
+}
+
+const NO_KVK: KvkTally = { played: 0, prepWon: 0, prepLost: 0, castleWon: 0, castleLost: 0 };
+
+function storedNeighbours(value: unknown, kingdom: number): Record<number, Neighbour> {
+  const rows = record(value);
+  const neighbours: Record<number, Neighbour> = {};
+  if (!rows) return neighbours;
+  for (const number of neighbourKingdoms(kingdom)) {
+    const row = record(rows[number]);
+    const at = iso(row?.at);
+    if (row && at) neighbours[number] = { kingdom: number, at, tally: storedTally(row.tally) ?? NO_KVK, last: storedMatches([row.last])[0] ?? null };
+  }
+  return neighbours;
+}
+
 export function parseKvkRecordState(value: unknown): KvkRecordState {
   const row = record(value);
   const stored = record(row?.record);
@@ -117,7 +148,7 @@ export function parseKvkRecordState(value: unknown): KvkRecordState {
   const matches = storedMatches(stored?.matches);
   return {
     attemptAt: iso(row?.attemptAt),
-    record: stored && at && kingdom && matches.length > 0 ? { at, kingdom, matches, details: storedDetails(stored.details, matches), scores: storedScores(stored.scores, matches) } : null,
+    record: stored && at && kingdom && matches.length > 0 ? { at, kingdom, matches, details: storedDetails(stored.details, matches), scores: storedScores(stored.scores, matches), ranks: storedRanks(stored.ranks, matches), neighbours: storedNeighbours(stored.neighbours, kingdom) } : null,
   };
 }
 
@@ -162,8 +193,9 @@ export function detailsToRead(now: number, previous: KvkRecord | null, matches: 
 
 /**
  * Whether the hourly run should look now. Once a day; and every hour while
- * something is awaited: past KvKs still without a snapshot, the result of a
- * castle battle from its end on, and a prep week's pairing from its Sunday on.
+ * something is awaited: past KvKs still without a snapshot, a neighbour
+ * still to be read (`neighboursToRead`), the result of a castle battle from its
+ * end on, and a prep week's pairing from its Sunday on.
  * A look that failed is tried again the next hour.
  */
 export function syncDue(now: number, state: KvkRecordState): boolean {
@@ -174,6 +206,7 @@ export function syncDue(now: number, state: KvkRecordState): boolean {
   if (now - Date.parse(stored.at) >= SYNC_DAILY_MS) return true;
   if (stored.matches.some((match) => !stored.details[match.number])) return true;
   const newest = stored.matches[0];
+  if (neighboursToRead(stored.neighbours, stored.kingdom, newest).length > 0) return true;
   if (!newest.castle && now >= saturday(newest.date) + BATTLE_END_HOUR * HOUR) return true;
   const round = roundFor(new Date(now));
   const roundSaturday = round.battleAt.toISOString().slice(0, 10);
@@ -195,11 +228,23 @@ export interface KvkOverview {
   matches: KvkMatch[];
   details: MatchDetails | null;
   scores: PrepScores | null;
+  /** The newest pairing's prep ranking. */
+  ranking: PrepRanking | null;
+  /** The kingdoms next to ours that have played a KvK, lowest number first. */
+  neighbours: Neighbour[];
 }
 
 export function overviewOf(stored: KvkRecord): KvkOverview {
   const newest = stored.matches[0].number;
-  return { at: stored.at, kingdom: stored.kingdom, matches: stored.matches, details: stored.details[newest] ?? null, scores: stored.scores[newest] ?? null };
+  return {
+    at: stored.at,
+    kingdom: stored.kingdom,
+    matches: stored.matches,
+    details: stored.details[newest] ?? null,
+    scores: stored.scores[newest] ?? null,
+    ranking: stored.ranks[newest] ?? null,
+    neighbours: neighboursOf(stored.neighbours, stored.kingdom),
+  };
 }
 
 /** What one KvK's page needs. */
@@ -208,11 +253,22 @@ export interface KvkMatchView {
   match: KvkMatch;
   details: MatchDetails | null;
   scores: PrepScores | null;
+  ranking: PrepRanking | null;
   /** The newest pairing: only its points can still change. */
   newest: boolean;
 }
 
 export function matchViewOf(stored: KvkRecord, number: number): KvkMatchView | null {
   const match = stored.matches.find((candidate) => candidate.number === number);
-  return match ? { kingdom: stored.kingdom, match, details: stored.details[number] ?? null, scores: stored.scores[number] ?? null, newest: match === stored.matches[0] } : null;
+  return match ? { kingdom: stored.kingdom, match, details: stored.details[number] ?? null, scores: stored.scores[number] ?? null, ranking: stored.ranks[number] ?? null, newest: match === stored.matches[0] } : null;
+}
+
+/**
+ * Whether a snapshot was read after its KvK's battle day had begun: the site
+ * first saw that KvK later (every KvK from before the page existed), so it
+ * shows both kingdoms as they were when read, players who moved since
+ * included, not as they fought. MightPulse keeps no history to read instead.
+ */
+export function readAfterBattle(details: Pick<MatchDetails, "at">, match: Pick<KvkMatch, "date">): boolean {
+  return Date.parse(details.at) >= Date.parse(`${match.date}T00:00:00Z`);
 }

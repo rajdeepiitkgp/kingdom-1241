@@ -7,8 +7,10 @@ import { MIGHTPULSE_API } from "@/lib/retro/mightpulse";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseAdminConfigured } from "@/lib/supabase/env";
 import { parseAllianceBoard, parseKingdom, parsePlayerBoard, TOP_ALLIANCES, TOP_PLAYERS } from "./figures";
-import { type KvkMatch, matchesUrl, parseMatches, tally } from "./matches";
-import { parsePrepScores, type PrepScores, scoresDue } from "./prep-scores";
+import { isMatchList, type KvkMatch, matchesUrl, parseMatches, tally } from "./matches";
+import { parsePrepRanking, type PrepRanking, rankingPath } from "./prep-ranking";
+import { type MightPulsePlan, parsePlan, parsePrepScores, type PrepScores, scoresDue } from "./prep-scores";
+import { type Neighbour, neighboursToRead } from "./neighbours";
 import { detailsToRead, type KvkRecord, type KvkRecordState, type MatchDetails, parseKvkRecordState, sameRecord, type Side, syncDue } from "./state";
 
 /**
@@ -58,6 +60,34 @@ async function mightPulse(path: string, expected: readonly number[] = []): Promi
  */
 export async function readPrepScores(kingdom: number): Promise<PrepScores | null> {
   return parsePrepScores(await mightPulse(`/kingdoms/${kingdom}/kvk/scores`, [403, 404]), new Date().toISOString());
+}
+
+/** Which plan the site's MightPulse key is on right now, for the owner's Usage tab (one call when the owner looks). */
+export async function readMightPulsePlan(): Promise<MightPulsePlan> {
+  if (!process.env.MIGHTPULSE_API_KEY?.trim()) return "none";
+  return parsePlan(await mightPulse("/usage"));
+}
+
+/** Who scored what in the current prep phase, both kingdoms together; null like the points without the paid key. */
+async function readPrepRanking(kingdom: number, at: string): Promise<PrepRanking | null> {
+  const [players, alliances] = await Promise.all([mightPulse(rankingPath(kingdom, "players"), [403, 404]), mightPulse(rankingPath(kingdom, "alliances"), [403, 404])]);
+  return parsePrepRanking(players, alliances, at);
+}
+
+/**
+ * The neighbours this look reads (`neighboursToRead`). A kingdom that never
+ * played is stored as that, so it isn't asked every hour; one kingshot.net
+ * doesn't answer for is asked again next time.
+ */
+async function readNeighbours(wanted: readonly number[], at: string): Promise<Record<number, Neighbour>> {
+  const read: Record<number, Neighbour> = {};
+  const lists = await Promise.all(wanted.map(async (kingdom) => ({ kingdom, answer: await getJson(matchesUrl(kingdom), {}, "kingshot.net") })));
+  for (const { kingdom, answer } of lists) {
+    if (!isMatchList(answer)) continue;
+    const pairings = parseMatches(answer, kingdom) ?? [];
+    read[kingdom] = { kingdom, at, tally: tally(pairings), last: pairings[0] ?? null };
+  }
+  return read;
 }
 
 const sideOf = async (kingdom: number): Promise<Side> => {
@@ -128,15 +158,21 @@ export async function syncKvkRecord({ force = false }: { force?: boolean } = {})
   const newest = matches[0];
   // The points MightPulse holds are the current pairing's: they are kept only when they name the newest pairing's opponent.
   const points = scoresDue(previous?.scores[newest.number]) ? await readPrepScores(kingdomNumber) : null;
+  const mine = points && points.opponent === newest.opponent ? points : null;
+  // The ranking goes with the points: read while they are, final when they are.
+  const ranking = mine ? await readPrepRanking(kingdomNumber, at) : null;
+  const neighbours = await readNeighbours(neighboursToRead(previous?.neighbours ?? {}, kingdomNumber, newest), at);
   const record: KvkRecord = {
     at,
     kingdom: kingdomNumber,
     matches,
     details: { ...previous?.details, ...(await readDetails(kingdomNumber, wanted, newest.number, at)) },
-    scores: { ...previous?.scores, ...(points && points.opponent === newest.opponent ? { [newest.number]: points } : {}) },
+    scores: { ...previous?.scores, ...(mine ? { [newest.number]: mine } : {}) },
+    ranks: { ...previous?.ranks, ...(ranking && ranking.opponent === newest.opponent ? { [newest.number]: ranking } : {}) },
+    neighbours: { ...previous?.neighbours, ...neighbours },
   };
   const changed = !sameRecord(state.record, record);
   if (!(await save(record))) return { status: "unavailable" };
-  log.info("KvK record synced", { pairings: matches.length, snapshots: wanted.length, changed, elapsedMs: elapsedMs(started) });
+  log.info("KvK record synced", { pairings: matches.length, snapshots: wanted.length, neighbours: Object.keys(neighbours).length, changed, elapsedMs: elapsedMs(started) });
   return { status: "synced", changed };
 }
