@@ -15,6 +15,9 @@ describe("the admin page guides", () => {
     expect(adminPageFor("/en/admin/announcements")).toBe("announcements");
     expect(adminPageFor("/en/admin/announcements/new")).toBe("announcement");
     expect(adminPageFor("/en/admin/announcements/3f2a/x")).toBeNull();
+    expect(adminPageFor("/en/admin/kvk-recaps")).toBe("recaps");
+    expect(adminPageFor("/en/admin/kvk-recaps/new")).toBe("recap");
+    expect(adminPageFor("/en/admin/kvk-recaps/3f2a/x")).toBeNull();
     expect(adminPageFor("/en/admin/rules")).toBe("rules");
     expect(adminPageFor("/en/admin/rules/new")).toBe("rule");
     expect(adminPageFor("/en/admin/rules/topics/3f2a")).toBe("ruleTopic");

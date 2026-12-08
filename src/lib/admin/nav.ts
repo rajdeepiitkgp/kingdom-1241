@@ -18,6 +18,7 @@ export type AdminNavIcon =
   | "alliances"
   | "transfers"
   | "giftCodes"
+  | "recaps"
   | "users"
   | "settings";
 
@@ -60,6 +61,7 @@ export function adminNavGroups(access: { canManageUsers: boolean; isOwner: boole
         { path: "/guides", label: "Guides", icon: "guides", tour: "admin-nav-guides" },
         { path: "/alliances", label: "Alliance pages", icon: "alliances", tour: "admin-nav-alliances" },
         { path: "/gift-codes", label: "Gift codes", icon: "giftCodes", tour: "admin-nav-gift-codes" },
+        { path: "/kvk-recaps", label: "KvK recaps", icon: "recaps", tour: "admin-nav-recaps" },
         ...(access.canManageUsers ? [{ path: "/transfers", label: "Discord & transfers", icon: "transfers" as const, tour: "admin-nav-transfers" }] : []),
       ],
     },

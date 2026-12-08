@@ -47,6 +47,7 @@ const healthy = (): UsageInput => ({
   rally: { browsers: 14, rooms: 2 },
   alliances: { at: before(14 * HOUR), ok: true },
   giftCodes: { at: before(7 * MINUTE), okAt: before(7 * MINUTE), listed: 0 },
+  kvk: { at: before(9 * HOUR), plan: "paid" },
   backup: { at: before(2 * DAY) },
   prune: { at: before(15 * HOUR) },
   translation: { configured: true, paused: false, label: "Claude Haiku 5.5" },
@@ -154,6 +155,27 @@ describe("the report", () => {
     input.rally = { browsers: 170, rooms: 9 };
     input.translation = { configured: true, paused: true, label: "Claude Haiku 5.5" };
     expect(levels(input)).toMatchObject({ realtime: "act", translation: "watch" });
+  });
+
+  it("says which MightPulse plan the key is on, and never warns about the owner's choice", () => {
+    const kvk = (input: UsageInput) => all(input).find((c) => c.id === "kvk-status")!;
+    expect(kvk(healthy())).toMatchObject({ level: "ok", value: expect.stringContaining("paid plan active: prep points on") });
+    for (const plan of ["free", "none", "unknown"] as const) {
+      const input = healthy();
+      input.kvk.plan = plan;
+      expect(kvk(input).level).toBe("ok");
+    }
+    const free = healthy();
+    free.kvk.plan = "free";
+    expect(kvk(free).value).toContain("free plan: prep points off");
+    expect(kvk(free).detail).toContain("come back by themselves");
+    // Nothing read yet is a new site, not a fault; results that stopped coming are worth a look.
+    const fresh = healthy();
+    fresh.kvk.at = null;
+    expect(kvk(fresh)).toMatchObject({ level: "ok", value: expect.stringContaining("Results not read yet") });
+    const stale = healthy();
+    stale.kvk.at = before(3 * DAY);
+    expect(kvk(stale).level).toBe("watch");
   });
 
   it("says when the database couldn't be asked at all", () => {

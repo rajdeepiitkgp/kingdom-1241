@@ -90,6 +90,14 @@ export const TRANSLATABLE_TABLES: TranslatableTable[] = [
   { table: "kvk_checklist_rules", primaryKey: "id", columns: [{ name: "text", html: false }] },
   { table: "kvk_joiner_notices", primaryKey: "id", columns: [{ name: "intro", html: true }] },
   {
+    table: "kvk_recaps",
+    primaryKey: "id",
+    columns: [
+      { name: "title", html: false },
+      { name: "body", html: true },
+    ],
+  },
+  {
     table: "kvk_retrospectives",
     primaryKey: "id",
     columns: [

@@ -30,7 +30,7 @@ begin
     'heroes', 'kvk_plans', 'kvk_rules', 'kvk_coordinators', 'kvk_formations',
     'kvk_retrospectives', 'kvk_leader_briefs', 'kvk_leader_rules', 'kvk_rally_leaders',
     'kvk_checklist_briefs', 'kvk_checklist_items', 'kvk_checklist_rules',
-    'kvk_joiner_notices'
+    'kvk_joiner_notices', 'kvk_recaps'
   ] loop
     execute format('drop trigger if exists %I on public.%I', 'webhook_translate_' || t, t);
     execute format(

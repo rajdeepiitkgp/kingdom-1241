@@ -5,7 +5,7 @@ import { tourButton, walkTour } from "./support/tour";
 
 test("TOUR-01 every public guide reads from the first step to Done", async ({ page }) => {
   test.slow(); // every public tour to its end: a sweep, three times the budget
-  const pages = ["/", `/alliances/${encodeURIComponent(SEED_ALLIANCE)}`, "/kvk/prep", "/kvk/feedback"];
+  const pages = ["/", `/alliances/${encodeURIComponent(SEED_ALLIANCE)}`, "/kvk/prep", "/kvk/status", "/kvk/status/8", "/kvk/feedback"];
   for (const path of pages) {
     await test.step(path, async () => {
       await page.goto(at("en", path));

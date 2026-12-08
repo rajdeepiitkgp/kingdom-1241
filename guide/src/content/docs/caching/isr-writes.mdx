@@ -51,6 +51,7 @@ A timer and an event are two ways to keep a cache fresh. If you have reliable ev
 | Write only the interface strings that changed | `uiRowsToWrite` in `sync-ui.ts` | A sync no longer fires hundreds of webhooks that change nothing. |
 | Expire timed texts from the gift-code run | `expiredRecently` | The daily refresh no longer leaves an expired announcement on Home. |
 | Rebuild Home only when the gift-code plan changed something | `/api/gift-codes/sync` | Twenty-four checks a day, a rebuild only on news. |
+| Rebuild the KvK pages only when the stored record changed, and send live prep points through a CDN-cached route | `sameRecord`, `/api/kvk/scores` | A daily look that finds nothing new costs nothing, and points that move all day never rebuild a page. |
 | The live check answers link prefetches itself | `e2e/live/` | A robot's visit no longer rebuilds every linked page. |
 | A page gets a slice of the interface strings | `getDictionary(locale, PAGE_STRINGS)` | Each stored page is smaller. |
 | The cached loader keeps one language of the interface strings | `getUiTexts(locale)` | The saved state of a partly prerendered page no longer holds the whole table in every language: one build went from about 47,000 write units to about 16,600. |

@@ -149,6 +149,10 @@
   /* Rally Sync: the last seconds pulse once per tick (the block is re-keyed every second); GO flashes. */
   --animate-rally-pulse: rally-pulse 1s ease-out both;
   --animate-rally-flash: rally-flash 0.5s ease-in-out infinite alternate;
+  /* The KvK prep points while the prep week runs: the glow where the two bars meet, and the light running along each bar towards it. */
+  --animate-clash-spark: clash-spark 0.9s ease-in-out infinite alternate;
+  --animate-clash-beam: clash-beam 1.8s linear infinite;
+  --animate-clash-beam-back: clash-beam 1.8s linear infinite reverse;
 
   --shadow-lift: 0 18px 40px -16px hsl(var(--shadow-color) / 0.35), 0 4px 10px -4px hsl(var(--shadow-color) / 0.15);
 }
@@ -161,6 +165,27 @@
   to {
     transform: scale(1);
     filter: brightness(1);
+  }
+}
+
+@keyframes clash-spark {
+  from {
+    transform: scale(0.7);
+    opacity: 0.7;
+  }
+  to {
+    transform: scale(1.25);
+    opacity: 1;
+  }
+}
+
+/* The light is a quarter of its bar wide: from before its start to past its end. */
+@keyframes clash-beam {
+  from {
+    transform: translateX(-120%);
+  }
+  to {
+    transform: translateX(420%);
   }
 }
 
@@ -357,6 +382,10 @@ body {
   .prose-game tbody td { @apply border-t border-line px-3 py-2 align-top; }
   .prose-game tbody tr:nth-child(even) td { background-color: color-mix(in oklab, var(--card-soft) 60%, transparent); }
   .prose-game .table-wrap { @apply overflow-x-auto; }
+  /* Result cells of a KvK season recap ("✅ Won", "❌ Lost" in the Markdown; recapChips draws the chip). */
+  .prose-game .recap-chip { @apply inline-block rounded-full px-2 py-0.5 text-[0.8em] font-extrabold whitespace-nowrap; }
+  .prose-game .recap-won { @apply bg-success-soft text-success; }
+  .prose-game .recap-lost { @apply bg-danger-soft text-danger; }
   /* A table whose header cells are centred (`|:-:|` in Markdown) is a diagram, not a list (the battle plan's map of
      the battlefield): it stays narrow and centred, and its cells centre vertically. Wider than the screen (the largest
      text size on a phone), it scrolls inside its wrapper like any table. */

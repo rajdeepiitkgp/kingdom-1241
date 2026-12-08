@@ -1,0 +1,206 @@
+---
+title: KvK status
+description: A page built from two other sites' public numbers, a look that decides for itself when it is worth making, snapshots that freeze on battle day, and a paid extra that switches itself on and off.
+sidebar:
+  order: 7.5
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../components/OneMinute.astro";
+import TryIt from "../../../components/TryIt.astro";
+import QA from "../../../components/QA.astro";
+import CodeLink from "../../../components/CodeLink.astro";
+
+<OneMinute>
+The KvK status page (`/kvk/status`) shows how the kingdom did in every KvK: the other kingdom, who won the prep phase and the castle battle, both kingdoms side by side, and a page of its own for each KvK, split into tabs so the page shows one thing at a time. None of it is typed by anyone. The results come from kingshot.net, the kingdoms' numbers from MightPulse, and the kingdom's number from the site's settings. The hourly gift-code job asks "is a look due?" and a pure function, `syncDue`, mostly answers no: once a day is enough, except in the hours when news is expected. Everything read is kept as one JSON value in `app_config`, and the pages are rebuilt only when that value changed. Prep points and the ranking of who scored them exist only behind MightPulse's paid key: with it they appear (the points refresh live during the prep week), without it the block and the tab simply aren't drawn.
+</OneMinute>
+
+## Where the numbers come from
+
+```mermaid
+flowchart TB
+  job[Hourly job] --> due{syncDue?}
+  due -- no --> stop[Nothing is read]
+  due -- yes --> ks[kingshot.net: the KvKs]
+  ks --> mp[MightPulse: both kingdoms]
+  mp --> store[(app_config kvk_record)]
+  store --> same{Changed?}
+  same -- no --> keep[Pages stay as they are]
+  same -- yes --> expire[Expire tag and KvK pages]
+```
+
+There is no table and no migration. The whole record is one JSON value under the key `kvk_record`: the list of KvKs, a snapshot of both kingdoms per KvK, the prep points and the prep ranking per KvK where the site has them, and the neighbouring kingdoms. It is game data anyone can look up, small, and always read whole, so one value is the simplest thing that works.
+
+The run rides on a job that exists already: the [gift-code check](/kingdom-1241/features/gift-codes/) calls `syncKvkRecord()` after its own work. A second workflow would have been one more thing to watch for a job that reads something once a day.
+
+## A look that decides when it is worth making
+
+The job comes by every hour. Reading two other sites every hour for results that change twice a month would be rude and pointless, so `syncDue(now, state)` decides:
+
+| Situation | A look? |
+| --- | --- |
+| The last attempt was under 50 minutes ago (`SYNC_GAP_MS`) | Never |
+| Nothing stored yet | Yes |
+| The stored record is 20 hours old (`SYNC_DAILY_MS`) | Yes: the daily look |
+| A KvK still has no snapshot | Yes, hourly, until all have one |
+| A neighbour is still to be read (or read again after a season) | Yes, hourly, until none is |
+| Battle Saturday, 17:00 UTC has passed, the castle result isn't in | Yes, hourly, until it is |
+| A prep week began on Sunday and its pairing isn't listed | Yes, hourly, until it is |
+| Anything else | No |
+
+The function takes the time as an argument and reads nothing else, so each row is a one-line test. The prep week's dates come from the same calendar as the [prep days page](/kingdom-1241/features/prep-days/) (`roundFor`).
+
+The stored value holds two times: `attemptAt` (when a look last tried, even if it failed) and the record's own `at` (when the KvKs were last read successfully). A failed look writes only the first, so it is tried again the next hour and not every minute.
+
+## "Not the list" is not "no KvKs"
+
+`parseMatches` follows the rule of the gift-code parser: anything that isn't the expected list, or holds no KvK of this kingdom, is `null`, and `null` means "write nothing". kingshot.net lists a pairing under either kingdom, so the parser turns each row around to our side: `prep: "won"` means *we* won it, whichever column we stood in.
+
+## Snapshots that freeze
+
+For a KvK's page the site keeps both kingdoms as MightPulse showed them: total power, players, kills, the ten strongest players and the three strongest alliances of each, and the other kingdom's own KvK record. `detailsDue` decides when to read one:
+
+- **The newest KvK**: once a day **until its battle Saturday begins** (00:00 UTC), then never again. On battle day every player moves into a battle alliance, which scrambles the alliance ranking, and afterwards the numbers drift away from what the kingdoms brought into the fight. The frozen snapshot is "how they went in".
+- **A past KvK without a snapshot**: once, with today's numbers, two per look (`BACKFILL_PER_LOOK`). Each snapshot is several calls, so the first fill is spread over a few hours.
+
+A snapshot belongs to its pairing. `parseKvkRecordState` drops a stored snapshot whose KvK is gone from the list or names another opponent, so a corrected list never shows one kingdom's numbers under another's name.
+
+<Aside type="note" title="Names, never ids">
+The ranking parser keeps a player's name, alliance tag and power, and drops the player id MightPulse sends along. The page needs none, so none is stored.
+</Aside>
+
+### The radar
+
+Under the numbers a radar chart shows both kingdoms as two shapes over six lines (`RADAR_KEYS`): governor gear, governor charms, research, alliance power, active players and heroes, all six from the free kingdom overview. Gear and charms are where a kingdom's biggest spenders show; a snapshot stored before those two were read simply has four lines, since a line without a number is left out. Power is counted in billions and players in hundreds, so each line is scaled on its own: the stronger kingdom is 100, the other its share of that (`radarAxes`). `radarPoint` is one line of trigonometry (an angle per line, the first pointing up), and the chart is a plain `<svg>` with two `<polygon>`s drawn on the server. No chart library, no JavaScript in the browser.
+
+The names at the ends of the lines are not SVG text. Text inside an SVG doesn't wrap, doesn't grow well with the text size and is awkward right to left, so each name is an ordinary HTML `<span>` laid over the picture at its line's end (a percentage of the picture's box, worked out by the same `radarPoint`). The picture itself is not mirrored in Arabic, so the labels are placed by its own left and right. Both values stand under each name ("100 : 93", ours first), and the same numbers are a list only a screen reader gets, since the drawing is hidden from it. From laptop width up the radar sits beside the comparison's numbers, with both KvK records under it, and its card grows so both columns end on one line; the strongest alliances and players run across the full width below. The Overview tab is a little over half as long that way.
+
+## Rebuilding only on news
+
+`sameRecord(old, new)` compares the two records with the read time blanked out. Only when it says "different" does the route expire the cache tag `content:kvk_record`, and with it the route of the KvK pages by path: a new KvK is a new address, and [a tag alone leaves a new address unknown](/kingdom-1241/caching/expiring-the-cache/). A daily look that finds the same numbers costs no [ISR writes](/kingdom-1241/caching/isr-writes/).
+
+The two cached loaders hand each page only what it shows: `getKvkOverview()` the list and the newest snapshot, `getKvkMatch(number)` one KvK. A loader's result is stored once per page and language, so handing every page all snapshots would multiply them.
+
+## The paid extra that switches itself
+
+Prep points (the score of both kingdoms on each of the five prep days) are behind MightPulse's paid plan. The owner may pay one month and not the next, so there is no setting to keep in step with the subscription. The site asks, and the answer is the switch:
+
+```mermaid
+flowchart TB
+  ask[GET kvk scores] --> code{Answer}
+  code -- 403: no paid plan --> none[null]
+  code -- 404: no KvK now --> none
+  code -- scores --> parse[parsePrepScores]
+  parse --> keep[Stored with the KvK]
+  none --> hide[Block not drawn]
+```
+
+`readPrepScores` treats 403 and 404 as ordinary answers: nothing is logged and nothing is drawn. Points that were stored while the plan was paid stay with their KvK. `scoresDue` stops asking once all five days are "ended".
+
+### Who scored what
+
+The same paid plan lists the players and the alliances of both kingdoms by their prep points. The sync reads the two lists whenever it reads the points (`scope=pair`, one list over both kingdoms, MightPulse's most of 100 rows each) and stores them with the KvK, so the last read after Day V is the final ranking.
+
+MightPulse sends more per player than the page shows: an id, a picture, their power. `parsePrepRanking` keeps **name, alliance tag, kingdom and points**, and a test checks that nothing else survives. What isn't stored can't leak, be scraped from the page, or need deleting later.
+
+### Live, without rebuilding the page
+
+During the prep week the points move all day. Rebuilding a cached page every few minutes in every language is exactly what the site avoids, so the live numbers take another road:
+
+1. The page is drawn with the stored points.
+2. While the newest KvK's prep phase is undecided, the block (a Client Component) asks `GET /api/kvk/scores` every five minutes (`LIVE_REFRESH_MS`).
+3. That route answers with `cache-control: public, s-maxage=300`. The data is the same for everyone, so Vercel's CDN keeps one copy for five minutes: a hundred open pages cost MightPulse one call, and the site no function run for ninety-nine of them.
+4. "No points" is cached for an hour, so a key without the plan costs one refused call an hour at most.
+
+The route never answers with an error. If it can't read the points, the page keeps the ones it was drawn with.
+
+### The clash
+
+While the prep phase runs, a light travels along each side of the bar towards the point where the two meet, and that point glows. It is three CSS animations (`clash-beam`, its reverse, `clash-spark`) and no JavaScript. Our side's light runs towards the end of the line and theirs towards its start, so both run into the meeting point, and in Arabic, where the bar is mirrored, they swap. All of it sits behind `motion-safe:`, so a visitor who asked their device for less motion gets a still bar.
+
+## The neighbours
+
+There are thousands of kingdoms, and kingshot.net answers for one at a time (its list of every kingdom's KvKs is some 14,000 rows). So "other kingdoms" are the neighbours: the five kingdoms below and the five above ours by number (`neighbourKingdoms`). Kingdoms are numbered in the order they opened, so the neighbours are the ones of about our age. For each, one call gives its whole history, from which the site keeps its record (`tally`) and its newest KvK, seen from *its* side. A neighbour we have met ourselves links to that KvK's page.
+
+`neighbourDue` reads a kingdom once, and once more after every season, as soon as our own castle result is listed (kingshot.net fills in a season's results together). `NEIGHBOURS_PER_LOOK` is three, so the ten take four hourly looks and then nothing until the next KvK.
+
+One trap: a kingdom that has never played answers with a valid, empty list. The main parser calls that `null` ("write nothing"), which here would mean asking again every hour for ever. So `isMatchList` tells "a list with nothing in it" from "not a list": the first is stored as a neighbour without a KvK (and not shown), the second is tried again.
+
+## Tabs: one thing at a time
+
+Each page hands a list of tabs to `StatusTabs`, a small Client Component. Three decisions are in it:
+
+- **A tab exists only when there is something in it.** The page builds the list on the server: no ranking stored, no "Prep ranking" tab; no neighbour read yet, no "Other kingdoms" tab. A page with one tab draws no bar at all. Players never meet an empty tab or a note about a subscription; the owner reads which plan the key is on from a line of the [Usage page](/kingdom-1241/costs/the-usage-page/), which asks MightPulse when he opens it.
+- **The open tab is the address** (`/kvk/status#ranking`), read with `useSyncExternalStore` like the rules page, so a tab can be shared as a link and the back button isn't hijacked.
+- **Every tab's content is in the HTML**, the closed ones with the `hidden` attribute. Switching needs no request, and the server still draws everything: the tabs component only shows and hides.
+
+<Aside type="caution" title="A date that broke hydration">
+The ranking list is a Client Component, and its last line says when the ranking was read. Written in the component, the Arabic date came out differently on the server (Node) and in Safari, and React refused the page with error 418. The line is now written by the server and passed in as text. The rule: a Client Component that is drawn on the server must not format a date or a number in a way two engines can disagree on.
+</Aside>
+
+## The season recap: the one part a person writes
+
+Everything above is read from other sites. The recap is not: after a season the council pastes a summary into the admin area (**KvK recaps**), one per KvK, and the page shows it on a "Season recap" tab. It is ordinary content, so it travels the content editor's road: a table (`kvk_recaps`, migration 0037) with a title and a text per language, Markdown in `body_source`, sanitised HTML in `body`, English written by a moderator and the other languages by the translation pipeline, each language correctable by hand.
+
+Two details are its own:
+
+- **Cards come from headings.** The writer never builds a layout. `recapCards` cuts the sanitised HTML in front of every `<h2>`, and each piece becomes a card; what stands before the first heading is a card too. The cut happens after sanitising, where a heading can no longer sit inside another element, so every piece is whole HTML. A test checks nothing is lost in the cut.
+- **Chips come from marks.** A table cell that begins with ✅ or ❌ ("✅ Won") is drawn as a green or red chip (`recapChips`). The word is translated and a CSS class would not pass the sanitiser, so the mark is the one thing that survives both; the chip is added at render, on already sanitised HTML.
+- **The last four are links, not a dropdown.** `getKvkRecapNumbers` returns the numbers of the newest four published recaps, and the line on top of the tab links each to its own KvK's page. A dropdown that swapped the text in place would put four recaps into every page; a link puts in one.
+- **The overview shows the newest published recap, a KvK's page its own.** During a prep week the newest KvK has no recap yet, and the tab would vanish for a month if the overview asked for "the newest KvK's recap". `getKvkRecap(null, locale)` asks for the newest recap instead.
+
+The source link under the cards is checked by `recapSource` (https only, no login part). Before the migration is applied the loader finds no table and answers "no recap", which is just a missing tab.
+
+<Aside type="note" title="Old KvKs show today's kingdoms">
+MightPulse keeps no history. A KvK the site first sees after its battle (every KvK from before this page existed) can only be read as both kingdoms are now, players who transferred since included. `readAfterBattle` spots such a snapshot (read once the battle Saturday had begun) and the page says so in a gold line, instead of the plain "as they were on" date.
+</Aside>
+
+## Any kingdom
+
+Nothing says 1241. The sync reads `kingdomNumber` from the site's settings, the parser takes the kingdom as an argument, and a stored record of another kingdom is ignored (`state.record?.kingdom === kingdomNumber`). The test server and a local review show a made-up record (`KVK_RECORD_STORE=memory`), and `KVK_RECORD_LOCAL` takes a pasted record, like the prep days' local schedule. Both are ignored on Vercel.
+
+## Where to look in the code
+
+- <CodeLink path="src/lib/kvk/record/matches.ts" />: `parseMatches`, `tally`, `castleStory`.
+- <CodeLink path="src/lib/kvk/record/state.ts" />: the stored shape, `syncDue`, `detailsDue`, `sameRecord`, and what each page gets.
+- <CodeLink path="src/lib/kvk/record/figures.ts" />: MightPulse's kingdom numbers and rankings, and the radar's geometry.
+- <CodeLink path="src/lib/kvk/record/recap.ts" />: the season recap: `recapCards`, `recapSource`, `mapRecap`.
+- <CodeLink path="src/lib/kvk/record/prep-scores.ts" />: the prep points and the three cache constants.
+- <CodeLink path="src/lib/kvk/record/prep-ranking.ts" />: the prep ranking, and what is kept of a player.
+- <CodeLink path="src/lib/kvk/record/neighbours.ts" />: the neighbours and when each is read.
+- <CodeLink path="src/lib/kvk/record/sync.ts" />: the shell that fetches and stores; it never throws.
+- <CodeLink path="src/app/api/kvk/scores/route.ts" />: the live route with its CDN header.
+- <CodeLink path="src/components/kvk/PrepPoints.tsx" />: the points block, its polling and the clash bar.
+- <CodeLink path="src/components/kvk/StatusTabs.tsx" />: the tabs.
+- <CodeLink path="src/components/kvk/PrepRanking.tsx" />: the ranking with its kingdom filter.
+- <CodeLink path="src/components/kvk/KvkStatus.tsx" />: the pairing card, the comparison, the history (a card per KvK on a phone, a table with a clickable row per KvK from tablet width up) and the neighbours.
+- <CodeLink path="tests/lib/kvk/record/" />: the tests of all six pure files.
+
+<TryIt>
+1. Run `npx vitest run tests/lib/kvk/record --reporter=verbose` and match the test names of `state.test.ts` to the rows of the table above.
+2. Start the site with the made-up record: `KVK_RECORD_STORE=memory npm run dev`, open `/en/kvk/status`, then `/en/kvk/status/7`. Why does KvK #7 show only its result, and why has it no tabs?
+3. In <CodeLink path="src/lib/kvk/record/state.ts" />, read `syncDue`. On a Saturday at 18:00 UTC with no castle result stored, the last attempt 30 minutes ago: is a look due? Which line decides?
+</TryIt>
+
+## Interview questions
+
+<QA q="A job runs every hour, but the data changes twice a month. How do you avoid wasted calls without missing news?">
+I separate the schedule from the decision. The job stays hourly, and a pure function decides whether this hour's run does anything. By default it looks once a day. It switches to hourly only in windows where I know news is coming: after the battle ends until the result is listed, and from the start of a prep week until the pairing appears. A minimum gap between attempts covers failures. Because the function takes the time and the stored state as arguments, every rule is a small unit test.
+</QA>
+
+<QA q="How would you show live numbers on a statically cached page?">
+I keep the page static and move the live part to a small JSON route. The page is drawn with the last stored numbers, so it is complete without JavaScript, and a Client Component refreshes them on a timer. Since the numbers are the same for every visitor, the route sends a shared cache header and the CDN serves one copy for five minutes. The upstream API gets one call per five minutes however many people watch, and the page itself is never rebuilt for it.
+</QA>
+
+<QA q="A feature depends on a paid API plan that may be cancelled. How do you build it?">
+I let the API's own answer be the feature flag. The site asks for the data; a "not on your plan" answer is treated as a normal case, not an error, and the block is not drawn. When the plan is active the same code path returns data and the block appears. There is no setting that can disagree with reality, nothing to deploy when the subscription changes, and data stored while it was active stays visible. The refusal is cached for an hour, so the unpaid case costs almost nothing.
+</QA>
+
+<QA q="Why store a snapshot instead of reading the current numbers when someone opens an old KvK?">
+Because the question the page answers is "what did the two kingdoms look like going into that fight", and the live numbers stop answering it the day after. I refresh the snapshot daily up to the battle day and freeze it then. It also means an old KvK's page needs no call to anyone: it is read from one stored value and cached.
+</QA>
+
+## Read more
+
+<LinkCard title="Cache-Control: s-maxage" description="MDN: the directive that lets a shared cache (a CDN) keep a response, apart from the browser's own cache." href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cache-Control#s-maxage" />
+<LinkCard title="prefers-reduced-motion" description="MDN: how a page learns that the visitor asked for less animation." href="https://developer.mozilla.org/en-US/docs/Web/CSS/@media/prefers-reduced-motion" />

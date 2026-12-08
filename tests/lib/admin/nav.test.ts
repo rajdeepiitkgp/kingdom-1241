@@ -22,7 +22,7 @@ describe("adminNavGroups", () => {
 
   it("shows Discord & transfers to administrators only", () => {
     const website = (access: { canManageUsers: boolean; isOwner: boolean }) => labels(access).find(([label]) => label === "Website")?.[1];
-    expect(website({ canManageUsers: true, isOwner: false })).toEqual(["Announcements", "Events", "Rules", "Guides", "Alliance pages", "Gift codes", "Discord & transfers"]);
+    expect(website({ canManageUsers: true, isOwner: false })).toEqual(["Announcements", "Events", "Rules", "Guides", "Alliance pages", "Gift codes", "KvK recaps", "Discord & transfers"]);
     expect(website({ canManageUsers: false, isOwner: false })).not.toContain("Discord & transfers");
   });
 

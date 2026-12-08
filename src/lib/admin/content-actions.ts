@@ -232,6 +232,8 @@ const CONTENT_TRANSLATIONS: Record<
     tag: CACHE_TAGS.alliances,
     path: (row) => `/alliances/${row.id}`,
   },
+  // Season recaps of the KvK status page: Markdown without images.
+  kvk_recaps: { columns: { title: TITLE_MAX, body: BODY_MAX }, images: "none", tag: CACHE_TAGS.kvkRecord, path: (row) => `/kvk-recaps/${row.id}` },
   site_settings: {
     columns: { value: TRANSFER_INFO_MAX },
     keyLimits: { transfer_contact: TRANSFER_CONTACT_MAX },

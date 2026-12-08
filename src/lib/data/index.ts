@@ -1,9 +1,15 @@
+import { readFileSync } from "node:fs";
 import { cacheLife, cacheTag } from "next/cache";
 import { buildSeedContent, SEED_LANGUAGES, SEED_SETTINGS } from "@/content/seed";
+import { readConfig } from "@/lib/config/app-config";
 import { giftCodeState } from "@/lib/gift-codes/sync-plan";
 import { uiTextsFor } from "@/lib/i18n/dictionary";
 import { getLanguageInfo, type SiteLanguage } from "@/lib/i18n/languages";
+import { markdownToHtml } from "@/lib/html";
 import { forLocale } from "@/lib/i18n/localized";
+import { demoKvkRecord, kvkRecordMemory, localKvkRecord } from "@/lib/kvk/record/demo";
+import { demoRecap, type KvkRecap, mapRecap, RECAPS_SHOWN } from "@/lib/kvk/record/recap";
+import { type KvkMatchView, type KvkOverview, type KvkRecord, matchViewOf, overviewOf, parseKvkRecordState } from "@/lib/kvk/record/state";
 import { createLogger } from "@/lib/log";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseAdminConfigured, isSupabaseConfigured } from "@/lib/supabase/env";
@@ -426,6 +432,113 @@ async function loadActiveKvkPlan(): Promise<KvkPlanWithSecret | null> {
     return mapKvkPlan(plan, rules.data ?? [], coordinators.data ?? [], formations.data ?? []);
   } catch (error) {
     log.error("Failed to load the KvK battle plan from Supabase", { error });
+    retrySoon();
+    return null;
+  }
+}
+
+/**
+ * The KvK record as the hourly run last stored it in app_config: public game
+ * data. null when nothing is stored yet or on any problem (the pages then say
+ * so; there is no seed, results are never made up). Not cached itself: the
+ * two loaders below each keep only what their page shows.
+ */
+async function loadKvkRecord(): Promise<KvkRecord | null> {
+  const local = localKvkRecord();
+  if (local) return local;
+  if (kvkRecordMemory()) return demoKvkRecord(SEED_SETTINGS.kingdomNumber);
+  if (!isSupabaseAdminConfigured()) return null;
+  try {
+    return parseKvkRecordState(await readConfig(createAdminClient(), "kvk_record")).record;
+  } catch (error) {
+    log.warn("Failed to load the KvK record", { error });
+    retrySoon();
+    return null;
+  }
+}
+
+/** The KvK status page: every pairing, and the newest one's snapshot of both kingdoms. */
+export async function getKvkOverview(): Promise<KvkOverview | null> {
+  "use cache";
+  cacheLife("content");
+  cacheTag(CACHE_TAGS.all, CACHE_TAGS.kvkRecord);
+
+  const record = await loadKvkRecord();
+  return record ? overviewOf(record) : null;
+}
+
+/** One KvK's page: that pairing and its snapshot; null for a number the kingdom never played. */
+export async function getKvkMatch(number: number): Promise<KvkMatchView | null> {
+  "use cache";
+  cacheLife("content");
+  cacheTag(CACHE_TAGS.all, CACHE_TAGS.kvkRecord);
+
+  const record = await loadKvkRecord();
+  return record ? matchViewOf(record, number) : null;
+}
+
+/**
+ * A recap for a local review, before it is pasted into the admin page:
+ * KVK_RECAP_LOCAL names a Markdown file (a first line "# Title", then the
+ * text) that the overview shows as the newest recap. Never on Vercel, and the
+ * browser suite blanks it.
+ */
+function localRecap(): KvkRecap | null {
+  const path = process.env.VERCEL ? "" : (process.env.KVK_RECAP_LOCAL?.trim() ?? "");
+  if (!path) return null;
+  try {
+    const [first, ...rest] = readFileSync(path, "utf8").split("\n");
+    const titled = first.startsWith("# ");
+    return mapRecap({ kvk_number: 1, title: { en: titled ? first.slice(2).trim() : "" }, body: { en: markdownToHtml((titled ? rest : [first, ...rest]).join("\n")) }, source_url: process.env.KVK_RECAP_LOCAL_SOURCE ?? "" });
+  } catch {
+    return null;
+  }
+}
+
+/** The KvKs the test server has a made-up recap for, newest first (KVK_RECORD_STORE=memory). */
+const DEMO_RECAP_KVKS = [8, 6];
+
+/** The KvK numbers of the newest published recaps, newest first: what the recap tab's picker links to. Empty on any problem. */
+export async function getKvkRecapNumbers(): Promise<number[]> {
+  "use cache";
+  cacheLife("content");
+  cacheTag(CACHE_TAGS.all, CACHE_TAGS.kvkRecord);
+
+  if (localRecap()) return [];
+  if (kvkRecordMemory()) return DEMO_RECAP_KVKS;
+  if (!isSupabaseConfigured()) return [];
+  try {
+    const { data, error } = await createPublicClient()!.from("kvk_recaps").select("kvk_number").eq("published", true).order("kvk_number", { ascending: false }).limit(RECAPS_SHOWN);
+    if (error) throw error;
+    return (data ?? []).flatMap((row) => (typeof row.kvk_number === "number" ? [row.kvk_number] : []));
+  } catch (error) {
+    log.warn("Failed to load the KvK recap list", { error });
+    retrySoon();
+    return [];
+  }
+}
+
+/**
+ * A KvK's season recap in the page's language, or with `number` left out the
+ * newest one the council published; null when there is none (also before
+ * migration 0037, and on any problem: a missing recap is only a missing tab).
+ */
+export async function getKvkRecap(number: number | null, locale?: string): Promise<KvkRecap | null> {
+  "use cache";
+  cacheLife("content");
+  cacheTag(CACHE_TAGS.all, CACHE_TAGS.kvkRecord);
+
+  const local = localRecap();
+  if (local) return number === null ? local : null;
+  if (kvkRecordMemory()) return number === null || DEMO_RECAP_KVKS.includes(number) ? forLocale(demoRecap(number ?? DEMO_RECAP_KVKS[0]), locale) : null;
+  if (!isSupabaseConfigured()) return null;
+  try {
+    const query = createPublicClient()!.from("kvk_recaps").select("*").eq("published", true);
+    const { data, error } = await (number === null ? query.order("kvk_number", { ascending: false }).limit(1) : query.eq("kvk_number", number).limit(1));
+    if (error) throw error;
+    return forLocale(mapRecap(data?.[0]), locale);
+  } catch (error) {
+    log.warn("Failed to load the KvK recap", { error });
     retrySoon();
     return null;
   }

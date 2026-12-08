@@ -106,7 +106,7 @@ Without any env vars the site still runs with the bundled English seed content (
    | `KVK_SESSION_SECRET` | step 3 (*Sensitive*, optional) |
    | `SITE_OWNER` | your Discord user id (§ 8.2): the owner is always an administrator |
    | `ALERT_DISCORD_WEBHOOK_URL` | optional: a Discord webhook that receives council alerts (§ 9) (*Sensitive*) |
-   | `MIGHTPULSE_API_KEY` | optional: verifies Governor IDs on the battle feedback form (§ 9) and syncs the alliances on Home (§ 9c) (*Sensitive*) |
+   | `MIGHTPULSE_API_KEY` | optional: verifies Governor IDs on the battle feedback form (§ 9), syncs the alliances on Home (§ 9c) and fills the KvK status page (§ 9d) (*Sensitive*) |
    | `LOG_LEVEL` | optional, `info` (default) or `debug` while investigating a problem |
 
    `SITE_URL` is *not* needed here: only the scripts and the Maintenance workflow use it (step 6).
@@ -387,6 +387,17 @@ One page, owner only, for a daily look at whether the free plans hold. A verdict
 - **Measured elsewhere:** Vercel (Active CPU, ISR writes, data transfer, deployment storage), Supabase (egress, Realtime messages, peak connections) and the AI bill only show on those dashboards; the page links them, and Vercel's Web Analytics (visitors and page views per day) and Speed Insights (how fast the pages felt; § 5). A look once a week is enough, and whenever they e-mail you.
 
 Nothing here changes anything: each line links to the place to act (a settings tab, the Feedback page, the Maintenance runs, Supabase's report or billing).
+
+### 9g. KvK status (`/kvk/status`)
+
+The page fills itself; there is nothing to set up. Its one hand-written part is the season recap (the last point below). The hourly Gift codes workflow (§ 9d) also asks the site to look up the KvK results; the site looks once a day, and every hour only while it waits for something (a castle result after the battle, a new prep week's pairing, a KvK still without its numbers). After the deploy that brings the page, the first hourly run fills it, and the next few runs add the numbers of the past KvKs, two per run.
+
+- **Results** (every KvK, the other kingdom, who won the prep phase and the castle battle) come from kingshot.net, free and without a key, for the kingdom number of the site settings.
+- **Both kingdoms side by side** (power, players, kills, strongest players and alliances) come from MightPulse with the same `MIGHTPULSE_API_KEY` as before (§ 9), on its free plan. Without the key the page shows the results alone. A KvK's numbers are kept current until its battle Saturday and stay as they were from then on.
+- **Other kingdoms** (a tab): the ten neighbouring kingdoms, five below and five above ours by number, each with its own record and its latest KvK, also from kingshot.net, read again after every KvK. The tab appears once the first of them is read.
+- **Prep points and the prep ranking** (who scored what, players and alliances of both kingdoms) need MightPulse's paid plan ("Mighty", bought on [api.mightpulse.com](https://api.mightpulse.com) for the Discord account the key belongs to; the key itself stays the same). **There is no switch on the site:** while the plan is active the points block and the *Prep ranking* tab appear, are stored with their KvK, and the points refresh by themselves every five minutes during the prep week; when the plan ends, neither is drawn for new KvKs (players see no message about it, the tab is simply not there) and what is already stored stays with its KvK. **Admin → Settings → Usage** has a line *KvK status* that says which plan the key is on right now (it asks MightPulse when you open the tab) and when the results were last read. Nothing needs to be deployed or changed either way.
+- **Season recap** (a tab, only for a KvK that has one): moderators paste a summary of the season under Admin → **KvK recaps** (table `kvk_recaps`, migration 0037), in English as Markdown; every `## heading` becomes a card, and the other languages follow within a minute. After the merge that brings it, run Maintenance `webhooks` once so new recaps are translated by themselves.
+- A local review without the database: `KVK_RECORD_STORE=memory` (a made-up record with a made-up recap), see `.env.example`.
 
 ## 10. Backups
 

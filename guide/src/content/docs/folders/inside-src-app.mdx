@@ -95,6 +95,7 @@ A `route.ts` file exports a function per HTTP method (`GET`, `POST`) and returns
 | `POST /api/revalidate` | The Maintenance workflow, to refresh the cache | The shared secret |
 | `POST /api/alliances/sync` | The Maintenance workflow, daily | The shared secret |
 | `POST /api/gift-codes/sync` | The Gift codes workflow, hourly | The shared secret |
+| `GET /api/kvk/scores` | The KvK status page, while a prep week runs | Nothing: public game data, answered by the CDN for five minutes |
 | `GET /api/rally-sync/[code]` | An open Rally Sync room page | The room's cookie |
 | `GET /api/rally-sync/[code]/chat` | The room's chat | The room's cookie |
 

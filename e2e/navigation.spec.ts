@@ -23,6 +23,7 @@ test("SITE-04 the menu reaches every section", async ({ page }) => {
   // KvK is a dropdown of its pages.
   const kvkPages = [
     { key: "kvk.menu.prep", path: "/kvk/prep" },
+    { key: "kvk.menu.status", path: "/kvk/status" },
     { key: "kvk.menu.leaders", path: "/kvk/leaders" },
     { key: "kvk.menu.checklist", path: "/kvk/checklist" },
     { key: "kvk.menu.rallySync", path: "/tools/rally-sync" },
