@@ -106,7 +106,7 @@ Without any env vars the site still runs with the bundled English seed content (
    | `KVK_SESSION_SECRET` | step 3 (*Sensitive*, optional) |
    | `SITE_OWNER` | your Discord user id (§ 8.2): the owner is always an administrator |
    | `ALERT_DISCORD_WEBHOOK_URL` | optional: a Discord webhook that receives council alerts (§ 9) (*Sensitive*) |
-   | `MIGHTPULSE_API_KEY` | optional: verifies Governor IDs on the battle feedback form (§ 9) and syncs the alliances on Home (§ 9c) (*Sensitive*) |
+   | `MIGHTPULSE_API_KEY` | optional: verifies Governor IDs on the battle feedback form (§ 9), syncs the alliances on Home (§ 9c) and fills the KvK status page (§ 9d) (*Sensitive*) |
    | `LOG_LEVEL` | optional, `info` (default) or `debug` while investigating a problem |
 
    `SITE_URL` is *not* needed here: only the scripts and the Maintenance workflow use it (step 6).
@@ -387,6 +387,15 @@ One page, owner only, for a daily look at whether the free plans hold. A verdict
 - **Measured elsewhere:** Vercel (Active CPU, ISR writes, data transfer, deployment storage), Supabase (egress, Realtime messages, peak connections) and the AI bill only show on those dashboards; the page links them, and Vercel's Web Analytics (visitors and page views per day) and Speed Insights (how fast the pages felt; § 5). A look once a week is enough, and whenever they e-mail you.
 
 Nothing here changes anything: each line links to the place to act (a settings tab, the Feedback page, the Maintenance runs, Supabase's report or billing).
+
+### 9g. KvK status (`/kvk/status`)
+
+The page fills itself; there is nothing to set up and no admin page. The hourly Gift codes workflow (§ 9d) also asks the site to look up the KvK results; the site looks once a day, and every hour only while it waits for something (a castle result after the battle, a new prep week's pairing, a KvK still without its numbers). After the deploy that brings the page, the first hourly run fills it, and the next few runs add the numbers of the past KvKs, two per run.
+
+- **Results** (every KvK, the other kingdom, who won the prep phase and the castle battle) come from kingshot.net, free and without a key, for the kingdom number of the site settings.
+- **Both kingdoms side by side** (power, players, kills, strongest players and alliances) come from MightPulse with the same `MIGHTPULSE_API_KEY` as before (§ 9), on its free plan. Without the key the page shows the results alone. A KvK's numbers are kept current until its battle Saturday and stay as they were from then on.
+- **Prep points** need MightPulse's paid plan ("Mighty", bought on [api.mightpulse.com](https://api.mightpulse.com) for the Discord account the key belongs to; the key itself stays the same). **There is no switch on the site:** while the plan is active the points block appears on the page, is stored with its KvK and refreshes by itself every five minutes during the prep week; when the plan ends, the block is no longer drawn for new KvKs and the points already stored stay with theirs. Nothing needs to be deployed or changed either way.
+- A local review without the database: `KVK_RECORD_STORE=memory` (a made-up record), see `.env.example`.
 
 ## 10. Backups
 

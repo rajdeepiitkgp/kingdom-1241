@@ -88,6 +88,8 @@ The translation pipeline re-reads a row before saving and steps aside when the E
 | **Exponential backoff** | Translation retries; wrong-password lockouts | Each retry waits twice as long (2, 4, 8 seconds); each lockout lasts twice as long (one hour, doubling up to a day). | [The translation pipeline](/kingdom-1241/languages/the-translation-pipeline/), [locked pages](/kingdom-1241/data-and-security/locked-pages/) |
 | **Rate limiting by window** | Unlocks, sign-ups, chat, lookups | Count attempts per address or browser in a window that starts with the first attempt, and refuse beyond a budget. | [Locked pages](/kingdom-1241/data-and-security/locked-pages/) |
 | **Fail open or fail closed, chosen per case** | The Governor check, the feeds, the locked pages | A helper that is down must not block players (fail open); a secret page with a data problem shows nothing (fail closed). | [When something breaks](/kingdom-1241/shipping/when-something-breaks/) |
+| **The answer as the switch** | Prep points on the KvK status page | A paid API's "not on your plan" is read as an ordinary answer: the block is not drawn, and it comes back by itself when the plan does. | [KvK status](/kingdom-1241/features/kvk-status/) |
+| **A shared cache in front of a live number** | The live prep points | One copy at the CDN for five minutes, so a hundred open pages cost the source one call. | [KvK status](/kingdom-1241/features/kvk-status/) |
 
 ## Hashes, signatures and randomness
 

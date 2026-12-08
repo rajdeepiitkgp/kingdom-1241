@@ -40,7 +40,7 @@ flowchart TB
 | When (UTC) | What | Where it runs |
 | --- | --- | --- |
 | Every 5 minutes | Close Rally Sync rooms nobody has looked at for 30 minutes, or older than a day | The database itself (pg_cron) |
-| Every hour at :23 | Read kingshot.net's gift codes and update Home; take expired codes and announcements off Home | **Gift codes** workflow → the site |
+| Every hour at :23 | Read kingshot.net's gift codes and update Home; take expired codes and announcements off Home; look up the KvK results when a look is due (once a day, hourly while a result is awaited) | **Gift codes** workflow → the site |
 | 03:17 daily | Delete the database's job history older than three days | The database (pg_cron) |
 | 03:29 daily, and after every deployment | Delete old Vercel builds, keeping the live one and the one before it | **Prune deployments** workflow → Vercel |
 | 04:17 Mondays | Encrypted backup of every table and of the content images, kept 90 days | **Maintenance** workflow |
