@@ -44,6 +44,7 @@ const SERVER_ONLY = [
   "lib/config/settings.ts",
   "lib/alliances/sync.ts",
   "lib/gift-codes/sync.ts",
+  "lib/kvk/record/sync.ts",
   "lib/admin/gift-codes-data.ts",
   "lib/admin/usage-data.ts",
   "lib/admin/content-data.ts",

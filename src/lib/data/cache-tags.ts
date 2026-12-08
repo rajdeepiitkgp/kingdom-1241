@@ -18,6 +18,8 @@ export const CACHE_TAGS = {
   heroes: "content:heroes",
   kvk: "content:kvk",
   retro: "content:kvk_retro",
+  /** The KvK status page (app_config "kvk_record", written by the hourly run when something changed). */
+  kvkRecord: "content:kvk_record",
   /** The owner's settings (app_config), e.g. the Rally Sync limits a room page shows. */
   config: "config:app_config",
 } as const;
@@ -26,6 +28,7 @@ export type CacheTag = (typeof CACHE_TAGS)[keyof typeof CACHE_TAGS];
 
 const GUIDE_PAGES = "/[locale]/guides/[slug]";
 const ALLIANCE_PAGES = "/[locale]/alliances/[tag]";
+const KVK_MATCH_PAGES = "/[locale]/kvk/status/[number]";
 
 /**
  * Routes whose pages must be expired by path as well as by tag. The guide
@@ -37,12 +40,16 @@ const ALLIANCE_PAGES = "/[locale]/alliances/[tag]";
  */
 export function routesForTag(tag: CacheTag): string[] {
   switch (tag) {
-    case CACHE_TAGS.all:
     case CACHE_TAGS.guides:
     case CACHE_TAGS.alliances:
       return [GUIDE_PAGES, ALLIANCE_PAGES];
+    case CACHE_TAGS.all:
+      return [GUIDE_PAGES, ALLIANCE_PAGES, KVK_MATCH_PAGES];
     case CACHE_TAGS.events:
       return [GUIDE_PAGES];
+    // A new pairing is a new address.
+    case CACHE_TAGS.kvkRecord:
+      return [KVK_MATCH_PAGES];
     default:
       return [];
   }

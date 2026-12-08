@@ -1,11 +1,12 @@
 // Copyright (c) 2026 Rajdeep Biswas. All rights reserved. Not open source: no copying, reuse or AI re-creation; see LICENSE.
-import { revalidateTag } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { NextResponse } from "next/server";
 import { isAuthorized } from "@/lib/api-auth";
 import { readConfig, writeConfig } from "@/lib/config/app-config";
 import { expiryWindow } from "@/lib/content/expiry";
-import { CACHE_TAGS } from "@/lib/data";
+import { CACHE_TAGS, routesForTag } from "@/lib/data";
 import { syncGiftCodes } from "@/lib/gift-codes/sync";
+import { syncKvkRecord } from "@/lib/kvk/record/sync";
 import { createLogger, requestId } from "@/lib/log";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseAdminConfigured } from "@/lib/supabase/env";
@@ -25,6 +26,10 @@ import { isSupabaseAdminConfigured } from "@/lib/supabase/env";
  * "content"), so without it an expired text would stay up to a day. GitHub
  * runs the hourly schedule when it can (often hours apart), so the look
  * starts where the previous one ended (app_config `last_expiry_check`).
+ *
+ * It also asks the KvK status sync (src/lib/kvk/record/sync.ts), which looks
+ * at kingshot.net and MightPulse only when a look is due (once a day, hourly
+ * while a pairing or a result is awaited) and never fails this run.
  */
 
 const log = createLogger("gift-codes");
@@ -42,7 +47,12 @@ export async function POST(request: Request) {
   const expired = await expiredRecently(reqId);
   if (expired.announcements) revalidateTag(CACHE_TAGS.announcements, { expire: 0 });
   if (expired.giftCodes || (result.status === "synced" && result.changed)) revalidateTag(CACHE_TAGS.giftCodes, { expire: 0 });
-  if (result.status === "synced") return reply({ ok: true, ...result, expired });
+  const kvkRecord = await syncKvkRecord().catch(() => ({ status: "unavailable" as const }));
+  if (kvkRecord.status === "synced" && kvkRecord.changed) {
+    revalidateTag(CACHE_TAGS.kvkRecord, { expire: 0 });
+    for (const route of routesForTag(CACHE_TAGS.kvkRecord)) revalidatePath(route, "page");
+  }
+  if (result.status === "synced") return reply({ ok: true, ...result, expired, kvkRecord: kvkRecord.status });
   const quiet = result.status === "unavailable" && !result.stale;
   log.warn("Gift-code check did not run", { reqId, status: result.status, quiet });
   return reply({ ok: false, ...result }, quiet ? 200 : 503);

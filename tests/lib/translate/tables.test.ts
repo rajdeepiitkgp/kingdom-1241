@@ -60,13 +60,18 @@ describe("cacheTagForTable", () => {
 describe("routesForTag", () => {
   const guidePages = "/[locale]/guides/[slug]";
   const alliancePages = "/[locale]/alliances/[tag]";
+  const kvkMatchPages = "/[locale]/kvk/status/[number]";
 
   it("expires the guide and alliance pages by route whenever what they show changes", () => {
     expect(routesForTag(cacheTagForTable("guides")!)).toEqual([guidePages, alliancePages]);
     expect(routesForTag(cacheTagForTable("guide_sections")!)).toEqual([guidePages, alliancePages]);
     expect(routesForTag(cacheTagForTable("alliances")!)).toEqual([guidePages, alliancePages]);
     expect(routesForTag(cacheTagForTable("events")!)).toEqual([guidePages]);
-    expect(routesForTag(CACHE_TAGS.all)).toEqual([guidePages, alliancePages]);
+    expect(routesForTag(CACHE_TAGS.all)).toEqual([guidePages, alliancePages, kvkMatchPages]);
+  });
+
+  it("expires each KvK's page by route when the record changes: a new KvK is a new address", () => {
+    expect(routesForTag(CACHE_TAGS.kvkRecord)).toEqual([kvkMatchPages]);
   });
 
   it("leaves the static pages to their tags", () => {

@@ -40,6 +40,9 @@ const OFFLINE_ENV: Record<string, string> = {
   JOINER_STORE: "memory",
   // The council's prep buff days follow the template in the suite (KVK-11), whatever a local review set.
   PREP_SCHEDULE_LOCAL: "",
+  // The KvK status page shows a made-up record (REC-01…), whatever a local review pasted.
+  KVK_RECORD_STORE: "memory",
+  KVK_RECORD_LOCAL: "",
   // Plain http://localhost: WebKit refuses the Secure flag there (secure-cookies.ts; Vercel ignores this).
   E2E_HTTP_COOKIES: "1",
   LOG_LEVEL: "warn",

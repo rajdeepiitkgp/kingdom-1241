@@ -1,9 +1,12 @@
 import { cacheLife, cacheTag } from "next/cache";
 import { buildSeedContent, SEED_LANGUAGES, SEED_SETTINGS } from "@/content/seed";
+import { readConfig } from "@/lib/config/app-config";
 import { giftCodeState } from "@/lib/gift-codes/sync-plan";
 import { uiTextsFor } from "@/lib/i18n/dictionary";
 import { getLanguageInfo, type SiteLanguage } from "@/lib/i18n/languages";
 import { forLocale } from "@/lib/i18n/localized";
+import { demoKvkRecord, kvkRecordMemory, localKvkRecord } from "@/lib/kvk/record/demo";
+import { type KvkMatchView, type KvkOverview, type KvkRecord, matchViewOf, overviewOf, parseKvkRecordState } from "@/lib/kvk/record/state";
 import { createLogger } from "@/lib/log";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseAdminConfigured, isSupabaseConfigured } from "@/lib/supabase/env";
@@ -429,6 +432,46 @@ async function loadActiveKvkPlan(): Promise<KvkPlanWithSecret | null> {
     retrySoon();
     return null;
   }
+}
+
+/**
+ * The KvK record as the hourly run last stored it in app_config: public game
+ * data. null when nothing is stored yet or on any problem (the pages then say
+ * so; there is no seed, results are never made up). Not cached itself: the
+ * two loaders below each keep only what their page shows.
+ */
+async function loadKvkRecord(): Promise<KvkRecord | null> {
+  const local = localKvkRecord();
+  if (local) return local;
+  if (kvkRecordMemory()) return demoKvkRecord(SEED_SETTINGS.kingdomNumber);
+  if (!isSupabaseAdminConfigured()) return null;
+  try {
+    return parseKvkRecordState(await readConfig(createAdminClient(), "kvk_record")).record;
+  } catch (error) {
+    log.warn("Failed to load the KvK record", { error });
+    retrySoon();
+    return null;
+  }
+}
+
+/** The KvK status page: every pairing, and the newest one's snapshot of both kingdoms. */
+export async function getKvkOverview(): Promise<KvkOverview | null> {
+  "use cache";
+  cacheLife("content");
+  cacheTag(CACHE_TAGS.all, CACHE_TAGS.kvkRecord);
+
+  const record = await loadKvkRecord();
+  return record ? overviewOf(record) : null;
+}
+
+/** One KvK's page: that pairing and its snapshot; null for a number the kingdom never played. */
+export async function getKvkMatch(number: number): Promise<KvkMatchView | null> {
+  "use cache";
+  cacheLife("content");
+  cacheTag(CACHE_TAGS.all, CACHE_TAGS.kvkRecord);
+
+  const record = await loadKvkRecord();
+  return record ? matchViewOf(record, number) : null;
 }
 
 /**

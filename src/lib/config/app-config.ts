@@ -22,7 +22,9 @@ export type ConfigKey =
   /** The ministry sign-ups: which rounds are open and the deadline of each buff day (set by moderators on /admin/ministry). */
   | "ministry"
   /** The joiner survey: per battle plan, whether it is open and which heroes it asks about (set by moderators on /admin/joiners). */
-  | "joiner_survey";
+  | "joiner_survey"
+  /** The KvK status page: the kingdom's pairings from kingshot.net and both kingdoms' numbers from MightPulse (src/lib/kvk/record). */
+  | "kvk_record";
 
 /** The stored value, or null when there is none. Errors (a missing table included) are thrown for the caller to judge. */
 export async function readConfig(supabase: SupabaseClient, key: ConfigKey): Promise<unknown> {
