@@ -127,7 +127,13 @@ The language's own marks are not a hand-written table. `numberSeparators` asks t
 A single mark followed by exactly three digits could be either. Everything else can be read without knowing the language. Narrowing a fuzzy problem down to its one ambiguous case, and using outside knowledge only there, is a good habit for any parser.
 </Aside>
 
+## The page's guide
+
+The page has a "?" like every finished page ([Guided tours](/kingdom-1241/features/guided-tours/)). Its seven steps follow the page from top to bottom: the way to Rally Sync, then each calculator in three steps: what it is for (the card's heading), what you type (the inputs) and what it tells you (the result). The markers sit on those three parts of each card (`tools-refill`, `tools-refill-inputs`, `tools-refill-result` and the same for the pack), not on the whole card: on a phone a card is taller than the screen, and a lit area that doesn't fit shows nothing.
+
 ## Where to look in the code
+
+- <CodeLink path="src/lib/tour/tools.ts" />: the page's tour.
 
 - <CodeLink path="src/app/[locale]/tools/page.tsx" />: the page: three cards.
 - <CodeLink path="src/lib/tools/rally-refill.ts" />: `calculateRefill`, the presets and `largestRemainderRound`.
