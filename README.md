@@ -25,7 +25,7 @@ npm run dev
 
 ```
 src/
-  app/[locale]/           pages: / (home), /events, /rules, /guides, /guides/[slug], /alliances/[tag], /transfers, /kvk, /kvk/prep, /kvk/status, /kvk/status/[number], /kvk/ministry, /kvk/joiners, /kvk/feedback, /kvk/leaders, /kvk/checklist, /tools, /tools/rally-sync, /tools/rally-sync/[code]
+  app/[locale]/           pages: / (home), /events, /rules, /guides, /guides/[slug], /alliances/[tag], /transfers, /privacy, /kvk, /kvk/prep, /kvk/status, /kvk/status/[number], /kvk/ministry, /kvk/joiners, /kvk/feedback, /kvk/leaders, /kvk/checklist, /tools, /tools/rally-sync, /tools/rally-sync/[code]
   app/[locale]/admin/     council area (Discord sign-in): overview, battle-plan editor, announcements, events, rules, guides with their alliance sections, alliance pages, transfers, feedback results (paged, print view, CSV export), Rally Sync rooms, gift codes, users, the owner's settings, each with its own "Page guide"; English only
   app/auth/callback       finishes the Discord sign-in (code → session cookies)
   app/api/translate       Supabase webhook → translation provider → writes translations back, refreshes cache

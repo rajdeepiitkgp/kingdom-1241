@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { format, type Dictionary } from "@/lib/i18n/dictionary";
 import { AdminEntry } from "./AdminEntry";
 
@@ -7,6 +8,7 @@ export function Footer({
   joinLabel,
   createdBy,
   adminHref,
+  privacyHref,
 }: {
   dict: Dictionary;
   discordUrl: string | null;
@@ -14,6 +16,8 @@ export function Footer({
   createdBy: string | null;
   /** Link to the council's admin area (login required). */
   adminHref: string;
+  /** The privacy page in the visitor's language. */
+  privacyHref: string;
 }) {
   return (
     <footer className="mx-auto mt-16 max-w-6xl px-4 pb-8 text-center text-sm text-ink-muted print:hidden">
@@ -30,6 +34,11 @@ export function Footer({
             {joinLabel}
           </a>
         )}
+        <p className="mt-4 text-xs font-bold">
+          <Link href={privacyHref} className="underline decoration-line underline-offset-4 hover:text-ink">
+            {dict["footer.privacy"]}
+          </Link>
+        </p>
         <AdminEntry
           variant="footer"
           href={adminHref}

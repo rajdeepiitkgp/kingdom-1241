@@ -209,6 +209,8 @@ export interface TransfersInput {
   contact: string;
   /** A separate invite on the transfers page; null = the kingdom's Discord. */
   transferDiscordUrl: string | null;
+  /** The invite the privacy page offers for questions; null = the kingdom's Discord. */
+  privacyDiscordUrl: string | null;
 }
 
 /** The highest kingdom number the form takes. */
@@ -295,10 +297,12 @@ export function parseTransfersForm(fd: FormData): FormResult<TransfersInput> {
   if (discordUrl === undefined) errors.discordUrl = "Paste a Discord invite link, such as https://discord.gg/abc123, or leave it empty.";
   const transferDiscordUrl = discordInvite(textField(fd, "transferDiscordUrl"));
   if (transferDiscordUrl === undefined) errors.transferDiscordUrl = "Paste a Discord invite link, such as https://discord.gg/abc123, or leave it empty.";
+  const privacyDiscordUrl = discordInvite(textField(fd, "privacyDiscordUrl"));
+  if (privacyDiscordUrl === undefined) errors.privacyDiscordUrl = "Paste a Discord invite link, such as https://discord.gg/abc123, or leave it empty.";
   const open = boolField(fd, "open");
   const terms = parseTerms(fd, errors);
   const info = transferText(fd, "info", TRANSFER_INFO_MAX, errors);
   const contact = transferText(fd, "contact", TRANSFER_CONTACT_MAX, errors);
   if (Object.keys(errors).length > 0) return { ok: false, errors };
-  return { ok: true, value: { discordUrl: discordUrl ?? null, open, terms, info, contact, transferDiscordUrl: transferDiscordUrl ?? null } };
+  return { ok: true, value: { discordUrl: discordUrl ?? null, open, terms, info, contact, transferDiscordUrl: transferDiscordUrl ?? null, privacyDiscordUrl: privacyDiscordUrl ?? null } };
 }

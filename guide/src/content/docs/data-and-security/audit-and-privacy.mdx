@@ -109,12 +109,22 @@ The owner wanted to know whether players use the site. Vercel Web Analytics coun
 
 `trackedEvent` in `src/lib/analytics.ts` decides, in the browser, whether an event is sent at all. It sends nothing from a browser that carries the council's marker cookie, so the council's own visits never count as players. It also sends nothing where Vercel's `va-disable` flag is set, which the daily live check sets on its test devices. The scripts are drawn on Vercel only, because anywhere else they would answer 404.
 
+## Telling players: the privacy page
+
+Everything above is also said to players, in plain words, on `/privacy` (a link in every page's footer): what the browser remembers, what the forms ask for and who sees it, how visits are counted, which services receive what, how long each kind of answer is kept, and whom to ask to have something removed. The site sets no advertising or tracking cookie and stores nothing on a device that the visitor didn't ask for, so it shows no cookie pop-up; the page is the part of the European rules that does apply to it, the duty to say what is collected.
+
+Two rules of its own:
+
+- **Every sentence states what the code does.** "Joiner survey answers: 30 days after the battle" is `KEEP_ANSWERS`; "without names or Governor IDs" is the column list the AI step reads. A changed retention period or a new form changes the page in the same pull request.
+- **It names no person.** The contact is "a moderator in the game or on Discord". The button under it opens the invite administrators set for this page alone (`privacy_discord_url` in `site_settings`, on the Discord & transfers admin page), else the kingdom's Discord, else there is no button. A separate server keeps removal requests out of the kingdom's chat; the form's hint reminds the administrator that an invite shows who made it.
+
 ## Not for search engines
 
 The site is for one kingdom. `robots.ts` tells every crawler to stay out of every path, and the root layout adds a robots meta tag with `index: false, follow: false`. This is a polite request, not a lock. Anything that must stay secret is behind a password; noindex only keeps the public pages out of search results.
 
 ## Where to look in the code
 
+- <CodeLink path="src/app/[locale]/privacy/page.tsx" />: the privacy page; its texts are the `privacy.*` interface strings.
 - <CodeLink path="src/lib/admin/audit.ts" />: `audit`, `systemAudit`, `recentAudit`. About seventy lines.
 - <CodeLink path="supabase/migrations/0003_admin_auth.sql" />: the `audit_log` table with its comments.
 - <CodeLink path="src/lib/log.ts" />: the logger, `serializeError` and `requestId`.

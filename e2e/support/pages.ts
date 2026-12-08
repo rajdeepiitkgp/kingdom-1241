@@ -18,6 +18,7 @@ export const PUBLIC_PAGES: ReadonlyArray<{ route: string; path: string }> = [
   { route: "/guides/[slug]", path: `/guides/${SEED_GUIDE}` },
   { route: "/alliances/[tag]", path: `/alliances/${encodeURIComponent(SEED_ALLIANCE)}` },
   { route: "/transfers", path: "/transfers" },
+  { route: "/privacy", path: "/privacy" },
   { route: "/tools", path: "/tools" },
   { route: "/tools/rally-sync", path: "/tools/rally-sync" },
   { route: "/tools/rally-sync/[code]", path: "/tools/rally-sync/TEST23" },

@@ -51,6 +51,7 @@ A community website for Kingshot Kingdom 1241, inspired by 1424.win. Free to hos
 
 - The battle plan is locked behind one shared password, so enemy kingdoms can't read it. Admins can change it at any time, for example after each KvK or if it leaks.
 - The whole site is hidden from search engines; players find it only through the shared link.
+- A privacy page, linked from every footer, says in plain words what the site keeps, for how long and whom to ask to have it removed. No cookie pop-up: the site uses no advertising or tracking cookies.
 
 ## Look and feel
 

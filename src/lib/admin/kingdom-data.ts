@@ -76,6 +76,8 @@ export interface AdminTransfers {
   contact: TransferText;
   /** The transfers page's own invite; null = the kingdom's. */
   transferDiscordUrl: string | null;
+  /** The privacy page's contact invite; null = the kingdom's. */
+  privacyDiscordUrl: string | null;
 }
 
 /** The kingdom's Discord and the transfer section (rows of `site_settings`); null when the database can't be read. */
@@ -85,7 +87,7 @@ export async function getTransfersForEditing(defaults: { open: boolean; info: Lo
   const { data, error } = await createAdminClient()
     .from("site_settings")
     .select("*")
-    .in("key", ["discord_invite_url", "transfers_open", "transfer_terms", "transfer_info", "transfer_contact", "transfer_discord_url"]);
+    .in("key", ["discord_invite_url", "transfers_open", "transfer_terms", "transfer_info", "transfer_contact", "transfer_discord_url", "privacy_discord_url"]);
   if (error) {
     log.error("Reading the transfer settings failed", { error: error.message, code: error.code });
     return null;
@@ -107,5 +109,6 @@ export async function getTransfersForEditing(defaults: { open: boolean; info: Lo
     info: text("transfer_info", defaults.info),
     contact: text("transfer_contact", defaults.contact),
     transferDiscordUrl: link("transfer_discord_url"),
+    privacyDiscordUrl: link("privacy_discord_url"),
   };
 }

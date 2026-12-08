@@ -96,6 +96,24 @@ export function TransfersForm({
         <input id="discordUrl" name="discordUrl" className="input" defaultValue={transfers.discordUrl ?? ""} placeholder="https://discord.gg/…" dir="ltr" inputMode="url" />
       </Field>
 
+      <Field
+        label="Discord invite for privacy questions (optional)"
+        htmlFor="privacyDiscordUrl"
+        error={errors.privacyDiscordUrl}
+        tour="privacy-discord"
+        hint="The button on the Privacy page, where players ask what the site keeps about them or to have it removed: a small server that only exists for that. Empty: the kingdom Discord above; with neither, no button. An invite shows who made it, and one that expires stops working here: make one that never expires, and paste a new one when it changes."
+      >
+        <input
+          id="privacyDiscordUrl"
+          name="privacyDiscordUrl"
+          className="input"
+          defaultValue={transfers.privacyDiscordUrl ?? ""}
+          placeholder="https://discord.gg/…"
+          dir="ltr"
+          inputMode="url"
+        />
+      </Field>
+
       <h3 className="border-t border-line pt-5 text-base font-black text-ink">Transfers</h3>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Transfers" data-tour="transfers-switch">

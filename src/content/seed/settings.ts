@@ -20,5 +20,6 @@ export const SEED_SETTINGS: SiteSettings = {
   // The game's numbers for each window; the admins fill them in.
   transferTerms: NO_TRANSFER_TERMS,
   transferDiscordUrl: null,
+  privacyDiscordUrl: null,
   createdBy: "Rudy",
 };

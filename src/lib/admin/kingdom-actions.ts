@@ -90,6 +90,7 @@ export async function saveTransfers(_previous: ActionState, formData: FormData):
       // An empty link is stored as "" (the column is not null); the site reads it as none.
       { key: "discord_invite_url", value: input.discordUrl ?? "" },
       { key: "transfer_discord_url", value: input.transferDiscordUrl ?? "" },
+      { key: "privacy_discord_url", value: input.privacyDiscordUrl ?? "" },
     ],
     { onConflict: "key" },
   );
@@ -101,6 +102,7 @@ export async function saveTransfers(_previous: ActionState, formData: FormData):
     terms: hasTransferTerms(input.terms),
     kingdomDiscord: Boolean(input.discordUrl),
     transferDiscord: Boolean(input.transferDiscordUrl),
+    privacyDiscord: Boolean(input.privacyDiscordUrl),
   });
   updateTag(CACHE_TAGS.settings);
   revalidatePath(adminPath(locale, "/transfers"));
