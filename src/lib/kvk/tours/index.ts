@@ -8,6 +8,7 @@ import { KVK_LEADERS_TOUR } from "./leaders";
 import { KVK_MINISTRY_TOUR } from "./ministry";
 import { KVK_PLAN_TOUR } from "./plan";
 import { KVK_PREP_TOUR } from "./prep";
+import { KVK_STATUS_TOUR } from "./status";
 
 /** All KvK tours together, for the tests; a page imports its own tour's file. */
 export const KVK_TOURS = {
@@ -15,6 +16,7 @@ export const KVK_TOURS = {
   leaders: KVK_LEADERS_TOUR,
   checklist: KVK_CHECKLIST_TOUR,
   prep: KVK_PREP_TOUR,
+  status: KVK_STATUS_TOUR,
   ministry: KVK_MINISTRY_TOUR,
   joiners: KVK_JOINERS_TOUR,
   feedback: KVK_FEEDBACK_TOUR,

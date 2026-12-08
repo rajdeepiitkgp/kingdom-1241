@@ -34,6 +34,7 @@ export const NAV_ITEMS: NavItem[] = [
     // The prep days are public; every other page has its own password. The battle plan's feedback form lives under /kvk too.
     children: [
       { href: "/kvk/prep", labelKey: "kvk.menu.prep", hintKey: "kvk.menu.prepHint" },
+      { href: "/kvk/status", labelKey: "kvk.menu.status", hintKey: "kvk.menu.statusHint" },
       { href: "/kvk/ministry", labelKey: "kvk.menu.ministry", hintKey: "kvk.menu.ministryHint" },
       { href: "/kvk/joiners", labelKey: "kvk.menu.joiners", hintKey: "kvk.menu.joinersHint" },
       { href: "/kvk", labelKey: "kvk.tab.plan", hintKey: "kvk.menu.planHint" },
