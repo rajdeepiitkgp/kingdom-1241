@@ -3877,11 +3877,11 @@ export const UI_STRINGS = {
     ar: "المجموعات التي أعدّها المجلس لهذه المعركة: كل بطاقة هي حشد أو حامية مع اللاعبين المنضمين إليها، ونسبة القوات المطلوبة لها إن حدّدها المجلس. أعداد القوات أو النسب المكتوبة بجانب اسم هي ما يرسله ذلك اللاعب بدلًا منها. الحسابات التي أجبت عنها على هذا الجهاز مميّزة، ويمكن أن تكون في أكثر من مجموعة. قد ينقل المجلس اللاعبين لاحقًا، فتحقق مرة أخرى قبل المعركة.",
   },
   "tour.groups.find.body": {
-    en: "Pick one group, only rallies or garrisons, or one battle team: only those cards stay. A name typed above narrows the cards too. With many groups the cards start closed; tap one to open it.",
-    de: "Wähle eine Gruppe, nur Rallys oder Garnisonen oder ein Kampfteam: Nur diese Karten bleiben stehen. Ein oben eingegebener Name grenzt die Karten ebenfalls ein. Bei vielen Gruppen sind die Karten zunächst geschlossen; tippe auf eine, um sie zu öffnen.",
-    ko: "조 하나, 집결 또는 수비만, 혹은 전투 팀 하나를 고르면 해당 카드만 남습니다. 위에 입력한 이름으로도 카드가 좁혀집니다. 조가 많으면 카드가 닫힌 채로 시작하니, 카드를 눌러 여세요.",
-    pl: "Wybierz jedną grupę, same rajdy lub garnizony albo jedną drużynę bitewną: zostaną tylko te karty. Nazwa wpisana wyżej też zawęża karty. Przy wielu grupach karty są na początku zamknięte; stuknij kartę, aby ją otworzyć.",
-    ar: "اختر مجموعة واحدة، أو الحشود فقط أو الحاميات فقط، أو فريق معركة واحدًا: تبقى تلك البطاقات فقط. الاسم المكتوب في الأعلى يضيّق البطاقات أيضًا. عند كثرة المجموعات تبدأ البطاقات مغلقة؛ اضغط على بطاقة لفتحها.",
+    en: "Pick one group, only rallies or garrisons, or one battle team: only those cards stay. A name typed above narrows the cards too. The cards start closed; tap one to open it.",
+    de: "Wähle eine Gruppe, nur Rallys oder Garnisonen oder ein Kampfteam: Nur diese Karten bleiben stehen. Ein oben eingegebener Name grenzt die Karten ebenfalls ein. Die Karten sind zunächst geschlossen; tippe auf eine, um sie zu öffnen.",
+    ko: "조 하나, 집결 또는 수비만, 혹은 전투 팀 하나를 고르면 해당 카드만 남습니다. 위에 입력한 이름으로도 카드가 좁혀집니다. 카드는 닫힌 채로 시작하니, 카드를 눌러 여세요.",
+    pl: "Wybierz jedną grupę, same rajdy lub garnizony albo jedną drużynę bitewną: zostaną tylko te karty. Nazwa wpisana wyżej też zawęża karty. Karty są na początku zamknięte; stuknij kartę, aby ją otworzyć.",
+    ar: "اختر مجموعة واحدة، أو الحشود فقط أو الحاميات فقط، أو فريق معركة واحدًا: تبقى تلك البطاقات فقط. الاسم المكتوب في الأعلى يضيّق البطاقات أيضًا. تبدأ البطاقات مغلقة؛ اضغط على بطاقة لفتحها.",
   },
   "tour.groups.mine.body": {
     en: "Type your name here. You get one card with every group you are in: rally or garrison, whether you are a reserve, the troops to send for the attack and for the defence, and the hero to put first. Accounts you answered the survey for on this device show by themselves.",
