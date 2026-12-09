@@ -125,15 +125,18 @@ h1#_top {
 .qa__answer {
   padding: 0.25rem 1rem 0.75rem;
 }
-.qa__answer::before {
-  content: "A good answer";
-  display: block;
+.qa__label {
   margin-top: 0.5rem;
+  margin-bottom: 0;
   font-size: var(--sl-text-xs);
   font-weight: 800;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--sl-color-gray-3);
+}
+/* The answer follows its label closely, as when the label was a ::before (Starlight spaces paragraphs 1rem apart). */
+.sl-markdown-content .qa__label + * {
+  margin-top: 0.25rem;
 }
 
 /* ---- Links to the code -------------------------------------------------- */
