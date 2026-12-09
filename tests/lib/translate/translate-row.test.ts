@@ -5,9 +5,9 @@ import { columnHashes, encodeColumnHashes, sourceHash } from "@/lib/translate/ha
 // Mock Gemini: pretend-translate by prefixing the locale.
 const fakeTranslate = async (fields: Record<string, string>, locale: string) =>
   Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, `[${locale}] ${v}`]));
-const translateFields = vi.fn<(fields: Record<string, string>, locale: string, options?: { htmlFields?: string[] }) => Promise<Record<string, string>>>(fakeTranslate);
+const translateFields = vi.fn<(fields: Record<string, string>, locale: string, options?: { htmlFields?: string[]; usage?: unknown }) => Promise<Record<string, string>>>(fakeTranslate);
 vi.mock("@/lib/translate/provider", () => ({
-  translateFields: (fields: Record<string, string>, locale: string, options?: { htmlFields?: string[] }) => translateFields(fields, locale, options),
+  translateFields: (fields: Record<string, string>, locale: string, options?: { htmlFields?: string[]; usage?: unknown }) => translateFields(fields, locale, options),
   withRetry: <T>(fn: () => Promise<T>) => fn(),
 }));
 
@@ -106,10 +106,13 @@ describe("translateRows", () => {
     };
     const { client, updates } = fakeSupabase(rows);
 
-    const first = await translateRows(client, "events", [rows.a], ["de", "pl"]);
+    const METER = { requests: 0, inputTokens: 0, outputTokens: 0 };
+    const first = await translateRows(client, "events", [rows.a], ["de", "pl"], { usage: METER });
     expect(first[0].skipped).toBe(false);
     expect(first[0].translated.sort()).toEqual(["de", "pl"]);
     expect(translateFields).toHaveBeenCalledTimes(2); // one request per language, both fields batched
+    // The caller's meter travels with every request, so the provider can add its tokens to this run.
+    for (const call of translateFields.mock.calls) expect(call[2]).toMatchObject({ usage: METER });
     expect(rows.a.name).toEqual({ en: "Bear Hunt", de: "[de] Bear Hunt", pl: "[pl] Bear Hunt" });
     expect(rows.a.source_hash).toBe(encodeColumnHashes(columnHashes({ name: "Bear Hunt", summary: "Rally the bear." })));
 

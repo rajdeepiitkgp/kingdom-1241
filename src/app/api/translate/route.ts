@@ -7,9 +7,11 @@ import type { CacheTag } from "@/lib/data/cache-tags";
 import { createLogger, elapsedMs, requestId, type Logger } from "@/lib/log";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseAdminConfigured } from "@/lib/supabase/env";
-import { isTranslationConfigured, translationProvider } from "@/lib/translate/provider";
+import { isTranslationConfigured, translationProvider, translationProviderLabel } from "@/lib/translate/provider";
 import { getTranslatableTable } from "@/lib/translate/tables";
 import { getEnabledLocalesForTranslation, translateRow, translateRows, type TranslateRowResult } from "@/lib/translate/translate-row";
+import { newMeter } from "@/lib/usage/ai-runs";
+import { recordAiRun } from "@/lib/usage/ai-store";
 
 /**
  * POST /api/translate
@@ -114,10 +116,12 @@ export async function POST(request: Request) {
   }
 
   after(async () => {
+    // What this call's requests took, for the owner's Usage tab: noted also when the run failed part-way, since the tokens were spent.
+    const usage = newMeter();
     try {
       const supabase = createAdminClient();
       const locales = await getEnabledLocalesForTranslation(supabase);
-      const options = { force: payload.force, log: (message: string) => log.debug(message) };
+      const options = { force: payload.force, log: (message: string) => log.debug(message), usage };
       let results: TranslateRowResult[];
 
       if (table === "site_settings" && !id) {
@@ -141,6 +145,9 @@ export async function POST(request: Request) {
         ms: elapsedMs(started),
         translated: results.filter((r) => !r.skipped).length,
         skipped: results.filter((r) => r.skipped).map((r) => r.reason ?? "?"),
+        requests: usage.requests,
+        inputTokens: usage.inputTokens,
+        outputTokens: usage.outputTokens,
       });
       // The table's tag reaches every page that shows the row (each loader tags itself with it);
       // expiring `all` here as well rebuilt the whole site in every language per translated row.
@@ -148,6 +155,8 @@ export async function POST(request: Request) {
     } catch (error) {
       log.error("Translation failed", { table, id: id ?? "*", ms: elapsedMs(started), error });
       revalidate(tag, log);
+    } finally {
+      if (usage.requests > 0) await recordAiRun(createAdminClient(), { job: "webhook", model: await translationProviderLabel(), target: table, ...usage });
     }
   });
 

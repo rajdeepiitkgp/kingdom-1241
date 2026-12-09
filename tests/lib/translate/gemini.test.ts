@@ -31,6 +31,16 @@ describe("Gemini provider", () => {
     expect(call.contents).toContain("Hello");
   });
 
+  it("adds each answered request and its tokens to the run's meter", async () => {
+    const { translateFields } = await import("@/lib/translate/gemini");
+    const usage = { requests: 0, inputTokens: 0, outputTokens: 0 };
+    generateContent.mockResolvedValue({ text: JSON.stringify({ title: "Hallo" }), usageMetadata: { promptTokenCount: 800, candidatesTokenCount: 40 } });
+    await translateFields({ title: "Hello" }, "de", { usage });
+    generateContent.mockResolvedValue({ text: JSON.stringify({ title: "Hallo" }) });
+    await translateFields({ title: "Hello" }, "de", { usage });
+    expect(usage).toEqual({ requests: 2, inputTokens: 800, outputTokens: 40 });
+  });
+
   it("answers an empty map without a request and refuses an empty response", async () => {
     const { translateFields } = await import("@/lib/translate/gemini");
     expect(await translateFields({}, "de")).toEqual({});

@@ -10,7 +10,7 @@ import { getDictionary } from "@/lib/i18n/get-dictionary";
 import { type Localized, pick } from "@/lib/i18n/localized";
 import { elapsedMs, type Logger } from "@/lib/log";
 import { getTranslationSettings } from "@/lib/config/settings";
-import { retroAiConfigured } from "@/lib/retro/ai";
+import { retroAiConfigured, retroAiLabel } from "@/lib/retro/ai";
 import { PAUSED_MESSAGE } from "@/lib/translate/pause";
 import { translateAndAnalyse, translateResponses } from "@/lib/retro/analyse";
 import type { AnalysisContext } from "@/lib/retro/analysis";
@@ -18,6 +18,7 @@ import { RATING_QUESTIONS, TEXT_PROMPTS } from "@/lib/retro/questions";
 import { parseResultsView, resultsQuery } from "@/lib/retro/results-view";
 import { openAfterRetentionProblem, shorterRetentionProblem } from "@/lib/retro/retention";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { recordAiRun } from "@/lib/usage/ai-store";
 import { actionLogger, denied, failed, invalid } from "./action-helpers";
 import type { ActionState } from "./action-state";
 import { audit } from "./audit";
@@ -225,6 +226,7 @@ export async function translateRetrospective(_previous: ActionState, formData: F
       elapsedMs: elapsedMs(started),
       summary: `${result.translated.size} responses translated`,
     });
+    await recordAiRun(createAdminClient(), { job: "feedback_translate", model: retroAiLabel(), ...result.usage });
     revalidatePath(resultsPath(locale, planId));
     const failures = result.translationFailures > 0 ? ` ${result.translationFailures} could not be translated; try again later.` : "";
     return { status: "saved", message: `Translated ${result.translated.size} response${result.translated.size === 1 ? "" : "s"}.${failures}` };
@@ -274,6 +276,7 @@ export async function analyseRetrospective(_previous: ActionState, formData: For
       elapsedMs: elapsedMs(started),
       summary: `${result.analysed} responses analysed, ${result.translated} translated`,
     });
+    await recordAiRun(createAdminClient(), { job: "feedback_summary", model: retroAiLabel(), ...result.usage });
     revalidatePath(resultsPath(locale, planId));
     const failures = result.translationFailures > 0 ? `; ${result.translationFailures} could not be translated and were read as written` : "";
     return {

@@ -19,7 +19,7 @@ loadEnv();
 const args = parseArgs(process.argv.slice(2));
 
 async function main() {
-  const [{ createAdminClient }, { TRANSLATABLE_TABLES }, { getEnabledLocalesForTranslation, translateRows }, provider, { getTranslationSettings }, { readAll }] =
+  const [{ createAdminClient }, { TRANSLATABLE_TABLES }, { getEnabledLocalesForTranslation, translateRows }, provider, { getTranslationSettings }, { readAll }, { newMeter }, { recordAiRun }] =
     await Promise.all([
       import("@/lib/supabase/admin"),
       import("@/lib/translate/tables"),
@@ -27,6 +27,8 @@ async function main() {
       import("@/lib/translate/provider"),
       import("@/lib/config/settings"),
       import("@/lib/supabase/read-all"),
+      import("@/lib/usage/ai-runs"),
+      import("@/lib/usage/ai-store"),
     ]);
 
   // Fail safe: `--dry-run=true` or `--dry-run 1` must not start a real, paid run.
@@ -51,32 +53,38 @@ async function main() {
   let translatedRows = 0;
   let skipped = 0;
   let failed = 0;
+  // The requests and tokens of this run, printed below and noted for the owner's Usage tab.
+  const usage = newMeter();
 
-  for (const table of tables) {
-    const primaryKey = TRANSLATABLE_TABLES.find((t) => t.table === table)?.primaryKey ?? "id";
-    const data = await readAll<Record<string, unknown>>((from, to) => supabase.from(table).select("*").order(primaryKey).range(from, to)).catch((error: Error) => {
-      throw new Error(`${table}: ${error.message}`);
-    });
-    const results = await translateRows(supabase, table, data, enabled, {
-      force: args.force === true,
-      onlyLocales,
-      dryRun,
-      log: (message) => console.log(`  ${message}`),
-    });
-    const done = results.filter((r) => !r.skipped).length;
-    const failures = results.filter((r) => r.skipped && r.reason?.startsWith("failed"));
-    translatedRows += done;
-    skipped += results.length - done - failures.length;
-    failed += failures.length;
-    console.log(`${table}: ${done} translated, ${results.length - done - failures.length} up to date, ${failures.length} failed`);
+  try {
+    for (const table of tables) {
+      const primaryKey = TRANSLATABLE_TABLES.find((t) => t.table === table)?.primaryKey ?? "id";
+      const data = await readAll<Record<string, unknown>>((from, to) => supabase.from(table).select("*").order(primaryKey).range(from, to)).catch((error: Error) => {
+        throw new Error(`${table}: ${error.message}`);
+      });
+      const results = await translateRows(supabase, table, data, enabled, {
+        force: args.force === true,
+        onlyLocales,
+        dryRun,
+        log: (message) => console.log(`  ${message}`),
+        usage,
+      });
+      const done = results.filter((r) => !r.skipped).length;
+      const failures = results.filter((r) => r.skipped && r.reason?.startsWith("failed"));
+      translatedRows += done;
+      skipped += results.length - done - failures.length;
+      failed += failures.length;
+      console.log(`${table}: ${done} translated, ${results.length - done - failures.length} up to date, ${failures.length} failed`);
+    }
+  } finally {
+    // Also after a run that stopped part-way: its tokens were spent. A dry run calls no model.
+    if (usage.requests > 0) {
+      console.log(`Usage: ${usage.requests} request(s), ${usage.inputTokens.toLocaleString("en")} input + ${usage.outputTokens.toLocaleString("en")} output tokens.`);
+      await recordAiRun(supabase, { job: "cli", model: await provider.translationProviderLabel(), target: typeof args.table === "string" ? tables.join(", ") : null, ...usage });
+    }
   }
 
   console.log(`\n${dryRun ? "Dry run — " : ""}${translatedRows} row(s) translated, ${skipped} skipped, ${failed} failed.`);
-  if (!dryRun && provider.translationProvider() === "anthropic") {
-    const { getAnthropicUsage } = await import("@/lib/translate/anthropic");
-    const u = getAnthropicUsage();
-    console.log(`Anthropic usage: ${u.requests} request(s), ${u.inputTokens.toLocaleString()} input + ${u.outputTokens.toLocaleString()} output tokens.`);
-  }
 
   if (!dryRun && translatedRows > 0) await refreshSiteCache();
   if (failed > 0) process.exitCode = 1;
@@ -90,18 +98,18 @@ async function refreshSiteCache() {
     return;
   }
   try {
-    const res = await fetch(`${siteUrl.replace(/\/$/, "")}/api/revalidate`, {
-      method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${secret}` },
-      body: "{}",
-    });
-    console.log(res.ok ? "Site cache refreshed." : `Cache refresh failed: HTTP ${res.status}`);
-  } catch (error) {
-    console.log(`Cache refresh failed: ${error instanceof Error ? error.message : error}`);
+      const res = await fetch(`${siteUrl.replace(/\/$/, "")}/api/revalidate`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${secret}` },
+        body: "{}",
+      });
+      console.log(res.ok ? "Site cache refreshed." : `Cache refresh failed: HTTP ${res.status}`);
+    } catch (error) {
+      console.log(`Cache refresh failed: ${error instanceof Error ? error.message : error}`);
+    }
   }
-}
 
-main().catch((error) => {
-  console.error("Translation failed:", error instanceof Error ? error.message : error);
-  process.exit(1);
-});
+  main().catch((error) => {
+    console.error("Translation failed:", error instanceof Error ? error.message : error);
+    process.exit(1);
+  });

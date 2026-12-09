@@ -4,6 +4,7 @@ import { sanitizeRichText } from "@/lib/html";
 import { DEFAULT_LOCALE } from "@/lib/i18n/languages";
 import type { Localized } from "@/lib/i18n/localized";
 import { restoreImages, type Shielded, shieldImages } from "./images";
+import type { TokenMeter } from "@/lib/usage/ai-runs";
 import { translateFields, withRetry } from "./provider";
 import { columnHashes, encodeColumnHashes, staleColumns, storedColumnHashes } from "./hash";
 import { getTranslatableTable, isHtmlField, isTranslatableRow, type TranslatableTable } from "./tables";
@@ -31,6 +32,8 @@ export interface TranslateOptions {
   /** Report what would happen without calling the provider or writing. */
   dryRun?: boolean;
   log?: (message: string) => void;
+  /** Adds up the requests and tokens of this run (the caller notes them for the Usage tab). */
+  usage?: TokenMeter;
 }
 
 export interface TranslateRowResult {
@@ -198,7 +201,7 @@ export async function translateRows(
         let open = fieldMap;
         for (let attempt = 0; attempt < 2 && open.length > 0; attempt++) {
           const ask = Object.fromEntries(open.map((f) => [f.key, fields[f.key]]));
-          const translated = await withRetry(() => translateFields(ask, locale, { htmlFields: htmlFields.filter((key) => key in ask), context }));
+          const translated = await withRetry(() => translateFields(ask, locale, { htmlFields: htmlFields.filter((key) => key in ask), context, usage: options.usage }));
           const moved: typeof fieldMap = [];
           for (const entry of open) {
             const { key, state, column, html: isHtml, shielded } = entry;

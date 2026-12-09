@@ -59,7 +59,7 @@ A worked example. A moderator fixes a typo in one announcement's title. One colu
 The feedback jobs follow the same idea. Answers are translated in batches of 25, three batches at a time, and each batch is stored as soon as it returns, so a run that stops halfway has still made progress. Running it again pays only for answers that have no English yet. The summary is one request that reads every answer (up to 900,000 characters of input): the biggest single AI call on the site, which is why its button belongs to the owner and the action checks `isOwner` again on the server.
 
 <Aside type="note" title="Every run leaves its token count">
-Both feedback actions write an audit entry with the number of requests, input tokens and output tokens. The translation provider logs the same per batch. So the question "what did that cost" has an answer in the site's own records.
+Every run that called the model writes one row with its job, the number of requests, and the input and output tokens (table `ai_runs`); both feedback actions also write an audit entry with the same numbers. The owner's Usage tab adds the rows up for the last 24 hours, 7 days and 30 days. So the question "which job spent the tokens" has an answer in the site's own records; the chapter before this one, The Usage page, shows how.
 </Aside>
 
 ## Failing without paying twice
@@ -95,7 +95,7 @@ The Usage tab links Anthropic's usage page with the advice to set a monthly limi
 ## Where to look in the code
 
 - <CodeLink path="src/lib/translate/provider.ts" />: the provider switch, the shared prompt and `withRetry`.
-- <CodeLink path="src/lib/translate/anthropic.ts" />: `ANTHROPIC_MODEL`, low effort, the token counter.
+- <CodeLink path="src/lib/translate/anthropic.ts" />: `ANTHROPIC_MODEL`, low effort, and where each request's tokens go into the run's meter.
 - <CodeLink path="src/lib/translate/translate-row.ts" />: per-column hashes and batching; read the header comment.
 - <CodeLink path="src/lib/translate/pause.ts" />: the pause setting, twenty lines.
 - <CodeLink path="src/lib/retro/ai.ts" />: the two feedback models.

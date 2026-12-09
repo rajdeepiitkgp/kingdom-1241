@@ -42,7 +42,7 @@ src/
   lib/events/             events: the next occurrence of each (same time for everyone or a whole UTC day, rounds of one or two days), weekday names, the editor's choices (pure)
   lib/transfers/          the transfer window's terms (kingdoms, window, power caps): the stored value read tolerantly, the window in UTC (pure)
   lib/gift-codes/         the gift codes on Home from kingshot.net: the list parser, the sync plan (add, take over, end, prune), the moderators' form (pure), and the hourly check (server)
-  lib/usage/              the owner's Usage tab: the database's own figures read tolerantly, the free-plan limits and the rules that judge each line fine, watch or act (pure)
+  lib/usage/              the owner's Usage tab: the database's own figures read tolerantly, the free-plan limits and the rules that judge each line fine, watch or act (pure), and the AI tokens every run notes (`ai-runs.ts` pure, `ai-store.ts` the rows of `ai_runs`)
   lib/data/               cached loaders ('use cache' + tags), cache tags per table, Supabase ↔ app type mappers
   lib/config/             the owner's settings (table app_config): read and write, tolerant number settings, the readers the site uses (defaults on any problem)
   lib/i18n/               language registry (direction, font, translation style), fallback helper, negotiation, the translation review's checks (ui-review.ts, content-review.ts)

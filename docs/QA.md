@@ -252,6 +252,9 @@ Found by the browser suite and not fixed yet. Each has a decision pending; the t
 | OPS-02 | A restore brings feedback forms back closed and battle plans inactive, and steps over a row whose unique value (a slug, tag, code, Governor ID) another row holds now instead of stopping. | Unit: tests/lib/backup/tables.test.ts |
 | OPS-03 | The translation pipeline writes a row back only as it was last read: an edit that lands between its last read and the write is never overwritten. | Unit: tests/lib/translate/translate-row.test.ts |
 | OPS-04 | kingshot.net's list counts as no answer when it is empty, malformed or far longer than theirs (over 100 codes). | Unit: tests/lib/gift-codes/kingshot.test.ts |
+| OPS-05 | Every run that called the model counts its own requests and tokens: two runs answered by one process at the same time never mix. | Unit: tests/lib/translate/anthropic.test.ts |
+| OPS-06 | Noting a run's tokens never fails the run (a missing table or a database problem leaves the translation as it was), a run that never called the model leaves no note, and the daily cleanup deletes notes older than 90 days. | Unit: tests/lib/usage/ai-store.test.ts |
+| OPS-07 | The owner's Usage tab adds the AI tokens up for the last 24 hours, 7 days and 30 days, per job and with the latest ten runs; a count that can't be read says so and is never shown as zero. | Unit: tests/lib/usage/ai-runs.test.ts |
 
 ### Live site
 

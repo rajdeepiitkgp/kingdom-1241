@@ -945,7 +945,7 @@ export const ADMIN_TOURS: Record<AdminPage, Tour> = {
   },
   settings: {
     id: "admin-settings",
-    version: 5,
+    version: 6,
     steps: [
       step(
         "settings-tabs",
@@ -966,6 +966,11 @@ export const ADMIN_TOURS: Record<AdminPage, Tour> = {
         "settings-usage-jobs",
         "Live use and jobs",
         "Rally Sync browsers against the 180 budget, and when each background job last ran: the weekly backup, the daily cleanup, the alliance sync and the hourly gift-code check. A job that stops turns amber, then red.",
+      ),
+      step(
+        "settings-usage-ai",
+        "AI tokens",
+        "The site's own count: the tokens of the last 24 hours, 7 days and 30 days, which job spent them, and the latest runs. Translations after an edit, the Maintenance translate run and the feedback page's AI buttons each note theirs. Tokens, not money: the bill is on Anthropic's usage page.",
       ),
       step(
         "settings-usage-elsewhere",
