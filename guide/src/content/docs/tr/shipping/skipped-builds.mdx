@@ -1,0 +1,132 @@
+---
+title: Atlanan build'ler
+description: Vercel'in her build'den önce çalıştırdığı küçük shell betiği, bir değişikliğin deploy gerektirmediğine nasıl karar verdiği, site sahibinin duraklatma anahtarı ve en ufak şüphenin neden build demek olduğu.
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: c24d9905bbbd */}
+
+<OneMinute>
+Birçok pull request, bir ziyaretçinin görebileceği hiçbir şeyi değiştirmez: bu rehberin bir bölümü, bir test, bir workflow, bir migration. Bunlar için siteyi build edip deploy etmek build dakikalarını boşa harcar ve 150 MB daha depolar. Bu yüzden Vercel her build'den önce 59 satırlık bir shell betiği çalıştırır. Betik atlamak için 0, build için 1 ile çıkar. İki durumda atlar: site sahibinin `PAUSE_DEPLOYS` anahtarı açıktır ya da son gerçek deployment'tan beri değişen her dosya, build'in hiç okumadığı yollar listesindedir. Belirsiz her durumda build eder, çünkü boşa giden bir build birkaç dakikaya mal olur, yanlışlıkla atlanan bir build ise oyuncuları eski kodda bırakır.
+</OneMinute>
+
+## Karar
+
+```mermaid
+flowchart TB
+  S["Vercel build'e<br/>başlamak üzere"] --> P{"Bu ortamda<br/>PAUSE_DEPLOYS açık mı?"}
+  P -->|"evet"| SKIP["exit 0 · atla"]
+  P -->|"hayır"| B{"Branch'in önceki<br/>deployment'ı var mı?"}
+  B -->|"evet"| C{"O commit<br/>klonda mı?"}
+  B -->|"hayır,<br/>önizleme"| M{"Klonda main'e<br/>merge var mı?"}
+  B -->|"hayır,<br/>production"| BUILD["exit 1 · build"]
+  C -->|"hayır"| BUILD
+  M -->|"hayır"| BUILD
+  C -->|"evet"| D{"NOT_SITE dışında<br/>değişen dosya var mı?"}
+  M -->|"evet"| D
+  D -->|"evet ya da<br/>değişiklik yok"| BUILD
+  D -->|"hayır"| SKIP
+```
+
+Okları say: ikisi "atla"ya, dördü "build"e gider. Bu dengesizlik tasarımın kendisidir.
+
+## Vercel nasıl sorar
+
+`vercel.json` içinde `ignoreCommand` adında bir ayar vardır. Vercel bu komutu, commit'in yeni kopyasında, hiçbir şey kurmadan önce çalıştırır ve **exit code**'u (çıkış kodu) okur: her programın bittiğinde geri verdiği sayı. Burada 0 "bu build'i yok say", geri kalan her şey "build et" demektir.
+
+```json
+{
+  "regions": ["fra1"],
+  "ignoreCommand": "bash scripts/vercel-ignore-build.sh"
+}
+```
+
+`npm install`'dan önce çalıştığı için betik yalnızca makinede zaten olanı kullanabilir: bash ve git. Node yok, paket yok.
+
+## Liste: sitenin neyden yapılmadığı
+
+Atlamanın ikinci yolu tek bir kalıba dayanır, `NOT_SITE`. Bu kalıp, web sitesinin build'inin hiç okumadığı yollarla eşleşir.
+
+```bash
+NOT_SITE='^(guide/|docs/|e2e/|tests/|scripts/|supabase/|\.github/|\.claude/|[^/]+\.md$|LICENSE$|\.nvmrc$|…)'
+```
+
+Kelimelerle: rehber, notlar, iki test klasörü, komut satırı betikleri, veritabanının SQL'i, workflow'lar, en üst düzeydeki her Markdown dosyası ve test ve lint araçlarının yapılandırma dosyaları.
+
+Liste, site **olmayanı** sayar ve bu yön önemlidir. Site *olanın* listesi (bir **allowlist**, izin listesi) eksiksiz olmak zorunda kalırdı ve unutulan ilk klasör sessizce deploy edilmemeye başlardı. Bir hariç tutma listesiyle yeni ya da bilinmeyen bir yol site dosyası sayılır ve build edilir. Bir boşluğun en kötü sonucu gereksiz bir build'dir.
+
+Betik sonra git'ten değişen her dosyayı ister ve kalıpla eşleşenleri çıkarır. Geriye bir şey kalırsa bu adlardan en fazla onunu yazar ve build eder.
+
+## Çözülmüş bir örnek
+
+`main` en son **A** commit'inde deploy edildi. Vercel bu commit'i betiğe `VERCEL_GIT_PREVIOUS_SHA` olarak verir.
+
+| Merge | Değişen dosyalar | Neyle karşılaştırılır | Sonuç |
+| --- | --- | --- | --- |
+| #2 | `guide/…/tools.mdx`, `docs/QA.md` | A | Yalnızca hariç tutulan yollar: **atla** |
+| #3 | `tests/lib/x.test.ts` | hâlâ A | Rehber, dokümanlar, testler: **atla** |
+| #4 | `src/lib/x.ts` | hâlâ A | Bir site dosyası: **build**, artık B deploy edildi |
+| #5 | `README.md` | B | **atla** |
+
+Taban, bir önceki commit değil, gerçekten **deploy edilmiş** son commit'tir. İki atlamadan sonra #4 merge'ü hâlâ A ile karşılaştırılır, yani onun build'i o zamandan beri olan her şeyi taşır. Atlanan bir değişiklik asla kaybolmaz: bir sonraki build'le birlikte gider.
+
+## Her zaman build edilen durumlar
+
+- **Bir redeploy.** Biri Redeploy'a bastığı için, genelde bir ortam değişkenini değiştirdikten sonra, tabandan beri hiçbir şey değişmemiştir. Dosyalar aynıdır ama ayarlar aynı değildir, bu yüzden build eder.
+- **Taban çok eski.** Vercel yalnızca son on commit'i kopyalar. Son deploy edilen commit daha gerideyse git karşılaştıramaz ve betik build eder.
+- **Taşınmış bir dosya.** Git'e `--no-renames` ile sorulur, yani bir dosyayı `src/`'den `docs/`'a taşımak hem eski hem yeni yolu listeler. Eski yol bir site dosyasıdır: build.
+- **İlk production deployment'ı** ya da betiğin tanımadığı bir ortam.
+
+Bir branch'in **ilk önizlemesinin** karşılaştıracağı önceki bir deployment'ı yoktur. Betik, branch'in geçmişinde mesajı "Merge pull request #" ile başlayan en yeni commit'i arar; branch `main`'den orada ayrılmıştır ve onunla karşılaştırır. Yalnızca rehbere dokunan bir branch hiç önizleme almaz.
+
+## Duraklatma anahtarı
+
+Betikteki ilk kontrol site sahibinin anahtarıdır: Vercel'in proje ayarlarında tanımlanan, `PAUSE_DEPLOYS` adlı bir ortam değişkeni. `1`, `true`, `yes` ve `on` değerleri, büyük ya da küçük harfle, geçerlidir. Vercel bir değişkenin Preview'a, Production'a ya da ikisine birden uygulanmasına izin verir, bu yüzden aynı anahtar yalnızca önizlemeleri durdurabilir (CI yine her pull request'i test eder), merge'lerin canlıya çıkmasını durdurabilir ya da her şeyi durdurabilir.
+
+Onu çevirmek için hiçbir şeyin deploy edilmesi gerekmez: bir sonraki push değişkeni okur. Onu kaldırmak devam ettirir ve bir sonraki build, çözülmüş örnekteki aynı nedenle, bu arada merge edilen her şeyi getirir.
+
+<Aside type="tip" title="Bir atlama nasıl görünür">
+Vercel'de deployment Canceled olarak görünür; GitHub'da durum "Canceled by Ignored Build Step" yazar ve yeşildir. Birkaç saniye sürer ve betiğin tek satırlık nedeni ("only guide, docs, tests, CI or database files changed") o deployment'ın build log'unun en üstündedir.
+</Aside>
+
+## Bir shell betiğini gerçekten test etmek
+
+Production'ın deploy edilip edilmeyeceğine karar veren bir betik testleri hak eder ve mantığı çoğunlukla git'tir. Bu yüzden birim testi rol yapmaz: her durum için yeni bir klasör açar, `git init` çalıştırır, dosyalar yazar, gerçek commit'ler yapar, gerçek betiği seçilmiş ortam değişkenleriyle çalıştırır ve exit code'u kontrol eder. On iki test anahtarı, listeyi, redeploy'u, eski tabanı ve ilk önizlemeyi kapsar.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="vercel.json" />: `ignoreCommand` satırı.
+- <CodeLink path="scripts/vercel-ignore-build.sh" />: kararın tamamı. En üstteki yorum şartnamedir.
+- <CodeLink path="tests/scripts/vercel-ignore-build.test.ts" />: gerçek, minik git geçmişlerine karşı çalıştırılan betik.
+- <CodeLink path="SETUP.md" />: 5. kısım, "Skipped builds and the pause switch", site sahibi için yazılmış.
+
+<TryIt>
+1. `npx vitest run tests/scripts/vercel-ignore-build.test.ts --reporter=verbose` çalıştır ve test adlarını oku. Bunlar bu bölümdeki durumların listesidir, sade İngilizceyle.
+2. <CodeLink path="scripts/vercel-ignore-build.sh" /> dosyasını aç ve üç yardımcı fonksiyonu, `say`, `build` ve `skip`'i bul. Hangisi `exit 0` ile biter?
+3. `package-lock.json`'daki bir değişiklik build edilir miydi? Cevabını `NOT_SITE` ile karşılaştır, sonra o dosyanın adını anan testi bul.
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Kullanıcının göreceği hiçbir şey değişmediğinde deploy etmekten nasıl kaçınıyorsun?">
+Vercel her build'den önce bir komut çalıştırır ve komut 0 ile çıkarsa build'i atlar. Benimki küçük bir bash betiği. O branch'te gerçekten deploy edilmiş son commit'i alır, git'e o zamandan beri hangi dosyaların değiştiğini sorar ve ancak hepsi build'in hiç okumadığı yollar listesiyle eşleşirse atlar: dokümanlar, testler, CI, SQL, betikler. Tanımadığı her şey site dosyası sayılır. Karşılaştırma son deploy edilen commit'le yapıldığı için atlanan bir değişiklik bir sonraki gerçek build'e dahil olur.
+</QA>
+
+<QA q="Karar veremediğinde ne yapıyor?">
+Build ediyor. Yanılmanın iki yoluna baktım: gereksiz bir build birkaç dakikaya mal olur, yanlışlıkla atlanan bir build ise oyuncuları yanında yeşil bir tikle eski kodda bırakır. Bu yüzden belirsiz her dal build ile biter: taban commit on commit'lik klonun dışındadır, git başarısız olur, ortam bilinmiyordur ya da hiçbir şey değişmemiştir, bu da birinin bilerek bir redeploy istediği anlamına gelir.
+</QA>
+
+<QA q="Bir shell betiğini nasıl test edersin?">
+Çalıştırarak. Her test geçici bir git deposu oluşturur, birkaç gerçek commit yapar, betiği Vercel'in ayarlayacağı ortam değişkenleriyle çalıştırır ve exit code ile yazılan neden üzerinde doğrulama yapar. Test, git'i benim kendi yapılandırmamdan yalıtır ki her makinede aynı davransın. Git'i mock'lamak yalnızca git'in nasıl cevap verdiğine dair benim fikrimi test ederdi.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="Project configuration" description="Vercel dokümanları. “ignoreCommand” kısmını oku: exit code'ların ne anlama geldiği ve komutun ne zaman çalıştığı." href="https://vercel.com/docs/project-configuration" />

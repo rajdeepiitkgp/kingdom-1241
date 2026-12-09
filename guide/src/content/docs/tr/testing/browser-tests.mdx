@@ -1,0 +1,154 @@
+---
+title: Tarayıcı testleri
+description: Birbirinden uzak saat dilimlerindeki üç cihazda, anahtarsız, bellek içi store'larla ve yeniden denemesiz bir production build'i kullanan Playwright ve nedenine kadar izlenen dört kararsız test.
+sidebar:
+  order: 5
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: 7ab7be05c913 */}
+
+<OneMinute>
+Tarayıcı test takımı, siteyi gerçek tarayıcı motorlarında açmak ve bir oyuncu gibi kullanmak için Playwright'ı kullanır: dokun, yaz, oku. Branch'in her anahtarı boşaltılmış bir production build'ine karşı çalışır; bu yüzden sayfalar paketle gelen başlangıç içeriğini gösterir, Rally Sync ve bakanlık kayıtları da verilerini server'ın belleğinde tutar. Hiçbir şey production'a ulaşamaz. Her test bir dizüstü bilgisayarda, bir Android telefonda ve bir iPhone'da, her biri farklı bir saat diliminde çalışır. Bir konsol hatası testi başarısız kılar. Başarısız bir test asla yeniden denenmez: arada bir başarısız olan bir testin nedeni bulunur.
+</OneMinute>
+
+## Kurulum
+
+```mermaid
+flowchart TB
+  subgraph runner["Tek makine, dışarı hiçbir şey çıkmaz"]
+    direction TB
+    PW["Playwright<br/>e2e/ içindeki testleri çalıştırır"]
+    subgraph dev["Üç cihaz"]
+      direction TB
+      D1["Laptop · Chromium · Pago Pago, UTC−11"]
+      D2["Android 390 px · Chromium · Kiritimati, UTC+14"]
+      D3["iPhone 13 · WebKit · Seul"]
+      D1 ~~~ D2 ~~~ D3
+    end
+    SRV["localhost:3100'de production build<br/>her anahtar boş"]
+    MEM["Seed içerik +<br/>bellekte odalar ve kayıtlar"]
+    PW --> dev --> SRV --> MEM
+  end
+```
+
+**Playwright**, tarayıcıları bir betikten kontrol eden bir araçtır. Chromium, Chrome'un motorudur; WebKit ise Safari'nin ve iPhone'daki her tarayıcının motorudur. Bu yazıldığında test takımında 61 test vardı, yani üç cihazda 183 çalıştırma.
+
+## Hermetic: dışarıya çıkışı olmayan bir test takımı
+
+Bir test, kendi dışındaki hiçbir şeye bağlı olmadığında **hermetic**'tir (hermetik): paylaşılan bir veritabanı yok, ağ servisi yok, geride kalmış durum yok. `playwright.config.ts`, bir düzineden fazla ortam değişkenini boş metne ayarlar: Supabase anahtarları, yapay zekâ anahtarları, MightPulse anahtarı, webhook gizli anahtarı. Boş bir değer, bir geliştiricinin yerel `.env.local`'ına üstün gelir; böylece bir dizüstü bilgisayardaki çalıştırma da CI'daki kadar çevrimdışıdır.
+
+Site zaten anahtarsız çalışır: içerik loader'ları paketle gelen seed içeriğine düşer. Üç özelliğin *yazması* gerekir ve KvK durum sayfaları başka bir siteyi okur; bu yüzden bu dördünün her birinin aynı arayüzün arkasında, bir ortam değişkeniyle seçilen ikinci bir store'u vardır:
+
+| Özellik | Anahtar | Bellek içi store'un sundukları |
+| --- | --- | --- |
+| Rally Sync | `RALLY_SYNC_STORE=memory` | `E2R`, `E2G` ya da `E2C` ile başlayan her kod yeni bir ralli, garnizon ya da karşı ralli odası açar. |
+| Katılımcı anketi | `JOINER_STORE=memory` | Seed planın anketi altı demo oyuncu ve dört demo kahramanla açıktır. |
+| Bakanlık kayıtları | `MINISTRY_STORE=memory` | Sonraki tur altı demo oyuncuyla açıktır ve eğitim günü son başvuru anını çoktan geçmiştir, bu yüzden bir randevu çizelgesi görünür. |
+| KvK durumu | `KVK_RECORD_STORE=memory` | İki krallığın sayılarıyla uydurma bir KvK geçmişi, böylece durum sayfalarının gösterecek bir şeyi olur. |
+
+Bu, **in-memory fake**'tir (bellek içi sahte): verisini veritabanı yerine bir `Map` içinde tutan gerçek, çalışan bir uygulama. Bu anahtarlar Vercel'de yok sayılır, böylece canlı site kazara bir sahteye yönlendirilemez.
+
+<Aside type="note" title="Testler paralel, odalar ayrı">
+Testler yan yana çalışır. İkisi bir Rally Sync odasını paylaşsaydı, biri diğerinin vuruş zamanını değiştirirdi. Bu yüzden her test kendi oda kodunu, kendi worker'ının numarasından ve bir sayaçtan kurar (`freshRoom`). Test takımının testler birbirini rahatsız etmeden paralel çalışabilmesini sağlayan şey bu yalıtımdır.
+</Aside>
+
+## Neden üç saat dilimi
+
+Server bir tarihi UTC'de çizer. Tarayıcı da sayfayı ziyaretçinin saat diliminde yeniden çizer ve karşılaştırır: bu hydration'dır. Kod `timeZone: "UTC"`'yi unutmuşsa, saat dilimleri farklı günlerdeyken ikisi uyuşmaz, React #418 hatasını bildirir ve bu yalnızca production'da olur.
+
+Pago Pago ile Kiritimati arasında 25 saat var: her an en az bir cihaz UTC'den farklı bir takvim günündedir. Bu yüzden unutulmuş bir saat dilimi, yalnızca şanssız akşamlarda değil, her çalıştırmada başarısız olur.
+
+## Her testin kullandığı yardımcılar
+
+Testler `test` ve `expect`'i doğrudan Playwright'tan değil, `e2e/support/test.ts`'ten import eder. Bu sarmalayıcı, bir testin açtığı her sayfayı izler:
+
+```ts
+page.on("console", (message) => {
+  if (message.type() === "error" && !expected(message.text())) problems.push(`${page.url()}: ${message.text()}`);
+});
+page.on("pageerror", (error) => {
+  if (!expected(error.message)) problems.push(`${page.url()}: uncaught ${error.message}`);
+});
+```
+
+Her testin sonunda liste boş olmalıdır. Konsolda bir hata akıp giderken iyi görünen bir sayfa başarısız olur.
+
+| Yardımcı | Ne yapar |
+| --- | --- |
+| `t(key)` | Bir anahtarın arayüz metni; sayfanın kurulduğu seed dosyasının aynısından. Bir düğmenin metnini değiştirmek bir testi asla bozmaz. |
+| `data-tour` işaretçileri | Testler bir sayfanın parçalarını, rehberli turların zaten kullandığı işaretçilerle bulur. |
+| `expectHealthyPage` | Doğru dil ve yön, ekranda tam olarak bir sayfa, hata sayfası değil, ekrandan geniş hiçbir şey yok. |
+| `hydrated(locator)` | JavaScript gerektiren bir şeye dokunmadan önce, React handler'larını bir öğeye bağlayana kadar bekler. |
+| `otherDevice()` | Aynı cihaz ayarlarıyla ikinci, ayrı bir tarayıcı açar: ikinci bir oyuncu. |
+
+## Yeniden deneme yok
+
+Playwright başarısız bir testi yeniden çalıştırabilir ve ikinci deneme geçerse ona "flaky" (kararsız) diyebilir. Burada `retries` `0`'dır. Yirmi çalıştırmada bir başarısız olan bir test, bir şeyin yirmide bir başarısız olduğunu söylüyordur; çoğu zaman oyuncular için de. Her birini bir yeniden denemenin gömeceği dört hikâye:
+
+**1. Server'ın çoktan kapattığı bağlantı.**
+*Durum:* iPhone cihazında bir form gönderimi bazen "the network connection was lost" hatasıyla başarısız oluyordu.
+*Neden:* Node boştaki bir bağlantıyı 5 saniye sonra kapatır. WebKit, server'ın az önce kapattığı bir bağlantıyı yeniden kullandı. Chromium böyle bir isteği yeniden dener; WebKit bir GET'i yeniden dener ama bir POST'u asla.
+*Çözüm:* test server'ı boştaki bağlantıları iki dakika tutar (`--keepAliveTimeout`). Canlı site hiç etkilenmedi: Vercel'in edge'i tarayıcının bağlantılarını kendisi tutar.
+*Ders:* hata test kurulumundaydı ve bunu kesin olarak bilmek bir düzeltme kadar değerlidir.
+
+**2. Sayfayı kaydıran ipucu.**
+*Durum:* iki Rally Sync testi WebKit'te arada bir başarısız oluyordu: bir dokunuş yanlış kontrole düşüyordu.
+*Neden:* "Tap anywhere to allow sound" [Ses için herhangi bir yere dokun] satırı durum kartında duruyordu ve ilk dokunuştan 100 ms sonra kayboluyordu. Altındaki her şey, hızlı bir ikinci dokunuşun altında yukarı kayıyordu.
+*Çözüm:* ipucu yer kaplamayan, havada duran bir toast'a dönüştü. Yeni bir şartname, RS-20, ilk dokunuşun hiçbir şeyi kaydırmadığını ölçer.
+*Ders:* bu gerçek bir hataydı. Savaş günü hızlıca iki kez dokunan bir lider buna çarpardı.
+
+**3. Dokunuşları yutan gösterim.**
+*Durum:* hazırlık sayfası göründükten hemen sonra dokunulan "?" hiçbir şey yapmadı, iPhone job'ında iki kez.
+*Neden:* akarak gelen içerik 200 ms'lik bir view transition içinde gösteriliyordu ve bir tarayıcı, bir view transition sürerken her dokunuşu düşürür.
+*Çözüm:* sayfa şablonunun sınırı `update="none"` aldı, böylece yalnızca route değişiklikleri çapraz geçişle değişir. TOUR-02 artık ilk yüklemenin view transition'larını sayar ve sıfır bekler. Hikâyenin tamamını [Tercihler ve geçişler](/kingdom-1241/tr/one-request/preferences-and-transitions/) anlatır.
+*Ders:* yine gerçek ve her tarayıcıda.
+
+**4. Yavaş makine.**
+*Durum:* çok sayıda sayfa gezen testlerin macOS runner'ında süresi doluyordu.
+*Neden:* bu makine aynı sayfalar için Linux'takinden üç ila beş kat fazla zamana ihtiyaç duyar ve hızı çalıştırmalar arasında yarı yarıya değişir.
+*Çözüm:* bu tür taramalar, nedenini söyleyen bir yorumla, 45 saniyelik bütçeyi üçe katlayan `test.slow()` ile işaretlenir.
+*Ders:* dürüstçe daha fazla iş yapan bir test için daha uzun bir bütçe, bir yeniden deneme değildir. Test yine de ilk seferde geçmek zorundadır.
+
+Dördünden ikisi sitedeki hatalardı. Kuralın gerekçesi budur.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="playwright.config.ts" />: boşaltılmış anahtarlar, üç cihaz, `retries: 0`, keep-alive yorumu.
+- <CodeLink path="e2e/support/test.ts" />: konsol izleyicisi ve `otherDevice`.
+- <CodeLink path="e2e/support/site.ts" />: `t`, `expectHealthyPage`, `hydrated`, `unlock`.
+- <CodeLink path="e2e/pages.spec.ts" />: her dilde her herkese açık sayfa; ilk okunacak kısa bir spec dosyası.
+- <CodeLink path="e2e/rally-sync.spec.ts" />: iki cihazlı testler, `freshRoom` ve RS-20.
+- <CodeLink path="src/lib/rally-sync/memory-store.ts" />: veritabanı olmadan Rally Sync.
+- <CodeLink path="src/lib/ministry/memory-store.ts" />: veritabanı olmadan bakanlık kayıtları.
+- <CodeLink path="src/lib/secure-cookies.ts" />: test server'ının cookie'lerinin neden Secure bayrağını düşürdüğü ve Vercel'in neden asla düşürmediği.
+- <CodeLink path=".github/workflows/ci.yml" />: Linux job'ı ve iPhone için macOS job'ı.
+
+<TryIt>
+1. Deponun kökünden `npx playwright test --list` komutunu çalıştır. Yalnızca testleri listeler, hiçbir şey çalıştırmaz. Bir test bul ve onu her cihaz için bir kez olmak üzere üç kez gör.
+2. <CodeLink path="playwright.config.ts" /> dosyasını aç ve `OFFLINE_ENV`'i oku. Bir gizli anahtara boşaltılmak yerine bir değer verilmiş. Hangisi ve üstündeki yorum production hakkında ne söylüyor?
+3. <CodeLink path="e2e/rally-sync.spec.ts" /> dosyasını aç, `RS-20`'yi bul ve düğmenin yerini neden ekranda değil de sayfada ölçtüğünü açıkla.
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Uçtan uca testlerin production'a dokunmasını nasıl önlüyorsun?">
+Test takımı hermetiktir. Branch'in her anahtarı boşa ayarlanmış bir production build'ine karşı çalışır, bu yüzden ulaşılacak bir veritabanı ya da API yoktur. Herkese açık sayfalar paketle gelen seed içeriğine düşer ve yazan özellikler (canlı odalar, katılımcı anketi, kayıtlar) ile KvK geçmişi aynı arayüzün arkasındaki bellek içi bir store'a geçer. Bu anahtarlar barındırma platformunda yok sayılır, böylece gerçek site asla bir sahte üzerinde çalışamaz. Aynı kurulum, test takımının hiç gizli anahtara ihtiyaç duymaması demektir; bu da herkese açık bir depoda önemlidir.
+</QA>
+
+<QA q="Kararsız testler için ne yapıyorsun?">
+Nedenini düzeltirim ve yeniden denemeye izin vermem. Bir yeniden deneme, yirmide bir olan bir başarısızlığı yeşil bir tike çevirir ve başarısızlık çoğu zaman gerçektir. İki örnek: ilk dokunuştan sonra kaybolan bir ipucu satırı, hızlı bir ikinci dokunuşun altında yerleşimi kaydırıyordu; akarak gelen içerik de tarayıcıların dokunuşları düşürdüğü bir view transition içinde gösteriliyordu. İkisi de iPhone job'ında ara sıra görülen başarısızlıklar olarak ortaya çıktı ve ikisi de oyuncuların çarpabileceği hatalardı. Üçüncüsü, boştaki bağlantıları beş saniye sonra kapatan test server'ı çıktı; Safari'nin motoru bir POST'ta bundan kurtulamıyor. Onu, nedenini bilerek test kurulumunda düzelttim.
+</QA>
+
+<QA q="Aynı testleri neden üç cihazda çalıştırıyorsun?">
+Çünkü hatalar farklıdır. Dizüstü bilgisayarın ve 390 piksellik telefonların menüleri farklıdır, bu yüzden gezinme ikisinde de test edilir. WebKit, Chromium'dan gerçekten farklı davranır: düz http üzerinde Secure bir cookie'yi reddeder, başarısız bir POST'u yeniden denemez. Ve her cihaz birbirinden uzak bir saat dilimindedir, ikisi arasında 25 saat vardır; böylece server'da UTC'de ve tarayıcıda yeniden çizilen bir tarih, saat dilimini sabitlemeyi unutursam yalnızca belirli saatlerde değil, her çalıştırmada uyuşmaz.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="Playwright: best practices" description="Playwright belgeleri: test yalıtımı, kullanıcıya dönük locator'lar ve neden zaman aşımlarını beklemekten kaçınmalı." href="https://playwright.dev/docs/best-practices" />

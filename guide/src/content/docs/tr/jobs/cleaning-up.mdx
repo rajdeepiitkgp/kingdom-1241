@@ -1,0 +1,149 @@
+---
+title: Temizlik
+description: Sitenin kendi kendine sildiği her şey, her birinin kuralı, onu kimin çalıştırdığı ve bir temizliğin yanlış şeyi silmesini önleyen üç alışkanlık.
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: 32c5d5a9bfa4 */}
+
+<OneMinute>
+Ücretsiz planlarda çalışan bir site bir şeyleri atmak zorundadır; oyunculardan geri bildirim isteyen bir site de onları zamanında unutmalıdır. Sekiz şey otomatik olarak silinir: kapanmış Rally Sync odaları, eski sohbet mesajları, saklama süresi geçmiş savaş geri bildirimi, geçmiş turların bakanlık kayıtları, hiçbir metnin kullanmadığı görseller, bitmiş hediye kodları, bayatlamış yanlış şifre sayaçları ve eski Vercel build'leri. Çoğunun, testleri olan saf bir fonksiyon olarak yazılmış bir kuralı vardır. Üç alışkanlık tekrar eder: bir kurala göre sil (böylece ikinci çalıştırma zararsızdır), dosyaları satırlarından önce sil ve elindeki bilgi eksikken hiçbir şey silme.
+</OneMinute>
+
+## Neyi kim siler
+
+```mermaid
+flowchart TB
+  subgraph DBS["Veritabanının içinde"]
+    direction TB
+    c1["pg_cron, her 5 dakikada<br/>kapalı Rally Sync odaları"]
+    c2["Her yeni mesajda trigger<br/>son 100 dışındaki sohbet"]
+    c1 ~~~ c2
+  end
+  subgraph DAY["Günlük temizlik, 05:41"]
+    direction TB
+    p1["Süresi geçmiş geri bildirim"]
+    p2["Kapalı odalar, yedek olarak"]
+    p3["Kullanılmayan görseller"]
+    p4["Eski turların bakanlık kayıtları"]
+    p1 --> p2 --> p3 --> p4
+  end
+  subgraph ELSE["Başka işlerin sırtında"]
+    direction TB
+    g["Saatlik kod kontrolü<br/>30 gün önce biten kodlar"]
+    t["Arada bir, sınırlı bir deneme<br/>2 gündür boşta sayaçlar"]
+    v["Her deploy'dan sonra<br/>eski Vercel build'leri"]
+    g ~~~ t ~~~ v
+  end
+  DBS ~~~ DAY ~~~ ELSE
+```
+
+## Kurallar
+
+| Ne | Ne zaman silinir | Neden |
+| --- | --- | --- |
+| Rally Sync odaları | 30 dakikadır sayfada kimse yoksa ya da oda 24 saatlikse | Açık her oda canlı bağlantılar tutar ve ücretsiz planda 200 tane var |
+| Oda sohbeti | Bir oda son 100 mesajını tutar; sabitlenmiş olan kalır | Sohbet savaş içindir, arşiv değildir |
+| Savaş geri bildirimi | Savaştan `retention_days` sonra (varsayılan 30, 7 ile 365 arası) | Kişisel gizlilik: cevaplar kişiseldir |
+| Bakanlık kayıtları | Turun haftası bittikten iki hafta sonra | Tur bitti; tablo Governor ID'leri tutuyor |
+| Editör görselleri | Hiçbir metinde yoksa ve bir günden önce yüklendiyse | Depolama 500 MB'lık bir bütçeden düşülür |
+| Hediye kodları | Bittikten ya da süreleri dolduktan 30 gün sonra | Ölü bir koda kimsenin ihtiyacı yok |
+| Yanlış şifre sayaçları | İki gündür dokunulmamışsa | Yalnızca biri tahmin yürütürken önemlidirler |
+| Vercel deploy'ları | Bitmişse ve saklananlardan biri değilse | Bir build, 10 GB'lık bir kotanın yaklaşık 150 MB'ıdır |
+
+## Hesaplanmış bir tarih: bir kayıt turu ne zaman gider?
+
+Kural `roundDue` içinde: bir tur, `now` en az Day 0 artı 7 gün (hafta) artı `KEEP_AFTER_ROUND` (14 gün) olduğunda silinme zamanına gelmiş olur.
+
+İlk turu ele al. Day 0'ı 1 Kasım 2026 Pazar. Hafta 8 Kasım'da biter. On dört gün sonrası 22 Kasım, 00:00. Temizlik her gün 05:41'de çalışır, bu yüzden kayıtlar, randevuları ve günlerin işaretleri 22 Kasım'daki çalıştırmada silinir. Birim testi sınırın iki tarafını da kontrol eder: 21 günden bir milisaniye önce, zamanı gelmemiş; 21 günde, zamanı gelmiş.
+
+Geri bildirim de `pruneAt` ile aynı şekilde çalışır: savaş zamanı artı saklama günleri. Formun açıldığı andan değil de savaştan saymak, geç açılmış bir formun da zamanında unutması demektir. Temizlik ayrıca formu kapatır ve saklanan yapay zekâ özetini siler, çünkü özet cevaplardan alıntı yapar.
+
+## 1. alışkanlık: listeye göre değil, kurala göre sil
+
+Hiçbir iş "sonra silinecekler" listesi tutmaz. Her biri, verinin şu anda cevaplayabileceği bir soru sorar: bu odanın `last_seen_at` değeri 30 dakikadan eski mi? İşi iki kez, bir gün geç ya da başka bir iş zaten yaptıktan sonra çalıştırmak aynı sonucu verir. Bu yine idempotency'dir ve odaların güvenle iki temizleyicisi olabilmesinin nedeni budur: her beş dakikada pg_cron ve pg_cron kullanılamazsa diye günlük temizlik. Kapanmış bir odayı açan bir sayfa da onu o anda siler.
+
+Oda kuralı iki dilde var ve ikisi aynı şeyi söylemeli:
+
+```sql
+select last_seen > now() - interval '30 minutes'
+   and created  > now() - interval '24 hours'
+```
+
+TypeScript'te bu `IDLE_CLOSE_MS` ve `MAX_ROOM_AGE_MS`'dir. Oyuncular temizleyiciyi asla beklemez: sayfalar, satır hâlâ var olsun ya da olmasın, kural öyle dediği anda kapanmış bir odayı gitmiş sayar.
+
+## 2. alışkanlık: satırlardan önce dosyalar
+
+Bir görsel iki şeydir: Supabase Storage'da bir dosya ve `content_images` içinde boyutunu kaydeden bir satır. İkisi tek bir transaction içinde silinemez, bu yüzden silme işlemlerinden biri başarılı olurken diğeri başarısız olabilir. Geride hangi hatanın kalacağına sıra karar verir.
+
+```ts
+// Files first: a row without its file only undercounts the space;
+// a file without its row would never be cleaned up.
+const { error: removeError } = await admin.storage.from(IMAGE_BUCKET).remove(batch);
+if (removeError) throw new Error(/* … */);
+const { error: rowError } = await admin.from("content_images").delete().in("path", batch);
+```
+
+Geride kalan bir satırı bir sonraki çalıştırma yeniden bulur. Satırı olmayan, geride kalmış bir dosya ise sonsuza dek görünmez kalır ve kimsenin saymadığı yer kaplar. İki adım atomik olamıyorsa, onları yarım kalmış hali kendi kendini onaran sırayla yap.
+
+## 3. alışkanlık: kısmi bir okumayla asla
+
+Bir görselin kullanılmadığını bilmek için temizlik, onu içerebilecek her metni okur: duyurular, kurallar, rehberler ve ittifak bölümleri, sayfa sayfa. Bu okumalardan biri başarısız olursa iş bir hatayla durur ve hiçbir şey silmez. Okuyamadığı metin, görseli kullanan metin olabilir.
+
+<Aside type="caution" title="Kapalı kalarak başarısız ol">
+Emin olmayan bir temizlik hiçbir şey yapmamalıdır. Deploy temizliği de aynı kurala uyar: hangi deploy'un canlı olduğunu ya da hangi pull request'lerin açık olduğunu anlayamadığında hiçbir şey silmeden durur.
+</Aside>
+
+Bir günlük tanınan süre de aynı temkine hizmet eder. Bir moderatör bir görsel yükler, sonra metni birkaç dakika sonra kaydeder. Bu iki an arasında görsel hiçbir metinde değildir. 24 saat olmasa, yanlış anda çalışan bir temizlik, kullanılmak üzere olan bir resmi silerdi.
+
+## Ne kalır: deploy temizliği
+
+Vercel build'leri için kuralı, neyin saklandığı üzerinden söylemek daha kolay: production adresinin gösterdiği deploy, en yeni iki hazır production build'i (`KEEP_PRODUCTION`: canlı olan ve ondan önceki, geri almak için), her açık pull request'in en yeni önizlemesi ve hâlâ build alınmakta olan her şey. Bitmiş olan diğer her şey gider. [Bir şey bozulduğunda](/kingdom-1241/tr/shipping/when-something-breaks/) bölümü saklanan build'i kullanır.
+
+## İz bırakmak
+
+Bir silme işlemi içerikle değil, sayıyla loglanır. Geri bildirim temizliği her savaş için silinen cevap sayısını içeren bir denetim kaydı yazar. Günlük temizlik toplamlarını site sahibinin Usage sayfası için not eder ve yalnızca neyin gideceğini yazdıran bir `prune-dry-run` ikizi vardır.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="scripts/prune.ts" />: günlük temizlik, art arda dört çağrı. Oku; asla çalıştırma.
+- <CodeLink path="src/lib/retro/retention.ts" />: `pruneAt` ve `isDue`, yaklaşık on satır.
+- <CodeLink path="src/lib/retro/prune.ts" />: cevapları silmek, formu kapatmak, denetim kaydı.
+- <CodeLink path="src/lib/rally-sync/prune.ts" />: `closedCutoffs`, iki zaman damgası olarak oda kuralı.
+- <CodeLink path="src/lib/ministry/prune.ts" />: zamanı gelmiş en yeni tura kadar kayıtlar.
+- <CodeLink path="src/lib/content/image-store.ts" />: `unusedImages` (saf) ve `pruneUnusedImages`.
+- <CodeLink path="src/lib/gift-codes/sync-plan.ts" />: `KEEP_ENDED` ve planın `deletes` listesi.
+- <CodeLink path="src/lib/vercel/prune.ts" />: `deploymentsToDelete`, saklama kuralları.
+- <CodeLink path="supabase/migrations/0012_rally_sync.sql" />: sonunda iki pg_cron işi.
+- <CodeLink path="supabase/migrations/0025_rally_sync_chat.sql" />: kırpma trigger'ı.
+
+<TryIt>
+1. `npx vitest run tests/lib/vercel/prune.test.ts --reporter=verbose` komutunu çalıştır. Bir testin adı "never deletes the live deployment after a rollback to an older one". Onu oku ve yalnızca en yeni iki build'in neden güvenli bir kural olmayacağını açıkla.
+2. `npx vitest run tests/lib/content/image-store.test.ts --reporter=verbose` komutunu çalıştır, sonra <CodeLink path="src/lib/content/image-store.ts" /> dosyasını aç ve "Never delete on a partial picture" yorumunu bul.
+3. <CodeLink path="supabase/migrations/0025_rally_sync_chat.sql" /> içinde 120 sayısını bul. Trigger neden 100'e kırpmadan önce 20 fazladan mesaj bekliyor?
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Veri saklama sürelerini nasıl yönetiyorsun?">
+Her veri türünün yazılı bir kuralı ve günlük bir işi var. Savaş geri bildirimi savaştan belirli sayıda gün sonra silinir, varsayılan 30'dur; iş ayrıca yapay zekâ özetini de siler, çünkü özet cevaplardan alıntı yapar. Kayıtlar, haftalarından iki hafta sonra gider. Kurallar, saklanan tarihlerin ve şu anki zamanın saf fonksiyonlarıdır, sınırın iki tarafında birim testleri vardır ve geri bildirim silme işlemi içerik değil, sayı içeren bir denetim kaydı bırakır.
+</QA>
+
+<QA q="Bir dosyayı ve onun veritabanı satırını silmen gerekiyor ve ikisini tek bir transaction içinde yapamıyorsun. Önce hangisi?">
+Dosya. İkinci adım başarısız olursa elimde dosyası gitmiş bir satır kalır: bir sonraki çalıştırma satırı yeniden bulur ve işi bitirir. Öbür sıra satırı olmayan bir dosya bırakabilirdi; bunu hiçbir iş asla bulamaz ve sessizce depolama kullanır. Hata durumu görünür olan ve kendi kendini onaran sırayı seçerim.
+</QA>
+
+<QA q="Bir temizlik işinin hâlâ gerekli olan bir şeyi silmesini ne engelliyor?">
+Üç koruma. Eksik bilgiyle hareket etmeyi reddeder: metin tablolarından biri okunamazsa görsel temizliği hiçbir şey silmez. Bir tanınan süre bırakır: henüz bir metne kaydedilmemiş yeni bir yükleme için bir gün. Ve neyin gideceğini listeleyen bir dry-run modu vardır. Deploy temizliği dördüncüsünü ekler: hangi build'in canlı olduğuna bakar ve yaşı ne olursa olsun onu saklar.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="Supabase Cron" description="Supabase'in pg_cron rehberi; beş dakikalık oda temizliğini veritabanının içinde çalıştıran eklenti." href="https://supabase.com/docs/guides/cron" />

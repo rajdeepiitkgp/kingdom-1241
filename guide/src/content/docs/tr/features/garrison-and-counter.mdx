@@ -1,0 +1,153 @@
+---
+title: Garnizon ve karşı ralli odaları
+description: İki düşman vuruşu arasına inen takviyeler, geç kalan bir gönderimi kurtaran hızlandırıcı kuralı, tek bir JSON değeri üzerinde compare-and-swap ve saatsiz bir çıkış sırası.
+sidebar:
+  order: 15
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: 34fea0f0b402 */}
+
+<OneMinute>
+Rally Sync'in iki oda türü daha vardır; her biri oda açılırken sabitlenir. Garnizon odası savunucular içindir: koordinatör gelen her düşman rallisini işaretler, oda her birinin ne zaman vuracağını hesaplar ve her savunucunun sayfası, vuruşlar arasındaki boşluklara inen takviye yürüyüşlerini planlar; bir gönderimin geç çıkması gereken yerde bir hızlandırıcıyla (speedup). Bütün düşman listesi tek bir JSON değeridir ve compare-and-swap ile yazılır, böylece iki koordinatör birbirinin üzerine yazamaz. Karşı ralli odasında ise hiç saat yoktur: liderleri en yavaştan başlayarak sıralar ve her birine hangi önceki rallinin geri sayımını izleyeceğini söyler, böylece hepsi aynı saniyede iner.
+</OneMinute>
+
+```mermaid
+flowchart TB
+  T["Koordinatör sayaç düğmesine dokunur<br/>çıkış = dokunuş + sayaç"] --> H["vuruş = çıkış + düşmanın yürüyüşü"]
+  H --> W["Takviye pencereleri<br/>vuruş arası boşluklar"]
+  W --> P["Her oyuncunun sayfası:<br/>gönder = pencere − yürüyüş"]
+  P --> L{"Önceki gönderime<br/>çok mu yakın?"}
+  L -->|"hayır"| S["Zamanında gönder"]
+  L -->|"evet"| U["Sonra gönder<br/>+ doğru anda hızlandırıcı"]
+```
+
+## Garnizon: problem
+
+Savunucular bir binayı askerle dolu tutar. Bir düşman rallisinin vuruşu onun bir kısmını boşaltır ve taze askerlerin bir sonraki vuruştan önce varması gerekir. **Erken** gelen bir takviye garnizonu hâlâ dolu bulur ve geri döner. **Geç** gelen bir takviye, bir sonraki vuruştan sonra varır. Aralarında saniyeler olan birkaç düşman rallisiyle hedef, iki üç saniyelik bir boşluktur.
+
+## Bir dokunuştan bir vuruşa
+
+Savunucular bir düşman rallisinin geri sayımını oyunda görebilir. Koordinatör, geri sayımın gösterdiğiyle eşleşen düğmeye (4:45'ten 3:00'a, 15 saniyelik adımlarla, `LAUNCH_CHIPS`) oyun onu gösterdiği anda dokunur.
+
+- `launch = tap + countdown`, tam saniyeye yuvarlanır. 12:05:00.3'te **4:30**'a bir dokunuş, 12:09:30'da bir çıkış verir.
+- `enemy hit = launch + that enemy leader's march`. Kayıtlı 42 sn'lik bir yürüyüşle: 12:10:12.
+
+Dokunuş anı koordinatörün kendi düzeltilmiş saatiyle ölçülür, böylece isteğin yolda geçirdiği süre onu kaydırmaz. Server onu yalnızca kendi saatinin 10 saniye yakınındaysa kabul eder (`tapMoment`), aksi halde kendi "şimdi"sini kullanır. Bir istemcinin sayısına asla sınırsız güvenme.
+
+## Takviye pencereleri
+
+`refillWindows` vuruş saatlerini alır, tekrarları çıkarır, sıralar ve her komşu çifte bakar. En az 2 saniyelik bir boşluk bir hedef alır: kısa bir boşluğun ortası ve ilk vuruştan asla 3 saniyeden fazla sonra değil, çünkü garnizon bir an önce yeniden dolmalıdır.
+
+Testlerden üç vuruş:
+
+| Vuruşlar | Boşluk | Takviye hedefi |
+| --- | --- | --- |
+| 12:10:25 ve 12:10:27 | 2 sn | 12:10:26 |
+| 12:10:27 ve 12:10:30 | 3 sn | 12:10:28 |
+| 12:10:30'dan sonra | planlanmaz | elle gönderilir |
+
+Aynı saniyedeki ya da bir saniye arayla gelen vuruşlar aralarında tam bir saniye bırakmaz, bu yüzden pencere almazlar.
+
+## Bir oyuncunun planı ve hızlandırıcı kuralı
+
+Her oyuncu kendi yürüyüş süresini ve bir yürüyüşün ardından bir sonrakini ne kadar hızlı gönderebileceğini yazar (varsayılan 5 sn). İkisi de cihazda kalır, server'a asla gönderilmez. Sayfa `send = target − march` hesaplar.
+
+31 sn'lik yürüyüşü olan bir oyuncu:
+
+1. Takviye 1: 12:10:26 − 31 sn = **12:09:55**'te gönder. Zamanında.
+2. Takviye 2'nin zamanı 12:10:28 − 31 sn = 12:09:57. Bu, ilk gönderimden yalnızca 2 sn sonradır ve bu oyuncunun 5'e ihtiyacı var. Bu yüzden gönderim **12:10:00**'a kayar, 3 saniye geç.
+
+Geç bir yürüyüş kurtarılabilir. Oyunda bir yürüyüş hızlandırıcısı *kalan* süreyi yüzdesi kadar kısaltır. Yani gecikmenin 4 katı kala kullanılan %25'lik bir hızlandırıcı tam olarak gecikmeyi kazandırır, %50'lik biri de gecikmenin 2 katı kala:
+
+```ts
+export function speedupFor(lateSeconds: number, marchSeconds: number): Speedup | null {
+  if (4 * lateSeconds <= marchSeconds) return { percent: 25, atLeft: 4 * lateSeconds };
+  if (2 * lateSeconds <= marchSeconds) return { percent: 50, atLeft: 2 * lateSeconds };
+  return null;
+}
+```
+
+Takviye 2 için: 3 sn geç, yani yürüyüş 12 sn kaldığını gösterdiğinde %25. Bu, yürüyüşün 19. saniyesi, 12:10:19 eder. Kalan 12 sn 9 sn olur ve yürüyüş 12:10:28'de, penceresinin içinde iner. Önce daha ucuz hızlandırıcı denenir; %50 bile yetmiyorsa pencere yanlış planlanmak yerine atlanır.
+
+Sayfa sonra her gönderim ve her hızlandırıcı için bip çalar (ilkinden 30 sn önce bir çan sesi, her biri için yükselen üç bip ve GO); ralli odalarıyla aynı ses saatini kullanarak.
+
+## Tek bir JSON değeri, iki koordinatör
+
+Düşman liderleri ve gelen ralliler küçüktür ve her zaman birlikte okunur, bu yüzden odadaki tek bir `jsonb` sütununda yaşarlar (en fazla 12 lider ve 10 ralli). Risk şu: iki koordinatör aynı anda dokunur, ikisi de eski değeri okur, ikisi de yazar ve ikinci yazma birincisini sessizce siler. Bu, **lost update** (kayıp güncelleme) problemidir.
+
+Çözüm **optimistic concurrency**'dir (iyimser eşzamanlılık), compare-and-swap olarak da bilinir: satır hâlâ okuduğun satırsa yaz.
+
+```ts
+async updateRoomIf(id, updatedAt, patch) {
+  const { data, error } = await admin.from("rally_sync_rooms")
+    .update(toColumns(patch, ROOM_PATCH_COLUMNS))
+    .eq("id", id).eq("updated_at", updatedAt).select("id");
+  return (data?.length ?? 0) > 0;
+}
+```
+
+Bir trigger her yazmada `updated_at`'i ilerletir. Güncelleme hiçbir satırla eşleşmediyse önce başka biri yazmıştır: eylem odayı yeniden okur, aynı dokunuşu taze duruma uygular ve beş tura kadar yeniden dener. Bir insan düşünürken hiçbir kilit tutulmaz ve iki dokunuş da hayatta kalır.
+
+<Aside type="tip" title="Düzenlemeler neden saf fonksiyonlar">
+`markRally`, `nudgeRally`, `rallyLands` ve diğerlerinin her biri bir durum alır ve yeni bir durum ya da bir ret döndürür. Yeniden denemeyi basit yapan budur: aynı fonksiyon daha yeni durum üzerinde yeniden çalışır.
+</Aside>
+
+Bir rallinin `name` ve `marchSeconds` değerleri, işaretlendiğinde liderden kopyalanır; böylece listeyi sonradan düzenlemek zaten çıkmış bir ralliyi asla kaydırmaz. Bir dalga da son vuruşundan 30 saniye sonra kendini temizler.
+
+## Karşı ralli: saat yerine sıra
+
+Karşı ittifak düşmanın rallisini göremez, yalnızca kendi ittifakının rallilerini geri sayımlarıyla birlikte görür. Bu yüzden bir karşı ralli odası vuruş saati vermez. `counterOrder` liderleri yürüyüşe göre, en yavaştan başlayarak sıralar ve ilkinden sonraki herkese bir **işaret** (cue) verir: önceki bir rallinin geri sayımında başlanacak değer.
+
+`cue = rally timer − (their march − my march)`
+
+5:00'lık bir sayaç (300 sn) ve 52, 45 ve 40 saniyelik yürüyüşlerle:
+
+| Sıra | Yürüyüş | Ne zaman başlar | Saniye olarak |
+| --- | --- | --- | --- |
+| 1 | 52 sn | ana ittifak başla dediğinde | 0 |
+| 2 | 45 sn | 1. liderin geri sayımı 4:53'ü gösterdiğinde | +7 sn |
+| 3 | 40 sn | 1. liderinki 4:48'i ya da 2. liderinki 4:55'i gösterdiğinde | +12 sn |
+
+Kontrol et: 1. lider, başlangıcından 300 + 52 = 352 sn sonra iner. 2. lider 7 sn sonra başlar ve 345 sn'ye ihtiyacı vardır: 352. 3. lider 12 sn sonra başlar ve 340 sn'ye ihtiyacı vardır: 352. Aynı saniye.
+
+Üçüncü liderden itibaren iki işaret vardır: ilk rallininki ve hemen öncekininki. 2. lider bir saniye kayarsa 3. lider yine de 1. lidere göre zamanlayabilir, böylece hatalar zincir boyunca birikmez. Sıfır ya da daha küçük bir işaret, o geri sayımın zaten bittiği anlamına gelir; lider bunun yerine o rallinin başlamasından sonraki saniyeleri sayar ("Saniye olarak" sütunu).
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="src/lib/rally-sync/garrison.ts" />: pencereler, hızlandırıcı kuralı, oyuncunun planı ve koordinatörün düzenlemeleri. En üstteki yorumda dört formül var.
+- <CodeLink path="src/lib/rally-sync/counter.ts" />: `counterOrder`, tek seferde okunacak kadar kısa.
+- <CodeLink path="src/lib/rally-sync/actions.ts" />: `coordinate`'in `default:` dalı compare-and-swap döngüsüdür.
+- <CodeLink path="src/lib/rally-sync/store.ts" />: `updateRoomIf`.
+- <CodeLink path="src/lib/rally-sync/chat.ts" />: koordinatörün sayfası olmayan oyuncular için oyun sohbetine kopyaladığı metinler.
+- <CodeLink path="src/components/rally-sync/Garrison.tsx" /> ve <CodeLink path="src/components/rally-sync/Counter.tsx" />: iki oda görünümü.
+- <CodeLink path="supabase/migrations/0015_rally_sync_garrison.sql" />: mod ve JSON sütunu, bir boyut kontrolüyle.
+
+<TryIt>
+1. `npx vitest run tests/lib/rally-sync/garrison.test.ts --reporter=verbose` komutunu çalıştır. "sends on time when it can and spaces the next send with a speedup" testini bul: yukarıdaki çözülmüş örnektir, inişi kontrol eden satır dahil.
+2. Aynı dosyada hızlandırıcı testi, 31 sn'lik bir yürüyüşte 8 sn'lik bir gecikmenin %50 gerektirdiğini ve 16 sn'nin kurtarılamayacağını söyler. İkisini de `speedupFor`'a göre kontrol et.
+3. `npx vitest run tests/lib/rally-sync/counter.test.ts --reporter=verbose` komutunu çalıştır ve ikinci testi oku: 10 saniyelik bir ralli sayacıyla bir işaret neden negatif?
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="İki kullanıcı aynı kaydı aynı anda düzenliyor. Düzenlemelerden birini kaybetmekten nasıl kaçınırsın?">
+Optimistic concurrency ile. Garnizon odalarında bütün düşman listesi tek bir JSON sütunudur, bu yüzden bir koşulla yazarım: id eşleşiyorsa ve `updated_at` hâlâ okuduğum değerse güncelle. Hiçbir satır dönmezse önce başka biri yazmıştır; yeniden okurum, aynı değişikliği taze duruma uygularım ve en fazla beş kez yeniden denerim. Bu işe yarar çünkü her değişiklik durumdan duruma saf bir fonksiyondur, yani yeniden oynatmak güvenlidir. Bunu bir kilide tercih ettim çünkü çakışmalar nadirdir ve hiçbir şey bir insanı beklememelidir.
+</QA>
+
+<QA q="Yazdığın bir algoritmayı adım adım anlat.">
+Garnizon takviye planı. Girdi: düşman vuruş saatleri. Onları sıralarım ve en az iki saniyelik her boşluğu bir pencere olarak alırım; hedef, ilk vuruştan en fazla üç saniye sonrasıdır. Bir oyuncu için gönderim saati, pencere eksi yürüyüşüdür. Bu, oyuncunun bir önceki gönderimine yetişebileceğinden daha yakınsa gönderim ileri kayar ve bir hızlandırıcı hesaplarım: kalan yürüyüşü yüzde 25 ya da 50 kısaltır, yani gecikmenin dört katı kala kullanılan yüzde 25 tam olarak gecikmeyi geri kazandırır. Örnek: 31 saniyelik bir yürüyüşte 3 saniye gecikme, 12 saniye kala yüzde 25 demektir. Yüzde 50 bile yetmiyorsa imkânsız bir şey vaat etmek yerine pencereyi atlarım.
+</QA>
+
+<QA q="Karşı ralli odası neden başlangıç saatleri yerine işaretler veriyor?">
+O oyuncuların neyi görebildiğinden dolayı. Düşman rallisini göremezler, yalnızca kendi ittifaklarının geri sayımlarını görürler; bir UTC saati izlenecek bir şey daha olurdu. Bir işaret her başlangıcı zaten ekranlarında olan bir şeye bağlar. Üçüncü liderden itibaren iki işaret veririm, böylece bir kişinin kayması ondan sonraki herkesi itmez.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="Concurrency control" description="PostgreSQL belgeleri: bölümün girişi, eşzamanlı yazanların neden dikkat istediğini açıklar." href="https://www.postgresql.org/docs/current/mvcc.html" />

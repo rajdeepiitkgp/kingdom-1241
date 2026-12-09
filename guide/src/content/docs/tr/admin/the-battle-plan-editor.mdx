@@ -1,0 +1,181 @@
+---
+title: Savaş planı editörü
+description: Bir plan ve alt satırları, yalnızca bir planın aktif olabileceği kuralı, üç farklı şifreli üç sayfa, bir planı sonraki savaş için kopyalamak ve geri bildirim formu açıkken bir planın neden aktif kaldığı.
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: 1b0d5d6f10ac */}
+
+<OneMinute>
+Bir savaş planı, `kvk_plans` içinde kendisine bağlı listeleri olan tek bir satırdır: talimatlar, koordinatörler, formasyonlar ve ralli lideri sayfası ile komutan kontrol listesinin satırları. Editörde üç kilitli sayfanın her biri için bir sekme var ve her sayfanın kendi şifresi var; formlar aynı savaş içinde bir şifrenin tekrarlanmasını reddeder. Aynı anda tam olarak bir plan aktiftir; bunu bir veritabanı index'i garanti eder ve kayıt, riskli kısım eski plan hâlâ yayındayken gerçekleşecek şekilde sıralanmıştır. "Duplicate", bir planı tüm satırlarıyla birlikte sonraki savaş için pasif bir taslak olarak kopyalar. Bir savaşın geri bildirim formu açıkken planı pasifleştirilemez ve başka hiçbir plan aktifleştirilemez.
+</OneMinute>
+
+## Bir plan ve satırları
+
+```mermaid
+flowchart LR
+  P["kvk_plans<br/>başlık, savaş saati,<br/>giriş, şifre,<br/>aktif, yayında"]
+  subgraph T1["Sekme 1 · Savaş planı, herkes"]
+    direction TB
+    R["kvk_rules · yap, yapma, bilgi"]
+    C["kvk_coordinators"]
+    F["kvk_formations · A'dan L'ye"]
+    R ~~~ C ~~~ F
+  end
+  subgraph T2["Sekme 2 · Ralli liderleri"]
+    direction TB
+    LB["kvk_leader_briefs · kendi şifresi"]
+    LR["kvk_leader_rules"]
+    RL["kvk_rally_leaders"]
+    LB ~~~ LR ~~~ RL
+  end
+  subgraph T3["Sekme 3 · Komutan listesi"]
+    direction TB
+    CB["kvk_checklist_briefs · kendi şifresi"]
+    CI["kvk_checklist_items"]
+    CR["kvk_checklist_rules"]
+    CB ~~~ CI ~~~ CR
+  end
+  P --> T1
+  P --> T2
+  P --> T3
+```
+
+Bir **alt satır** (child row), bir üst satıra ait olan satırdır: kutulardaki her tablonun, planını gösteren ve `on delete cascade` ile tanımlanmış bir `plan_id` sütunu vardır; böylece bir planı silmek satırlarını da onunla birlikte siler. Bir **brief**, kilitli bir sayfayı açan, plan başına tek satırdır: şifresi, giriş metni ve bir "published" anahtarı.
+
+Bunların oyunculara görünen kısmı [Savaş planı](/kingdom-1241/tr/features/the-battle-plan/) bölümünde; bu bölüm konseyin tarafını anlatıyor.
+
+## Bir alt satırı kaydetmek
+
+Yedi liste tablosunun hepsi aynı iki yardımcıdan, `saveChild` ve `deleteChild`'dan geçer, böylece aynı şekilde davranırlar:
+
+- Bir güncelleme `.eq("id", id).eq("plan_id", planId)` ile yazılır: satır, formda adı geçen plana ait olmalıdır. Bir planın id'sini başka bir planın satırıyla eşleştiren bir istek hiçbir şeyi değiştirmez.
+- Yeni bir satır listesinin sonuna gider. Listenin son pozisyonu okunamazsa kayıt, satırı en üste koyacak olan 0'ı tahmin etmek yerine başarısız olur.
+- ▲ ▼ okları, [İçerik editörü](/kingdom-1241/tr/admin/the-content-editor/) bölümündekiyle aynı yer değiştir ve yeniden numarala mantığıyla, tek bir planın içinde `moveRow`'u çağırır.
+
+`kvk-forms.ts` içindeki saf parser'lar her formun kurallarını tutar. İki örnek: bir formasyonun hazır ayar harfi A'dan L'ye kadar harflerden biridir (plan başına en fazla 12 ve veritabanı bir planda iki kez kullanılan harfi reddeder) ve üç asker yüzdesinin toplamı 100 olmalıdır; bunu bir veritabanı check constraint'i de tekrarlar.
+
+## Tek aktif plan
+
+Herkese açık sayfalar "aktif planı" gösterir. İki aktif plan iyi bir cevabı olmayan bir bug olurdu, bu yüzden veritabanı bunu yasaklar:
+
+```sql
+create unique index if not exists kvk_plans_one_active_idx on public.kvk_plans (active) where active;
+```
+
+Bu bir **partial unique index**'tir (kısmi benzersiz index): yalnızca `active` değeri true olan satırları kapsar ve bunların `active` değerinin benzersiz olması gerektiğini söyler. Bu değer her zaman `true` olduğundan, böyle en fazla bir satır olabilir. Pasif planlar index'te yer almaz, bu yüzden onlardan istediğin kadar olabilir.
+
+Bu index kayıt sırasını önemli kılar. A hâlâ aktifken B planını aktif olarak kaydetmek reddedilirdi. Önce A'yı kapatıp sonra B'yi kaydetmek daha kötü: B'nin kaydı başarısız olursa (diyelim adresi alınmış), krallığın planı kalmaz. Bu yüzden `savePlan` bunu iki yazmada yapar:
+
+```mermaid
+flowchart TB
+  A["1 · B'yi active = false kaydet"] -->|"hata"| X["Dur. A hâlâ aktif.<br/>Kayıp yok."]
+  A -->|"kaydedildi"| B["2 · kvk_activate_plan(B):<br/>diğerleri kapalı, B açık,<br/>tek transaction'da"]
+  B -->|"hata"| Y["Dur. A hâlâ aktif.<br/>B kayıtlı, pasif."]
+```
+
+Riskli kısım, yani tüm alanlarıyla birlikte kayıt, eski plan hâlâ yayındayken gerçekleşir. Geçişin kendisi iki güncelleme gerektirir (önce diğerleri kapalı, sonra B açık: iki satır bayrağı tek bir statement'ta değiş tokuş edemez, çünkü index satır satır kontrol edilir) ve bunlar tek bir veritabanı fonksiyonu olan `kvk_activate_plan` içinde çalışır (migration 0038). Bir fonksiyonun gövdesi tek bir **transaction**'dır: iki güncellemenin ya ikisi de olur ya hiçbiri. Aralık 2026'ya kadar site bunları iki ayrı çağrı olarak gönderiyordu ve ikincisinin başarısız olması, bir moderatör yeniden Save'e basana kadar krallığı aktif plansız bırakırdı. Fonksiyon yokken (migration'ından önce çalışan bir deploy) kayıt o iki çağrıya geri döner.
+
+## Üç sayfa, üç şifre
+
+Bir savaşın üç kitle için en fazla üç kilitli sayfası vardır: tüm oyuncular, ralli liderleri ve koordinatörleriyle birlikte komutan. Her birinin kendi ortak şifresi vardır. İki sayfa bir şifreyi paylaşsaydı daha geniş grup daha dar sayfayı açabilirdi, bu yüzden formlar bunu reddeder:
+
+```ts
+export function passwordClash(password: string, others: OtherPasswords): string | null {
+  const mine = password.trim();
+  for (const [area, other] of Object.entries(others) as Array<[KvkArea, string | null | undefined]>) {
+    if (mine && other && mine === other.trim()) {
+      return `This is already the ${PAGE_PASSWORD_NAMES[area]} password. Each page needs its own, or one password would open both.`;
+    }
+  }
+  return null;
+}
+```
+
+`savePlan` planın şifresini ralli lideri ve kontrol listesi brief'leriyle karşılaştırır; `savePageBrief` (iki brief için tek fonksiyon) bir brief'in şifresini diğer iki sayfayla karşılaştırır. Bir şifre 4 ile 64 karakter arasındadır. **Suggest** düğmesi, tarayıcının kriptografik rastgele kaynağından altı rastgele rakam doldurur.
+
+<Aside type="note" title="Bu şifreler neden okunabilir saklanıyor">
+Bir kullanıcının giriş şifresinin aksine bunlar, moderatörlerin okuyup oyun sohbetinde iletebilmesi gereken ortak gizli anahtarlardır, bu yüzden editör onları gösterir. Public anahtarın hiç okuyamadığı tablolarda dururlar. Bir ziyaretçinin cookie'sinin şifreyi bildiğini nasıl kanıtladığı [Kilitli sayfalar](/kingdom-1241/tr/data-and-security/locked-pages/) bölümünde.
+</Aside>
+
+Üç sayfanın giriş metinleri de görselsiz Markdown editörünü kullanır: görsel bucket'ı herkese açıktır, bu sayfalar değildir.
+
+## Plan formunun diğer kuralları
+
+- **Değiştirilen savaş saati ileride olmalı.** Parser server'ın saatini ve saklanan saati alır; geçmiş bir saat yalnızca zaten saklanan saatse kabul edilir, böylece eski bir plan hâlâ düzenlenebilir.
+- **Bitiş saati isteğe bağlıdır** ve başlangıçtan sonra gelmelidir. Bir düğme standart aralığı, 12:00–17:00 UTC'yi doldurur.
+- **Bir planı silmek yöneticilerin işidir** (`checkAccess("admin")`); bu sayfalardaki geri kalan her şey moderatörler içindir.
+- **Metin olağan kurala uyar**: İngilizce başlığı ya da giriş metnini değiştirmek diğer dilleri düşürür ve pipeline onları yeniden doldurur.
+
+## Duplicate: sonraki savaş bir kopya olarak başlar
+
+Savaşlar iki haftada bir tekrarlanır ve bir planın büyük kısmı bir sonrakine taşınır. `duplicatePlan` plan satırını ve dokuz alt tablonun tamamının satırlarını kopyalar. Bilerek değiştirdikleri:
+
+| Alan | Kopyada | Neden |
+| --- | --- | --- |
+| Başlık | "Copy of …" | İkisi birbirinden ayırt edilebilsin diye |
+| Adres (`slug`) | Eskisi artı `-copy-` ve bir zaman damgası | Benzersiz olmalı |
+| Savaş başlangıcı ve bitişi | Boş | Sonraki savaşın tarihi her zaman yenidir |
+| Ralli başlangıç saatleri | Boş | Eski savaşa aitlerdi |
+| Active, published | İkisi de kapalı | Bir kopya asla kendi kendine yayına girmez |
+| Üç şifre | Yeni, her biri altı rastgele rakam, hepsi farklı (`distinctCodes`) | Son savaşın şifreleri iki haftadır elden ele dolaştı; yeni bir savaş onlarla açılmamalı |
+| `id`, `created_at`, `updated_at` | Yeni | Veritabanı doldurur |
+
+Bilerek koruduğu şey her satırın `source_hash`'idir: çeviri pipeline'ının karşılaştırdığı İngilizce metnin parmak izi. Kopyada aynı İngilizce ve aynı çeviriler vardır, bu yüzden yeni başlık dışında hiçbir şey yeniden çevrilmez ve bir moderatörün bir dilde elle yaptığı düzeltmeler kopyalamadan sağ çıkar.
+
+## Plan ve geri bildirim formu
+
+Bir savaştan sonra moderatörler onun için bir geri bildirim formu açar. Oyuncular geri bildirim sayfasını **aktif planın** şifresiyle açar. Bu bir tuzak yaratır: sonraki savaşın planını erken aktifleştirirsen, artık kimse eski savaşın formunu açamaz.
+
+İki saf fonksiyon tuzağı iki taraftan kapatır:
+
+| Fonksiyon | Reddettiği | Ne zaman |
+| --- | --- | --- |
+| `activationProblem` | Başka bir planı aktifleştirmek | Farklı bir planın formu açıkken |
+| `activationProblem` | Bu planı pasifleştirmek | Kendi formu açıkken |
+| `activationProblem` | Aktif planı yayından kaldırmak | Kendi formu açıkken (oyuncular formu yayındaki planın şifresiyle açar) |
+| `deletePlan` | Bir planı silmek | Kendi formu açıkken; aksi halde audit kaydı onunla birlikte giden geri bildirim ve katılımcı cevaplarını sayar |
+| `feedbackOpenProblem` | Bir form açmak | Planı aktif plan değilken ya da yayında değilken |
+
+Her biri moderatöre önce ne yapması gerektiğini söyleyen bir cümle döndürür ("close it first: that plan → Player feedback → untick Open") ve action bunu Active onay kutusunda gösterir. Takılınca nasıl çıkılacağını söyleyen bir kural, çıplak bir "izin yok"tan daha değerlidir. Formun kendisi [Savaş geri bildirimi](/kingdom-1241/tr/features/battle-feedback/) bölümünde anlatılıyor.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="src/lib/admin/kvk-actions.ts" />: `savePlan`, `duplicatePlan`, `saveChild`, `savePageBrief`, `moveRow`.
+- <CodeLink path="src/lib/admin/kvk-forms.ts" />: saf parser'lar, `passwordClash`, `activationProblem`, `moveInList`.
+- <CodeLink path="src/lib/admin/kvk-data.ts" />: üç sekmenin önbelleğe alınmayan loader'ları.
+- <CodeLink path="src/app/[locale]/admin/(gated)/kvk/" />: planların listesi ve üç editör sayfası.
+- <CodeLink path="src/components/admin/PlanEditorTabs.tsx" />: sekmeler.
+- <CodeLink path="src/components/admin/PageBriefForm.tsx" />: iki brief için tek form.
+- <CodeLink path="supabase/migrations/0002_kvk.sql" />: tablolar ve tek aktif plan index'i.
+
+<TryIt>
+1. `npx vitest run tests/lib/admin/kvk-forms.test.ts -t activationProblem --reporter=verbose` komutunu çalıştır.
+2. <CodeLink path="src/lib/admin/kvk-actions.ts" /> dosyasını aç, `savePlan` içinde `const activating =` satırını bul ve şemadaki iki adımı kodda takip et; sonra <CodeLink path="supabase/migrations/0038_kvk_activate_plan.sql" /> dosyasını oku.
+3. Aynı dosyada `ROW_META`'yı bul ve üstündeki yorumu oku. Hangi sütun bilerek kopyalanıyor?
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Yalnızca bir planın aktif olduğundan nasıl emin oluyorsun?">
+"Postgres'te bir partial unique index ile: active sütununda benzersiz, yalnızca active değeri true olan satırlar için. Böylece kod ne yaparsa yapsın veritabanı ikinci bir aktif satırı reddediyor. Kayıtta yazmaları bunun etrafında sıralıyorum: önce planı pasif olarak kaydediyorum, sonra tek bir veritabanı fonksiyonu diğerlerini kapatıp bunu tek bir transaction içinde açıyor; böylece ne başarısız bir kayıt ne de başarısız bir geçiş siteyi aktif plansız bırakıyor."
+</QA>
+
+<QA q="Kod zaten kontrol ediyorken bir kuralı neden veritabanında da uyguluyorsun?">
+Kod, birkaç yazıcıdan yalnızca biri: ayrıca bir seed betiği, yedekten geri yükleme ve veritabanı konsolu var. Bir constraint hepsi için geçerlidir ve iki moderatör aynı saniyede kaydettiğinde de geçerlidir; uygulama kodundaki bir kontrol bunu kilit olmadan garanti edemez. Dostça mesajı kodda, garantiyi veritabanında tutuyorum.
+</QA>
+
+<QA q="İnsanların siteyi gerçekte nasıl kullandığından doğan bir iş kuralını anlat.">
+Geri bildirim sayfası aktif planın şifresiyle açılıyor. Yani sonraki planı erken aktifleştirmek, oyuncuları önceki savaşın formunun dışında bırakırdı. İki küçük saf fonksiyon, bir form açıkken başka bir planı aktifleştirmeyi ya da bunu pasifleştirmeyi reddediyor ve pasif bir plan için form açmayı reddediyor. Her biri önce ne yapılması gerektiğini söyleyen bir cümle döndürüyor. Saf oldukları için üç durum da veritabanı olmadan birim testleriyle test ediliyor.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="Partial indexes" description="Postgres belgeleri. Satırların bir alt kümesi üzerindeki unique index örneğini oku: tek aktif plan kuralı tam olarak budur." href="https://www.postgresql.org/docs/current/indexes-partial.html" />

@@ -1,0 +1,152 @@
+---
+title: İnceleme ve düzeltmeler
+description: Bir insan bir metnin tek bir dilini makine onu geri almadan nasıl düzeltir ve dönemsel çeviri incelemesi düzeltmelerini nasıl güvenle yazar.
+sidebar:
+  order: 4
+---
+
+import { Aside, Tabs, TabItem } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: 89dc9d9c66ce */}
+
+<OneMinute>
+Makine çevirisi arada bir kelimeyi yanlış yapar, bu yüzden insanlar onu iki yolla düzeltebilir. Bir moderatör bir editörde bir dil seçer ve bir metni yalnızca o dil için düzeltir. Bir de ayda yaklaşık bir kez bir inceleme canlı çevirileri okur ve düzeltmeler önerir: arayüz düzeltmeleri koddaki bir dosyaya, içerik düzeltmeleri ise deponun dışındaki, site sahibinin bir komutla uyguladığı bir dosyaya gider. Bütün yollar `source_hash`'e dokunmaz ve incelemenin düzeltmeleri yalnızca metin hâlâ incelenen metinse yazılır.
+</OneMinute>
+
+## Bir çeviriyi düzeltmenin üç yolu
+
+```mermaid
+flowchart TB
+  W["Bir çeviri yanlış"] --> Q["Ne tür bir metin?"]
+  Q -->|"içerik,<br/>bir moderatör<br/>gördü"| M["Editör,<br/>dil menüsü<br/>saveTranslation"]
+  Q -->|"arayüz<br/>metni"| U["İnceleme yazar<br/>ui-reviewed.ts<br/>pull request,<br/>sonra sync-ui"]
+  Q -->|"içerik,<br/>inceleme<br/>buldu"| C["İnceleme yazar<br/>düzeltme dosyası<br/>sahip başlatır<br/>content:fixes"]
+  M --> S["Bir metnin tek dili değişir.<br/>source_hash kalır."]
+  U --> S
+  C --> S
+```
+
+## Bir düzeltme neden hayatta kalır
+
+[Pipeline'dan](/kingdom-1241/tr/languages/the-translation-pipeline/) hatırla: yalnızca **İngilizcenin** hash'i saklı olandan farklıysa ya da bir dil eksikse harekete geçer. Elle yapılan bir düzeltme ikisini de değiştirmez. İngilizce aynıdır, dil mevcuttur, yani pipeline'ın satıra dokunması için bir neden yoktur.
+
+Tasarımın tamamı bu. Unutulabilecek bir "elle düzeltildi" bayrağı yok. Bir düzeltme, çevirdiği İngilizce cümle ne kadar yaşarsa tam o kadar yaşar. İngilizce değiştiğinde düzeltme tanım gereği eskimiştir ve makine yeniden çevirir.
+
+## Bir moderatörün düzeltmesi
+
+Editörlerde bir dil açılır menüsü vardır (URL'de `?lang=`). İngilizcede normal formlar görünür. Başka herhangi bir dilde her metin, İngilizce kaynağının yanında tek bir alanla görünür.
+
+Kaydetme bir Server Action'dan geçer: savaş planı tabloları için `saveTranslation`, herkese açık içerik için `saveContentTranslation`. Sırasıyla:
+
+1. Rolü yeniden kontrol et: moderatör ya da üstü.
+2. Action'ın kendi listesinde olmayan bir tabloyu ya da sütunu reddet. Bir form rastgele bir sütunun adını veremez.
+3. İngilizceyi ("English is edited in English mode") ve gösterilmeyen her dili reddet.
+4. **Makine o sütun üzerinde hâlâ çalışırken reddet** (`pendingColumns`).
+5. O tek dili `withLanguage` ile yaz, başka hiçbir şeyi değil.
+6. Tablo, sütun ve dille birlikte bir audit girdisi ekle: `translation.update`.
+
+```ts
+export function withLanguage(current: Localized | null | undefined, lang: string, text: string): Localized {
+  const next: Localized = { ...(current ?? {}) };
+  if (text) next[lang] = text;
+  else delete next[lang];
+  return next;
+}
+```
+
+Boş bir metin dili kaldırır ve sayfa İngilizceye geri düşer.
+
+Dördüncü adım bir race condition'ı önler. "Bekliyor" (pending), bir sütunun saklı hash'inin şimdiki İngilizcesinden farklı olduğu anlamına gelir: İngilizce az önce düzenlendi ve çalıştırma henüz yazmadı. O aralıkta kaydedilen bir düzeltme bir an sonra değiştirilirdi, çünkü bayat bir sütunun diğer dilleri yeniden yazılır. Bu yüzden form "still running; try again in a moment" der. Yapılandırılmış bir provider yoksa kontrol atlanır, çünkü o durumda elle yazılmış bir metin bir dilin metin almasının tek yoludur.
+
+## Çeviri incelemesi
+
+Pipeline her metni küçük bir modelle tek başına çevirir. Yanlış giden şey dilbilgisinden çok tutarlılıktır: bir düğmeyi düğmenin kendisinden farklı adlandıran bir tur adımı ya da bir metinden ötekine değişen bir oyun terimi. Bir inceleme metinleri birlikte okur.
+
+İnceleme, site sahibinin yapay zekâ asistanı için yazılmış bir prosedürdür (bir "skill"), `.claude/skills/translation-review/SKILL.md` içinde. Sitenin API anahtarıyla değil, site sahibinin aboneliğiyle çalışır. İlk kuralı **view first**'tür (önce bak): doğru bir metne, daha iyi ifade edilebilecek olsa bile dokunulmaz. Bir moderatörün elle düzelttiği bir dil asla değiştirilmez.
+
+Basit otomatik kontroller inceleyeni olası sorunlara yönlendirir: İngilizceden farklı bir yer tutucu, farklı HTML etiketleri, çevirinin kullanmadığı bir sözlük terimi, nazik biçimden kaymış Japonca. Bunlar hüküm değil, ipucudur.
+
+<Tabs>
+<TabItem label="Arayüz metinleri">
+
+Salt okunur bir dışa aktarma herkese açık anahtarı kullanır. Düzeltmeler `src/content/seed/ui-reviewed.ts` içine gider ve her girdi, karşısında incelendiği İngilizceyi tekrarlar:
+
+```ts
+"home.transfersOpen": {
+  en: "Transfers open",
+  ja: "移民受付中",
+},
+```
+
+`withReviewed` bir girdiyi seed metninin üstüne yalnızca o `en` bugünkü İngilizceye eşitken koyar. İngilizcesi o zamandan beri değişmiş bir girdide bir test başarısız olur: onu yeniden incele ya da sil. Düzeltme siteye, her metin gibi, pull request ve `sync-ui` ile ulaşır.
+
+</TabItem>
+<TabItem label="İçerik">
+
+İçerik depoda değildir ve depo herkese açıkken savaş planı metinleri gizlidir. Bu yüzden dışa aktarma (service key, yalnızca id'ler ve çevrilebilen sütunlar) ve düzeltmeler deponun **dışındaki** bir klasöre gider. Neyin incelendiğinin kaydı yalnızca hash'leri tutar ve git tarafından yok sayılır.
+
+Bir düzeltme tek satırlık veridir: tablo, id, sütun, dil, `en`, `from`, `to`. Komutu site sahibi çalıştırır; `--apply` olmadan yalnızca neyi değiştireceğini yazdırır. Yazılan her düzeltme bir audit girdisi ekler: `translation.review`. Çıktı tabloyu, id'yi, sütunu ve dili adlandırır, metinleri asla.
+
+</TabItem>
+</Tabs>
+
+## Tek fonksiyonda compare-and-swap
+
+İnceleme ile site sahibinin Enter'a basması arasında saatler geçebilir. Bir moderatör aynı metni düzeltmiş ya da İngilizce değişmiş olabilir. Kararı `fixDecision` verir:
+
+```ts
+export function fixDecision(current, fix): FixDecision {
+  if ((current?.en ?? "") !== fix.en) return "english-changed";
+  const now = current?.[fix.lang] ?? "";
+  if (now === fix.to) return "already";
+  return now === fix.from ? "apply" : "text-changed";
+}
+```
+
+| Saklı İngilizce | Saklı çeviri | Karar |
+| --- | --- | --- |
+| `en`'den farklı | herhangi | atla: İngilizce incelemeden beri değişti |
+| aynı | `to`'ya eşit | yapacak bir şey yok: zaten uygulanmış |
+| aynı | `from`'a eşit | **uygula** |
+| aynı | başka bir şey | atla: biri o zamandan beri değiştirdi, dokunma |
+
+Bu **compare-and-swap** (karşılaştır ve değiştir) fikridir: yerine koymayı beklediği değeri belirten ve başka bir değer bulduğunda hiçbir şey yapmayan bir yazma. Kodun kendi yorumu da bu adı kullanır. Karar bir okuma üzerinden verilir, ardından güncelleme o okumanın gördüğü `updated_at`'i belirtir; böylece ikisinin arasındaki anda düşen bir kayıt hiçbir şeyle eşleşmez ve düzeltme atlanmış olarak raporlanır ("run the fixes again"). "Already" satırı komutu ayrıca **idempotent** yapar: aynı dosyayı iki kez çalıştırmak zararsızdır.
+
+<Aside type="tip" title="Aynı fikir, üç kez">
+`ui-reviewed.ts` girdileri `en` taşır. İçerik düzeltmeleri `en` ve `from` taşır. `sync-ui` makine dillerini yalnızca İngilizce değişmediği sürece tutar. Her biri, yazma anında kontrol edilen "bir çeviri tam olarak tek bir İngilizce cümleye aittir" kuralıdır.
+</Aside>
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="src/lib/admin/translation.ts" />: `pendingColumns`, `translationPending`, `withLanguage`, düzenlenebilir sütunlar.
+- <CodeLink path="src/lib/admin/kvk-actions.ts" />: `saveTranslation`.
+- <CodeLink path="src/lib/admin/content-actions.ts" />: `saveContentTranslation`.
+- <CodeLink path="src/content/seed/ui-reviewed.ts" />: incelenmiş arayüz düzeltmeleri ve `withReviewed`.
+- <CodeLink path="src/lib/i18n/ui-review.ts" />: arayüz metinleri için otomatik kontroller.
+- <CodeLink path="src/lib/i18n/content-review.ts" />: `contentFindings`, `fixProblems`, `fixDecision`.
+- <CodeLink path="scripts/content-fixes.ts" />: site sahibinin komutu. Oku; çalıştırma.
+- <CodeLink path=".claude/skills/translation-review/SKILL.md" />: inceleme prosedürü.
+
+<TryIt>
+1. `npx vitest run tests/lib/i18n/content-review.test.ts tests/content/seed/ui-reviewed.test.ts --reporter=verbose` komutunu çalıştır.
+2. <CodeLink path="src/content/seed/ui-strings.ts" /> içinde `home.transfersOpen`'ın İngilizcesini bir harf değiştir ve ikinci test dosyasını yeniden çalıştır. Hatayı oku, sonra değişikliği geri al.
+3. <CodeLink path="scripts/content-fixes.ts" /> dosyasını oku ve "skipped" yazdırabileceği her nedeni listele.
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Makinenin bir insanın düzeltmesinin üzerine yazmasını nasıl engellersin?">
+Pipeline yalnızca İngilizce kaynak değiştiğinde ya da bir dil eksik olduğunda harekete geçer; buna İngilizcenin saklı bir hash'ine bakarak karar verir. Elle yapılan bir düzeltme tek bir dili yazar ve o hash'e dokunmaz, bu yüzden pipeline yapacak bir şey görmez. Ek bir bayrak yok. Düzeltme İngilizce değişene kadar yaşar; bu da tam olarak geçerliliğini yitirdiği andır. Tek race condition, yani bir çeviri hâlâ sürerken kaydedilen bir düzeltme, çalıştırma bitene kadar kaydı reddederek kapatılır.
+</QA>
+
+<QA q="Compare-and-swap nedir ve onu nerede kullandın?">
+Bulmayı beklediği değeri belirten ve farklı bir değer bulursa hiçbir şey yapmayan bir yazma. İncelenmiş çeviri düzeltmelerimin her biri, karşısında incelendikleri İngilizceyi ve eski çeviriyi taşır. Uygulama anında komut satırı yeniden okur: İngilizce değişmişse atla; çeviriyi başkası değiştirmişse atla; zaten yeni metinse yapacak bir şey yok; aksi halde yaz. Böylece saatler önce yazılmış bir düzeltme bir moderatörün daha yeni düzeltmesinin üzerine yazmaz ve dosyayı iki kez çalıştırmak güvenlidir. Tam söylemek gerekirse benimki check-then-write: okuma ve güncelleme tek bir atomik ifade değil, iki ayrı çağrı; bu yüzden yalnızca ikisinin arasındaki anda düşen bir kayıt aradan sızabilir.
+</QA>
+
+<QA q="Depo herkese açık. Gizli savaş planı metinlerini nasıl inceliyorsun?">
+Depoya hiç girmezler. Dışa aktarma ve düzeltme dosyası deponun dışındaki geçici bir klasörde durur, neyin incelendiğinin durumu git'in yok saydığı bir dosyada yalnızca hash'lerden oluşur ve uygulama komutu tabloyu, id'yi, sütunu ve dili yazdırır ama asla bir metni yazdırmaz. İncelemeyi yapan asistan veritabanına asla yazmaz; komutu site sahibi çalıştırır ve komut varsayılan olarak deneme çalıştırması (dry run) yapar.
+</QA>

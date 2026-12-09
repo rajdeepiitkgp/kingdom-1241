@@ -1,0 +1,159 @@
+---
+title: Hazırlık günleri
+description: Tek bir çapa tarihten hesaplanan bir takvim, sayfadaki her listeyi besleyen tek bir tablo ve yalnızca savaş planı cookie'sine sahip oyunculara gösterilen konseyin buff günleri.
+sidebar:
+  order: 7
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: f21b4dc4ee4a */}
+
+<OneMinute>
+Bir KvK savaşından önceki beş gün hazırlık günleridir: oyun her gün farklı maddeleri puanlar ve `/kvk/prep` sayfası oyunculara bugün neyi kullanacaklarını, neyi saklayacaklarını söyler. Sayfanın hiçbir veritabanı tablosu yoktur. Takvimin tamamı tek bir sabit üzerinde aritmetiktir: ilk turun Pazar günü, her 28 günde bir tekrar eder. Beş günün her biri için bir işaret taşıyan 19 maddelik tek bir tablo, sayfadaki her listenin tek kaynağıdır. Tek gizli kısım, konseyin kralın iki buff'ı için hangi günü seçtiğidir: bu tek bir ayar olarak saklanır ve yalnızca savaş planının cookie'sine sahip tarayıcılara gösterilir.
+</OneMinute>
+
+## Tek bir sabit üzerinde bir hafta
+
+```mermaid
+flowchart TB
+  D0["0. Gün · Pazar<br/>hazırlan, puan yok"]
+  D14["1–4. Günler · Pazartesi–Perşembe<br/>her biri 00:00–24:00"]
+  D5["5. Gün · Cuma 00:00<br/>Cumartesi 10:00'a dek"]
+  INV["Cumartesi 10:00 · istila başlar,<br/>kalkanlar açılır"]
+  B["Cumartesi 12:00–17:00 · kale savaşı"]
+  SH["Cumartesi 22:00 · kalkan inebilir,<br/>tur biter"]
+  D0 --> D14 --> D5 --> INV --> B --> SH
+  SH -->|"0. Günden 28 gün sonra"| D0
+```
+
+Bu resimdeki her şey iki sabitten ve dört Cumartesi saatinden gelir (`KVK_SATURDAY`: 10, 12, 17 ve 22):
+
+```ts
+/** Day 0 (Sunday 00:00 UTC) of the first round shown on the site. */
+export const FIRST_PREP_ROUND = Date.UTC(2026, 10, 1);
+export const PREP_CYCLE_DAYS = 28;
+```
+
+(10. ay Kasım'dır: JavaScript ayları 0'dan sayar.)
+
+JavaScript'te bir tarih bir sayıdır: 1 Ocak 1970 UTC'den bu yana geçen milisaniyeler. Yani "hangi turdayız" bir bölme, "3. Gün ne zaman başlıyor" bir toplamadır. Tarih kütüphanesi yok, saat dilimi yok, yaz saati yok: oyun UTC ile çalışır, hesap da öyle.
+
+<Aside type="note" title="Neden konseyin düzenlediği bir tablo değil">
+Program neredeyse hiç değişmez ve yanlış bir düzenleme her oyuncuyu bir hafta boyunca yanıltır. Bu yüzden testlerle korunan kodda yaşar ve bir değişiklik bir pull request'tir. Kaymış bir tur, `FIRST_PREP_ROUND` için yeni bir değer olurdu.
+</Aside>
+
+## Çözümlü örnek: hangi hazırlık günündeyiz
+
+**2 Aralık 2026 Çarşamba, 15:00**'i al.
+
+1. **Çapadan bu yana geçen gün.** Kasım 30 gündür, yani 2 Aralık 15:00, 1 Kasım 00:00'dan 31,625 gün sonradır.
+2. **Tur indeksi.** `Math.floor(31.625 / 28)` = 1. 1. tur, çapa artı 28 günde başlar: 29 Kasım Pazar.
+3. **O tur çoktan bitti mi?** Kalkanları 5 Aralık Cumartesi 22:00'de biter (başlangıç + 6 gün + 22 saat). Biz bundan öncesindeyiz, yani 1. turdayız. `roundFor` tam olarak bu kontrolü yapar.
+4. **Hangi gün.** `prepPhase` 0'dan 5'e kadar günleri gezer ve bitişi hâlâ ileride olan ilk günü döndürür. 0. Gün 30 Kasım'da, 1. Gün 1 Aralık'ta, 2. Gün 2 Aralık 00:00'da bitti. 3. Gün 3 Aralık 00:00'da biter: bu ileride. **3. Gündeyiz**, dokuz saat kaldı.
+
+Şimdi saati 5 Aralık Cumartesi 23:00'e götür. 2. adım hâlâ 1 indeksini verir, ama 3. adım tutmaz: kalkanlar bir saat önce bitti. `roundFor` 27 Aralık'ta başlayan 2. turu döndürür ve aşama `before`'dur. Geri sayım bu durumda 28 Aralık Pazartesi'ye işler, çünkü asıl hazırlık 1. Günde başlar ve hazırlanma Pazar'ı beklemenin bir parçası sayılır.
+
+`prepPhase` beş biçimden birini döndürür (`before`, `day`, `invasion`, `battle`, `afterBattle`); her birinin bir `until` tarihi vardır. Sayfadaki durum kartı ve Home'daki kart, bu değer artı bir geri sayımdır.
+
+## Tek tablo, her liste
+
+Konseyin tavsiyesi bir ızgaradır: yanda maddeler, üstte 1'den 5'e günler, her hücrede dört işaretten biri.
+
+İşaretler ✅ `best` (kullanmak için en iyi gün), 🆗 `ok` (bugün puan getirir), ⚠ `wait` (sonraki bir güne hazırlan) ve 🚫 `no` (bugün sayılmaz).
+
+Kodda bu ızgara `PREP_ITEMS`'tır, madde başına bir satır:
+
+```ts
+{ id: "intel",     icon: "👀", marks: ["best", "wait", "best", "wait", "best"] },
+{ id: "gathering", icon: "🚜", marks: ["wait", "best", "wait", "best", "best"] },
+{ id: "gear",      icon: "👔", marks: ["no", "no", "no", "no", "best"] },
+```
+
+Sayfa bu bilginin ikinci bir kopyasını asla saklamaz. `dayPlan(day)` ızgaranın tek bir günün sütununu okur ve maddeleri dört listeye ayırır; bugün ✅ olmayan her madde için de sağa doğru bakıp ✅ olan sonraki günü bulur. 3. Günde toplama (gathering) satırı ⚠ der ve sonraki ✅'i 4. Gündür; böylece sayfa, kimse o cümleyi yazmadan "4. Gün için hazırlan" diyebilir. Sayfanın aşağısındaki tam tablo, aynı dizinin bütün olarak çizilmiş halidir.
+
+Bu, **single source of truth** (tek doğruluk kaynağı) fikridir: bir olgu bir kez yazılır ve her görünüm ondan hesaplanır. Tek bir işareti değiştirmek, gün listelerini, "N. Günde daha iyi" ipuçlarını ve tabloyu birlikte değiştirir; birbirleriyle çelişemezler.
+
+Aynı madde id'lerine iki tablo daha bağlıdır: `PREP_POINTS` (kullanım başına puan, örneğin hızlandırmanın dakikası başına 30) ve `OFFICIAL_DAYS` (oyunun her maddeyi kendisinin puanladığı günler, oyun içi puan kaynaklarından okunmuş). Bir birim testi konseyin ızgarasını oyununkiyle karşılaştırır: bir ✅ ya da 🆗 yalnızca oyunun puanladığı bir günde durabilir, bir ⚠ ise asla. Tavsiye taraf tutabilir, ama kurallar konusunda yanılamaz.
+
+## Konseyin buff günleri
+
+Beş madde (Truegold, Tempered Truegold ve inşaat hızlandırmaları; Truegold Dust ve araştırma hızlandırmaları) 1., 2. ve 5. Günlerde aynı puanı getirir. Hafta boyunca kral, her biri bir günde olmak üzere bir inşaat buff'ı ve bir araştırma buff'ı dağıtır. Üç günden hangisinin hangi buff'ı alacağı krallığın stratejisidir ve herkese açık sayfayı okuyan rakip bir krallık bunu öğrenmemelidir.
+
+```mermaid
+flowchart TB
+  V["Ziyaretçi /kvk/prep'i açar"] --> G["PrepGate, istek anında:<br/>savaş planı cookie'si geçerli mi?"]
+  G -->|"hayır"| PUB["Açık tablo: beş madde<br/>1., 2. ve 5. Günde ✅<br/>artı ince bir 'kilit aç' satırı"]
+  G -->|"evet"| C["Bu turun kayıtlı<br/>buff günlerini oku"]
+  C --> M["marksFor: buff gününde ✅,<br/>öbür ikisinde 🆗"]
+```
+
+Yani herkese açık sayfa, oyunun tanımladığı haliyle doğruyu söyler; kilidi açılmış sayfa ise onu daraltır. Yeni bir şifre yoktur: kapı, krallığın her oyuncusunda zaten olan savaş planı cookie'sini yeniden kullanır (bkz. [Kilitli sayfalar](/kingdom-1241/tr/data-and-security/locked-pages/)). Kontrol sunucuda, `PrepGate` içinde yapılır ve buff günleri yanıta yalnızca kontrol geçerse konur. Onları CSS ile ya da istemci kodunda gizlemek, herkese göndermek demek olurdu.
+
+`marksFor` geçersiz kılmanın tamamıdır:
+
+```ts
+export function marksFor(item: PrepItem, schedule: PrepSchedule | null): Marks {
+  const ministry = schedule && ministryOf(item.id);
+  if (!ministry) return item.marks;
+  return SCORING_DAYS.map((day) => (day === schedule[ministry] ? "best" : isBuffDay(day) ? "ok" : "no"));
+}
+```
+
+Program yoksa (kilitli) ya da hiçbir buff'a bağlı olmayan bir madde için ızgaranın kendi işaretleri döner. Aksi halde satır, konseyin gününden yeniden kurulur. `dayPlan` da `marksFor` üzerinden geçtiği için sayfadaki her liste ona uyar.
+
+### Günler nerede saklanır
+
+Moderatörler günleri `/admin/prep` sayfasında, içinde bulunulan tur ve bir sonraki tur için seçer. Değer, her turun UTC tarih olarak 0. Gününe göre anahtarlanmış tek bir JSON ayardır. Uydurma bir örnek:
+
+```json
+{ "rounds": { "2026-11-29": { "construction": 5, "research": 1 } } }
+```
+
+Kaydı olmayan bir tur `TEMPLATE_SCHEDULE`'a uyar: inşaat 1. Günde, araştırma 2. Günde. `parsePrepSchedules` değeri hoşgörülü okur: bozuk bir anahtar ya da 1, 2 veya 5 olmayan bir gün atlanır; böylece bozuk bir ayar bozuk bir sayfa değil, şablon demektir. Her kayıtta `withRound` bitmiş turları atar, böylece değer hiç büyümez.
+
+Kayıt bütün değeri okur, bir turu değiştirir ve bütün değeri geri yazar. Aynı saniyede kaydeden iki moderatör, her biri kendi okuduğunu geri yazar ve sonraki yazma öncekini tek kelime etmeden geri alırdı. Bu yüzden kayıt bir **compare-and-swap**'tir (karşılaştır ve değiştir; okumadan bu yana hiçbir şey değişmediyse yaz): `readConfigRow` değeri `updated_at`'iyle birlikte döndürür, `writeConfigIf` de satırı yalnızca `updated_at` hâlâ o damgaysa günceller. Hiç satır yazılmadıysa araya başka biri kaydetmiş demektir ve ikinci moderatöre sayfayı yenileyip yeniden kaydetmesi söylenir.
+
+Üçüncü buff olan eğitim, konseyin seçimi değildir: oyun eğitilen askerleri 4. Günde puanlar, bu yüzden `TRAINING_DAY` bir sabittir. Oyuncular bu buff günlerinde bir zaman slotu için kayıt olur; bu da [Bakanlık kayıtları](/kingdom-1241/tr/features/ministry-sign-ups/) bölümüdür.
+
+## Saat gelene kadar herkese aynı sayfa
+
+`PrepBoard` bir Client Component'tir, ama sunucu onu yine de bir kez render eder ve o HTML'de hiç tarih, hiç "bugün" yoktur. `useNow()` orada `null` döndürür. Hydration'dan sonra cihazın saatini döndürür, `roundFor` ve `prepPhase` tarayıcıda çalışır, sayfa da bugünün sekmesini işaretleyip geri sayımları başlatır. Gün paneli o zamana kadar görünmez kalır, böylece kimse bugün görünmeden önce 0. Günün bir anlığına yanıp söndüğünü görmez.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="src/lib/kvk/prep.ts" />: takvim, ızgara, puanlar, ipuçları. Saf (pure), React yok, veritabanı yok.
+- <CodeLink path="src/lib/kvk/prep-schedule.ts" />: konseyin buff günleri: tur anahtarları, hoşgörülü ayrıştırıcı, yönetim formunun ayrıştırıcısı.
+- <CodeLink path="src/components/kvk/PrepGate.tsx" />: yanıtın ne içereceğine karar veren cookie kontrolü.
+- <CodeLink path="src/components/kvk/PrepBoard.tsx" />: sayfa; <CodeLink path="src/components/kvk/PrepUnlock.tsx" /> kilit açma satırıdır ve planın şifre formunu bir `<dialog>` içinde açar.
+- <CodeLink path="src/components/home/PrepCard.tsx" />: Home'un kartı: aynı `prepPhase`, birkaç satırda.
+- <CodeLink path="src/components/kvk/prep-labels.ts" />: her madde, gün ve ipucuna hangi ikon dosyasının ve hangi metnin ait olduğu.
+- <CodeLink path="tests/lib/kvk/prep.test.ts" />: takvim ve ızgara, şartname olarak.
+
+<TryIt>
+1. `npx vitest run tests/lib/kvk/prep.test.ts --reporter=verbose` komutunu çalıştır. Her ✅ ve 🆗'i oyunun puanladığı bir günde tutan testi bul.
+2. Çözümlü örnekteki gibi elle hesapla: 1 Ocak 2027 Cuma 08:00 hangi tur ve hangi gün? Cevabını <CodeLink path="src/lib/kvk/prep.ts" /> içindeki `roundFor` ve `prepPhase` ile karşılaştır. (2. tur 27 Aralık Pazar başladı.)
+3. `PREP_ITEMS` içinde `charms` satırını oku ve `dayPlan(2)`'nin tılsımlar (charms) hakkında ne diyeceğini yaz, sonra `dayPlan` içinde bunu üreten satırı bul.
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Site, bir takvim saklamadan hangi hazırlık gününde olduğunu nasıl biliyor?">
+Tek bir çapa tarih üzerinde aritmetikle. Bir sabit, ilk turun Pazar gününü UTC gece yarısı olarak tutar ve turlar her 28 günde bir tekrar eder. Şimdiki zamandan çapayı çıkarıyorum, 28 güne bölüp aşağı yuvarlıyorum ve turu buluyorum; sonra altı günü gezip bitişi hâlâ ileride olan ilk günü alıyorum. Ek bir kontrol, Cumartesi'nin kalkan penceresi 22:00'de bittiğinde bir sonraki tura geçer. Hepsi UTC'deki milisaniye zaman damgaları üzerinde saf fonksiyonlar; bu yüzden saat dilimi ya da yaz saati durumu yok ve birim testleri her sınırı sabitliyor.
+</QA>
+
+<QA q="Bu özellikte 'single source of truth' ne anlama geliyor?">
+Haftanın tavsiyesi tek bir dizi: her biri beş işaretli, puanlanan her gün için bir işaret taşıyan 19 madde. Bir günün listesi, sonraki bir günün daha iyi olduğu ipucu ve tam tablo, hepsi bu diziden tek bir fonksiyonla hesaplanıyor. Hiçbir şey iki kez yazılmıyor, bu yüzden görünümler birbirinden uzaklaşamıyor. Konseyin buff günleri bilindiğinde ikinci bir fonksiyon satırlardan beşini yeniden yazıyor ve her okuyucu onun üzerinden geçtiği için aşağıdaki her şey ona uyuyor.
+</QA>
+
+<QA q="Herkese açık bir sayfanın bir kısmı gizli. Bunu nerede zorunlu kılarsın?">
+Sunucuda, yanıt oluşturulmadan önce. Hazırlık sayfası herkese açık, ama konseyin buff günleri yalnızca krallığın oyuncuları için. Bir Server Component, sayfanın geri kalanı önbellekte kalsın diye bir Suspense sınırı içinde, savaş planının cookie'sini istek anında okur ve buff günlerini yalnızca cookie geçerliyse yükler. Kilitli bir ziyaretçinin yanıtında bunlar hiç yer almaz. Onları tarayıcıda gizlemek koruma olmazdı, çünkü gönderileni herkes okuyabilir.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="Date.UTC()" description="MDN: UTC parçalarından bir zaman damgası oluşturmak ve ayların neden 0'dan başladığı." href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/UTC" />

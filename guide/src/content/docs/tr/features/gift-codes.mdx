@@ -1,0 +1,166 @@
+---
+title: Hediye kodları
+description: Başkasının listesinin saatlik okunuşu, bir aksaklığı "kod yok" sanmayı reddeden bir ayrıştırıcı ve her ekleme, güncelleme, bitirme ve silmeye karar veren saf bir plan.
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: 76a72c431dd0 */}
+
+<OneMinute>
+Hediye kodları, oyuncuların oyunda bedava eşya için kullandığı kısa kelimelerdir. Bir hayran sitesi, kingshot.net, çalışanların listesini tutar. Her saatin 23. dakikasında bir GitHub işi siteden o listeyi okumasını ister; katı bir ayrıştırıcı (parser) cevabı kodlara ya da "cevap yok"a çevirir; saf bir fonksiyon olan `planGiftCodeSync` listeyi `gift_codes` tablosuyla karşılaştırır ve neyin ekleneceğini, değişeceğini, bitirileceğini ve silineceğini döndürür. Ana sayfa bir kodu yalnızca gizlenmemiş, bitirilmemiş ve süresi dolmamışken gösterir ve yalnızca bir şey değiştiğinde yeniden oluşturulur. Moderatörler listede henüz olmayan bir kodu ekleyebilir.
+</OneMinute>
+
+## Tek kontrol, baştan sona
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant G as GitHub işi
+  participant S as Site
+  participant K as kingshot.net
+  participant DB as Veritabanı
+  G->>S: secret ile POST sync
+  S->>DB: kayıtlı kodları oku
+  S->>K: listeyi GET et
+  K-->>S: JSON
+  S->>S: ayrıştır, planla
+  S->>DB: planı uygula
+  S->>S: değiştiyse Home'u düşür
+  S-->>G: 200 ya da 503
+```
+
+Biçim, [önceki bölümdeki](/kingdom-1241/tr/features/alliances-and-transfers/) ittifak senkronizasyonuyla aynıdır: karar veren saf bir fonksiyonun çevresinde, veriyi çeken ve yazan ince bir kabuk. Bir moderatörün "Check now" [Şimdi kontrol et] düğmesi aynı fonksiyonu bir dakikalık bekleme süresiyle çalıştırır.
+
+<Aside type="note" title="Neden server okuyor, saatte bir">
+Akış (feed) ücretsizdir ve anahtar istemez, bu yüzden site kibar bir misafirdir: saatte bir çağrı, server'dan. Tarayıcılar onu zaten çağıramazdı (CORS başlıkları göndermez; CORS, başka bir sitenin sayfalarının onu okuyabilmesi için bir sitenin vermesi gereken izindir) ve bunu yapmak her ziyaretçinin adresini üçüncü bir tarafa vermek olurdu.
+</Aside>
+
+## "Liste değil", "boş liste" değildir
+
+Bölümün fikri bu. Plan, listeden çıkan her kodu bitirir. Peki kingshot.net biçimini değiştirirse, bir hata sayfası döndürürse ya da kötü bir dakikasında sıfır kodla cevap verirse ne olmalı?
+
+Ayrıştırıcı bunlar için `[]` döndürseydi, plan sadakatle ana sayfadaki her kodu bitirirdi. Bu yüzden ayrıştırıcının iki farklı cevabı vardır:
+
+```ts
+// src/lib/gift-codes/kingshot.ts (trimmed)
+export function parseGiftCodeFeed(value: unknown): FeedCode[] | null {
+  if (!value || typeof value !== "object") return null;
+  const body = value as { status?: unknown; data?: { giftCodes?: unknown } };
+  if (body.status !== "success" || !body.data || !Array.isArray(body.data.giftCodes)) return null;
+  // … collect the entries that look like a code, skipping repeats …
+  return codes.length > 0 ? codes : null;
+}
+```
+
+`null`, "bir liste okuyamadım" demektir. Çağıran o zaman hiçbir şey planlamaz ve hiçbir şey yazmaz. İyi biçimlenmiş boş bir liste bile `null`'dır: her zaman birkaç çalışan kod olmuştur, bu yüzden "hiç yok" gerçekten çok bir aksaklık olma ihtimali taşır ve bir sonraki saat yeniden soracaktır.
+
+Genel adı **fail-safe**'tir (güvenli hata): şüphedeysen zararsız olanı yap. Burada zararsız olan, dünkü kodları göstermeye devam etmektir.
+
+## Plan
+
+`planGiftCodeSync(stored, feed, now)` dört liste döndürür. Her kodun bir `source`'u vardır: `kingshot` (liste getirdi) ya da `manual` (bir moderatör yazdı).
+
+| Durum | Plan |
+| --- | --- |
+| Listede var, bizim tabloda yok | **Ekle**, kingshot.net'in eklediği tarihle |
+| Listede var, bizimki `manual` | **Güncelle**: kaynak `kingshot` olur, böylece listeyle birlikte biter |
+| Listede var, bizimki bitirilmişti | **Güncelle**: bitirmeyi geri al. Onların aksaklığıydı, yine çalışıyor |
+| Listede bizimkinden farklı bir bitiş var | Bitişi **güncelle**. Moderatörün yazdığı bitiş, listede bitiş olmadıkça kalır |
+| Bizimki `kingshot`, listeden gitmiş | **Bitir** (`ended_at` = şimdi) |
+| Bizimki `manual`, listede yok | Hiçbir şey. Onu bitirmek moderatöre düşer |
+| 30 gün ya da daha önce bitirilmiş veya süresi dolmuş | **Sil** |
+
+### Çözümlü bir örnek
+
+Saklanan: `KS1025` (kingshot), `MINE` (manual), `OLD` (kingshot). Liste diyor ki: `KS1025`, `MINE`, `NEW1`.
+
+- `NEW1` yeni: ekle.
+- `MINE` artık listede: kaynağını `kingshot` olarak güncelle.
+- `OLD` listeden çıktı: bitir.
+- `KS1025` iki tarafta da aynı: hiçbir şey.
+
+Aynı kontrolü bir saat sonra aynı listeyle yeniden çalıştır, plan boş çıkar. Sonucu değiştirmeden tekrarlayabildiğin bir işlem **idempotent**'tir ve geç kalan, iki kez çalışan ya da yeniden denenen saatlik bir işi zararsız kılan budur.
+
+Kodlar yazıldıkları gibi, birebir eşleştirilir: `Gift2026` ve `GIFT2026` iki ayrı koddur.
+
+## Bir kodun hayatı
+
+```mermaid
+stateDiagram-v2
+  [*] --> home: listede, ya da moderatör ekledi
+  home --> hidden: moderatör gizler
+  hidden --> home: moderatör gösterir
+  home --> ended: listeden çıktı
+  ended --> home: yine listede
+  home --> expired: bitiş saati geçti
+  ended --> [*]: 30 gün sonra silinir
+  expired --> [*]: 30 gün sonra silinir
+```
+
+`giftCodeState`, durumu üç alandan ve zamandan hesaplar; hiçbir yer "expired" kelimesini saklamaz. Ana sayfanın loader'ı durumu `home` olan kodları tutar. Tarayıcıdaki kart bitişi dakikada bir yeniden kontrol eder, böylece sayfa açıkken süresi dolan bir kod yeniden yüklemeden kaybolur.
+
+## Olabildiğince az harcamak
+
+Ana sayfayı yeniden oluşturmak, Vercel'in planında önbellek yazmalarına mal olur ([ISR yazmaları](/kingdom-1241/tr/caching/isr-writes/)). Çoğu saat hiçbir şey değişmez, bu yüzden route ana sayfanın hediye kodu etiketini yalnızca planda bir ekleme, bir güncelleme ya da bir bitirme olduğunda düşürür (`planChangesHome`). Bir aylık bir kodu silmek görünür hiçbir şeyi değiştirmez ve sayılmaz.
+
+Aynı saatlik çalışma bir iş daha yapar: son bakıştan bu yana bir duyurunun ya da bir hediye kodunun bitiş saatini geçip geçmediğini kontrol eder ve onun için önbelleği düşürür. Nedenini [önbelleğin süresini doldurmak](/kingdom-1241/tr/caching/expiring-the-cache/) bölümü açıklar.
+
+## Ne zaman bağırmalı
+
+| Ne ters gitti | İş |
+| --- | --- |
+| kingshot.net cevap vermedi, son iyi kontrol 6 saatten yeni | Sessizce geçer (200). Sonraki saat yeniden dener |
+| kingshot.net 6 saattir başarısız (`FEED_STALE_AFTER`) | Başarısız olur (503). GitHub site sahibine e-posta atar |
+| Sitenin kendi veritabanı okunamıyor | Hemen başarısız olur (503) |
+
+Her aksaklıkta çalan bir alarm görmezden gelinir. Bu alarm, bir insana ihtiyaç olduğunda çalar.
+
+## Kopyala düğmesi
+
+Panoya kopyalamak her tarayıcıda mümkün değildir: düz http sayfalarının ve bazı uygulama içi tarayıcıların panosu yoktur. Düğme yalnızca `useClipboardAvailable` çalışabileceğini söylediği yerde gösterilir ve kod her iki durumda da metin olarak görünür kalır. Bu, sitenin düz HTML'in ötesindeki her şey için kuralıdır: özelliği tespit et (feature detection) ve çalışamayacağı yerde kontrolü gizle.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="src/lib/gift-codes/kingshot.ts" />: adres, kod kalıbı ve `parseGiftCodeFeed`.
+- <CodeLink path="src/lib/gift-codes/sync-plan.ts" />: `planGiftCodeSync`, `giftCodeState`, `feedStale` ve dört sabit.
+- <CodeLink path="src/lib/gift-codes/sync.ts" />: veriyi çeken, planı uygulayan ve audit kaydını yazan kabuk.
+- <CodeLink path="src/app/api/gift-codes/sync/route.ts" />: endpoint: ana sayfa ne zaman düşürülür, ne zaman 503 döndürülür.
+- <CodeLink path=".github/workflows/gift-codes.yml" />: saatlik iş: tek bir `curl`.
+- <CodeLink path="src/components/home/GiftCodes.tsx" />: ana sayfanın kartı.
+- <CodeLink path="tests/lib/gift-codes/" />: ayrıştırıcının ve planın testleri.
+
+<TryIt>
+1. `npx vitest run tests/lib/gift-codes/kingshot.test.ts tests/lib/gift-codes/sync-plan.test.ts --reporter=verbose` komutunu çalıştır.
+2. <CodeLink path="tests/lib/gift-codes/kingshot.test.ts" /> içinde boş liste hakkındaki testi bul. Sonra `parseGiftCodeFeed`'in son satırının bunun yerine `codes` döndürdüğünü düşün: plan tablosunun hangi satırı her kod için devreye girerdi?
+3. <CodeLink path="tests/lib/gift-codes/sync-plan.test.ts" /> içinde son testi bul. Workflow dosyasını okur ve cron satırını `HOURLY_CHECK_MINUTE` ile karşılaştırır. Böyle bir test neden sahip olmaya değer?
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Kontrol etmediğin bir API'den veri aynalıyorsun. Ne ters gidebilir ve buna karşı nasıl önlem alırsın?">
+En kötü durum bir kesinti değil, geçerli görünen yanlış bir cevaptır. Senkronizasyonum akışta olmayan her kodu bitirir, bu yüzden birden boş ya da biçimi değişmiş bir gövde döndüren bir akış listeyi silip süpürürdü. Bu yüzden ayrıştırıcı, beklenen biçimde olmayan her şey için ve boş bir liste için de boş bir dizi değil null döndürür; null da hiç yazma yok demektir. Kesintiler zamanla ele alınır: hatalar altı saat boyunca sessizce geçer, çünkü sonraki saatlik çalışma yeniden dener, ve ancak ondan sonra iş başarısız olur, böylece site sahibine e-posta gider.
+</QA>
+
+<QA q="Idempotent ne demek ve projende nerede önemli?">
+İşlemi iki kez çalıştırmak, bir kez çalıştırmakla aynı sonucu verir. Saatlik senkronizasyonum akışla tablo arasında bir farktır (diff): hiçbir şey değişmediyse plan boştur ve hiçbir şey yazılmaz. Bu önemlidir, çünkü GitHub'daki zamanlanmış işler geç, iki kez çalışabilir ya da elle yeniden denenebilir. Ekleme de tekrarları yok sayan bir upsert'tür, bu yüzden aynı kodu aynı saniyede ekleyen bir moderatör hataya yol açmaz.
+</QA>
+
+<QA q="Planlamayı uygulamadan neden ayırıyorsun?">
+Plan üç girdinin saf bir fonksiyonudur: saklanan satırlar, akış ve zaman. Bir veritabanını ya da ağı taklit etmeden (mock) bir düzine durumu milisaniyeler içinde test edebilirim; listeden çıkıp geri gelen bir kod gibi tatsız olanlar dahil. Planı uygulayan kabuğun neredeyse hiç dalı yoktur, bu yüzden içinde yanlış yapılacak pek bir şey kalmaz. Herkese açık sayfanın yeniden oluşturulması gerekip gerekmediğini de bana plan söyler, bu da önbellek yazmalarından tasarruf ettirir.
+</QA>
+
+<QA q="Hem akış hem moderatörler kod ekleyebiliyor. Kim kazanır?">
+Her satır kendi kaynağını kaydeder. Akış, listelediklerinin sahibidir: onları bitirebilir ve geri getirebilir. Akışın bilmediği bir moderatör kodu senkronizasyon tarafından asla bitirilmez. Akış o kodu listelediği anda sahiplik akışa geçer, böylece akış onu düşürdüğünde biter. Bitiş için, akışın bir değeri varsa o kazanır; yoksa yazılan değer kalır.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="Cross-Origin Resource Sharing (CORS)" description="MDN: bir tarayıcı sayfası başka bir sitenin API'sini, o site izin vermedikçe neden okuyamaz." href="https://developer.mozilla.org/en-US/docs/Web/HTTP/CORS" />
+<LinkCard title="Idempotent" description="MDN sözlüğü: tanım, örnek olarak HTTP metotlarıyla." href="https://developer.mozilla.org/en-US/docs/Glossary/Idempotent" />

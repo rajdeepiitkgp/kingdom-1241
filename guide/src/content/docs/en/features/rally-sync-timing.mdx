@@ -1,0 +1,143 @@
+---
+title: "Rally Sync: the timing"
+description: The one formula behind every start time, the stages of a countdown, and how every phone agrees on the same second.
+sidebar:
+  order: 12
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+<OneMinute>
+Every rally leader gets one start time: start = hit − rally timer − march. The coordinator's Re-sync picks the earliest hit everyone can still make: now + rally timer + longest march + buffer. A leader's card moves through five stages (waiting, ready at 60 s, high alert at 15 s, GO, passed). To make "now" the same on every phone, each fetch of the room returns the server's clock and the page keeps the offset from its best sample. The countdown ticks exactly when the corrected second changes, the beeps are booked ahead on the audio clock, and each device can shift its "now" by up to 60 seconds to match the game's own clock. All of it is pure functions in one file.
+</OneMinute>
+
+```mermaid
+flowchart TB
+  D["Device clock<br/>may be seconds off"] -->|"+ server offset"| T["True time<br/>the server's clock"]
+  T -->|"+ game adjustment, ±60 s"| G["Game-clock now<br/>on this device"]
+  H["Hit time, stored once<br/>the same for everyone"] --> S["start = hit − timer − march"]
+  G --> C["Countdown and stage"]
+  S --> C
+  G --> B["Beeps booked ahead<br/>on the audio clock"]
+  S --> B
+```
+
+The story of why this matters is one paragraph in [the hard problems](/kingdom-1241/en/big-picture/hard-problems/). This chapter is the arithmetic behind it.
+
+## One formula
+
+A rally has a timer (five minutes by default, `DEFAULT_RALLY_WAIT_SECONDS = 300`), then the troops march. So a leader whose rally must land at the hit time has to tap "start" this much earlier:
+
+```ts
+export function startAt(hitAt: number, rallyWaitSeconds: number, marchSeconds: number): number {
+  return hitAt - (rallyWaitSeconds + marchSeconds) * SECOND;
+}
+```
+
+Take a hit at 12:10:00, the 5:00 timer and three leaders:
+
+| Leader | March | Start = 12:10:00 − 5:00 − march |
+| --- | --- | --- |
+| A | 95 s | 12:03:25 |
+| B | 61 s | 12:03:59 |
+| C | 42 s | 12:04:18 |
+
+The longest march starts first. Moments are milliseconds since 1970, durations whole seconds; that is the only convention in the file.
+
+## The earliest hit everyone can make
+
+The coordinator rarely types a hit time. They press **Re-sync**, and `earliestHit` works out the soonest moment the slowest leader can still reach, rounded up to a whole second:
+
+`earliest hit = now + rally timer + longest march + buffer`
+
+At 12:00:00.4 with the same three leaders and the default buffer of 30 s: 12:00:00.4 + 300 + 95 + 30 = 12:07:05.4, rounded up to **12:07:06**. Leader A then starts at 12:00:31, which is the buffer: half a minute to read the screen and get ready. The buffer does not need to cover a march, because the longest march is already in the sum.
+
+## Five stages
+
+`startStage` turns "seconds left" into what the card looks like. The thresholds are constants at the top of the file.
+
+| Seconds left | Stage | What happens |
+| --- | --- | --- |
+| more than 60 | `waiting` | Quiet card |
+| 60 to 16 | `ready` | A soft chime at 60 |
+| 15 to 1 | `alert` | Beeps at 5, 4, 3, 2, 1, each higher and louder |
+| 0 to −4 | `go` | The GO tone, the flash stays five seconds |
+| −5 and later | `passed` | Too late for this hit |
+
+`secondsUntil` counts the way a clock on screen does: it reads 0 during the whole second of the start, 1 during the second before. The number, the beep and the in-game clock therefore change together.
+
+## Agreeing on "now"
+
+A phone's clock can be seconds wrong, and seconds are the whole point. The fix is the textbook one, **clock synchronisation by offset** (the idea behind NTP, the protocol computers use to set their clocks). Every answer of the room's state route carries `serverNow`. The page notes when it sent the request and when the answer arrived, and assumes the trip took equally long each way:
+
+```ts
+export function clockSample(sentAt: number, receivedAt: number, serverNow: number): ClockSample {
+  return { offset: serverNow - (sentAt + receivedAt) / 2, rtt: Math.max(0, receivedAt - sentAt) };
+}
+```
+
+The unit test's example: sent at 1000, answered at 1200, the server said 1600. The midpoint is 1100, so the device is 500 ms slow, with a round trip of 200 ms. The page keeps the last 8 samples and trusts the one with the **shortest round trip**: a slow network makes one leg long, and the "equal legs" guess wrong. Textbooks call this **Cristian's algorithm**; NTP, which sets your laptop's clock, builds on the same idea. Under 500 ms (`NOTABLE_OFFSET_MS`) the page says nothing about it.
+
+<Aside type="note" title="The offset never touches the stored times">
+The hit time and the start times are exact and the same for everyone. The offset only moves this device's idea of "now", so its countdown reaches zero at the right moment.
+</Aside>
+
+## Ticking on the second
+
+A timer that fires "every 1000 ms" drifts, and it starts at a random point inside a second, so two phones would flip their numbers at different moments. `useCorrectedSecond` instead asks "how many milliseconds until the corrected clock's next whole second?" and sleeps exactly that long (plus 5 ms), every time. Each tick is computed from `Date.now()` again, so nothing accumulates, and coming back to the tab re-reads the time at once.
+
+## Sounds on the audio clock
+
+JavaScript timers run late in a background tab or on a busy phone. A beep that is 400 ms late is worse than none. So `CuePlayer` does not wait and then play: it **books** each tone ahead with Web Audio (the browser's built-in sound engine), which has its own precise clock. A cue 20 seconds away is booked at "audio time now + 20 s" and the browser's audio thread plays it on time, whatever the page is doing. Cues up to 130 seconds ahead are booked; a clock correction cancels and rebooks them.
+
+Browsers only allow sound after a tap, so `unlock()` runs in the first tap on the page. Without Web Audio the page stays silent and keeps working.
+
+## The game clock is the reference
+
+Players start rallies on the clock the game shows, and that clock can differ from true UTC by a second or two. So each device has an adjustment (`gameOffsetSeconds`, clamped to ±60 by `clampGameOffset`) that moves only that device's "now":
+
+```ts
+export function toGameTime(ms: number, offsetSeconds: number): number {
+  return ms + offsetSeconds * SECOND;
+}
+```
+
+From the tests: the start is 12:04:18 and true time is 12:04:00. A player whose game clock runs 2 s ahead sees 16 s left, not 18, and their countdown hits zero when their game clock shows 12:04:18. The coordinator's adjustment travels with every action, so Re-sync counts from their game "now" too.
+
+## Where to look in the code
+
+- <CodeLink path="src/lib/rally-sync/timing.ts" />: every formula of this chapter, with the constants on top.
+- <CodeLink path="src/lib/rally-sync/clock.ts" />: the offset from one round trip, thirty lines.
+- <CodeLink path="src/lib/rally-sync/sound.ts" />: `CuePlayer`, the tones booked on the audio clock.
+- <CodeLink path="src/components/rally-sync/hooks.ts" />: `useCorrectedSecond` and, in `useRoomSync`, where the samples are taken.
+- <CodeLink path="src/components/rally-sync/RallyRoom.tsx" />: where server offset and game adjustment are added and handed to the countdown and the sounds.
+- <CodeLink path="tests/lib/rally-sync/timing.test.ts" />: the worked examples, as tests.
+
+<TryIt>
+1. Run `npx vitest run tests/lib/rally-sync/timing.test.ts --reporter=verbose` and read the test names: they are the specification.
+2. In that file find the test about the earliest hit. It uses a buffer of 120 s and expects 12:08:36. Redo the sum on paper.
+3. Run `npx vitest run tests/lib/rally-sync/clock.test.ts --reporter=verbose`. In the second test, three samples have round trips of 900, 80 and 400 ms. Which one wins, and why?
+</TryIt>
+
+## Interview questions
+
+<QA q="How do you get many phones to act in the same second?">
+I don't try to fix their clocks. Every fetch of the room returns the server's time; the page takes the midpoint of the round trip as its estimate, keeps the last eight samples and uses the offset of the one with the shortest round trip. That is Cristian's algorithm, the idea NTP builds on. The stored hit and start times are exact and shared; the offset only corrects each device's "now". Then the countdown ticks when the corrected second changes, not every 1000 ms from a random starting point.
+</QA>
+
+<QA q="Why not play the beeps with setTimeout?">
+Timers are not precise: a background tab or a busy phone can run them hundreds of milliseconds late. Web Audio has its own clock on a separate thread, so I book each tone at an exact audio time up to about two minutes ahead. If the clock offset changes, the booked tones are cancelled and booked again.
+</QA>
+
+<QA q="What was the hardest edge case in the timing?">
+The game's own clock. Players tap on what the game shows, and it can run a second or two off UTC. I made the game clock the source of truth: stored times are game-clock times, and each device has an adjustment of up to 60 seconds that shifts only its "now". The server applies the coordinator's adjustment when it computes a Re-sync, so "already passed" is judged on the same clock the coordinator is looking at.
+</QA>
+
+## Read more
+
+<LinkCard title="Web Audio API" description="MDN: the overview, and AudioContext.currentTime for the audio clock." href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Audio_API" />
+<LinkCard title="useSyncExternalStore" description="React docs: how a component subscribes to something outside React, here a clock." href="https://react.dev/reference/react/useSyncExternalStore" />

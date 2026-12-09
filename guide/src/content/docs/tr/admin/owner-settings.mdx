@@ -1,0 +1,177 @@
+---
+title: Site sahibinin ayarları
+description: Site sahibinin beş ayar sekmesi, arkalarındaki tek küçük tablo, saklanan değerlerin neden hoşgörülü, formların neden katı okunduğu ve ortak bütçesiyle Rally Sync kapasite formu.
+sidebar:
+  order: 5
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: f95a60e5ee63 */}
+
+<OneMinute>
+Site sahibinin, başka kimsenin görmediği beş sayfası var: General, Usage, Rally Sync, Alliances ve Languages. Site çalışırken değişebilen ayarlar tek bir tabloda, `app_config`'te durur: anahtar başına bir JSON değeri, yalnızca gizli anahtarla okunabilir. Her özellik kendi değerini hoşgörülü biçimde parse eder; böylece eksik bir satır, eksik bir tablo ya da bozuk bir sayı asla hata sayfası değil, "varsayılanlar" anlamına gelir. Formlar ise tersine katıdır ve her kayıt eski ve yeni değeri audit log'a yazar. Rally Sync formu dokuz sayının hepsini kapsayan bir kural ekler: tüm odalar birlikte 180 tarayıcıya sığmalıdır.
+</OneMinute>
+
+## Saklanan bir değerden bir özelliğe
+
+```mermaid
+flowchart TB
+  O["Sahibin formu"] -->|"katı parser:<br/>aralık dışı = hata"| A["Server Action<br/>checkOwner"]
+  A -->|"upsert + audit<br/>önce ve sonra"| T[("app_config<br/>key → JSON değer")]
+  T --> R["settings.ts<br/>okur, hata atmaz"]
+  R -->|"hoşgörülü parser:<br/>bozuk, eksik = varsayılan,<br/>sınırlara kırpılır"| F["Özellik<br/>kilit, çeviri, oda"]
+  X["Veritabanı yok · tablo yok<br/>okuma başarısız"] -.->|"null"| R
+```
+
+## Kurulum bir ayar değildir
+
+İki şey bilerek bu sayfalarda **yok**: site sahibinin kim olduğu ve bunun hangi krallık olduğu. Site sahibi bir ortam değişkenidir (`SITE_OWNER`, bir Discord kullanıcı id'si) ve tam olarak bir tane olmadan bir production build başarısız olur. General sekmesi onu salt okunur gösterir.
+
+Nedeni güvenlik. Veritabanında saklanan bir ayar, veritabanına yazabilen herkes tarafından ya da bir admin formundaki bir bug yüzünden değiştirilebilir. "Her şeyi kim değiştirebilir" sorusunun cevabı, koruduğu şeyin içinden değiştirilebilir olmamalı.
+
+## Beş sekme, beş route
+
+| Sekme | Adres | Tuttuğu |
+| --- | --- | --- |
+| General | `/admin/settings` | Site sahibinin kim olduğu, çeviri duraklatması, yanlış şifre kuralları, yeni bir geri bildirim formunun varsayılanları |
+| Usage | `/admin/settings/usage` | Sitenin kendisi hakkında ölçtükleri; bkz. [Usage sayfası](/kingdom-1241/tr/costs/the-usage-page/) |
+| Rally Sync | `/admin/settings/rally-sync` | Oda türü başına odalar, liderler ve tarayıcılar |
+| Alliances | `/admin/settings/alliances` | Home'un gösterdiği liste; bkz. [İttifaklar ve transferler](/kingdom-1241/tr/features/alliances-and-transfers/) |
+| Languages | `/admin/settings/languages` | Menünün sırası, gösterilen ya da gizlenen |
+
+Her sekme kendi sayfasıdır ve beşi de tek bir bileşen kullanır: `SettingsTabPage`. Bu bileşen sabit bir sırayla üç şey yapar: ziyaretçinin site sahibi olduğunu kontrol eder, başlığı ve sekmeleri çizer, sonra o sekmenin loader'ını çağırır. Sekmelerin route olması, Languages'i açmanın Usage sekmesinin veritabanı ölçümlerini çalıştırmaması ve bir kaydın yalnızca kendi sekmesini yenilemesi demektir.
+
+[Yönetim alanı](/kingdom-1241/tr/admin/the-admin-area/) bölümündeki olağan üç kontrol daha sıkı bir kapıyla geçerlidir: menü "Settings"i yalnızca site sahibine gösterir, loader'lar `forOwner`'dan geçer ve her action `checkOwner()` ile başlar.
+
+## Küçük ayarlar için tek tablo
+
+```sql
+create table if not exists public.app_config (
+  key         text primary key,
+  value       jsonb not null,
+  updated_at  timestamptz not null default now()
+);
+alter table public.app_config enable row level security;
+```
+
+Bu bir **key-value table**'dır (anahtar-değer tablosu): bir ad ve bir JSON değeri. Satır düzeyi güvenlik açıktır ve hiçbir policy yoktur, bu yüzden public anahtar hiçbir şey okuyamaz; yalnızca gizli anahtarı olan server kodu okuyabilir.
+
+Neden her ayar için bir sütun değil? Yeni bir ayar bir migration gerektirirdi; migration'lar ve site deploy'ları paralel çalışır, bu yüzden bir an için yeni kod eski tabloyla karşılaşırdı. Yeni bir *anahtar* ise şema değişikliği gerektirmez: kod onu ister, hiçbir şey alamaz ve varsayılanını kullanır.
+
+Aynı tablo, job'ların geride bıraktığı notları (son yedek, prune ve ittifak senkronizasyonu ne zaman çalıştı) ve moderatörlerin başka yerlerde ayarladığı iki şeyi (hazırlık buff günleri ve bakanlık turları) de tutar. İzin verilen anahtarlar bir TypeScript union'ıdır, `ConfigKey`; böylece bir anahtar adındaki yazım hatası tip kontrolünde yakalanır.
+
+## Okurken hoşgörülü, yazarken katı
+
+Her ayarın iki parser'ı vardır ve bilerek farklı davranırlar.
+
+Yanlış şifre kurallarını ele al. Şemaları her sayıya bir minimum, bir maksimum ve bir varsayılan verir: `tries: { min: 3, max: 20, default: 5 }`, `windowMinutes: { min: 5, max: 120, default: 15 }` ve üç tane daha.
+
+| Girdi | Formun parser'ı (`parseNumberForm`) | Okuyucu (`parseNumbers`) |
+| --- | --- | --- |
+| `tries` = 99 | Hata: "3 to 20." | 20 (maksimuma kırpılır) |
+| `windowMinutes` = "abc" | Hata: "5 to 120." | 15 (varsayılan) |
+| Değerin tamamı eksik | Her alanda hata | Beş varsayılanın hepsi |
+
+Yazan bir insana neyin yanlış olduğu tam olarak söylenir. Ama saklanan değeri okuyan kod bir oyuncunun şifre denemesinin içinde çalışır ve aylar önce eski kodun sakladığı bir şey yüzünden başarısız olmamalıdır. Bu **robustness principle**'dır (sağlamlık ilkesi): yazdığında katı, okuduğunda hoşgörülü ol.
+
+Okuma tarafının bir katmanı daha var. `settings.ts` her okumayı şöyle sarar:
+
+```ts
+try {
+  return await readConfig(createAdminClient(), key);
+} catch (error) {
+  log.warn("Could not read a setting, using its defaults", { key, error: … });
+  return null;
+}
+```
+
+Veritabanı yok, tablo henüz oluşturulmamış, bir ağ hatası: hepsi `null` olur ve hoşgörülü parser `null`'ı varsayılanlara çevirir. Bir ayar sorunu bir özelliği yerleşik davranışına düşürebilir ama bir sayfayı çökertemez. Varsayılanlar sitenin kurulduğu kurallardır (15 dakikada 5 yanlış deneme, 60 dakikalık ilk kilitlenme), bu yüzden "varsayılanlar" her zaman "makul bir site" demektir.
+
+Kaydetme tek bir yardımcıdan geçer, `saveConfig`: değeri olduğu haliyle oku, yenisini yaz ve ikisini de tutan bir `config.update` audit kaydı yaz. Overview'daki "Recent changes" sonra kimin hangi ayarı neyden neye değiştirdiğini gösterir.
+
+## Rally Sync kapasite formu
+
+Açık bir Rally Sync odası olan her tarayıcı canlı bir Realtime bağlantısı tutar ve Supabase'in ücretsiz planı aynı anda 200 bağlantıya izin verir. Kod 20 tanesini yedekte tutar ve gerisine `BROWSER_BUDGET` der: **180**.
+
+Site sahibi üç oda türünün her biri için üç sayı ayarlar. Hepsini kapsayan kural: odalar × oda başına tarayıcılar, türler üzerinden toplandığında 180'i geçmemelidir. Varsayılanlar bunu tam olarak kullanır:
+
+| Tür | Odalar | Oda başına tarayıcı | Toplam |
+| --- | --- | --- | --- |
+| Ralli | 5 | 12 | 60 |
+| Garnizon | 5 | 22 | 110 |
+| Karşı ralli | 1 | 10 | 10 |
+| | | **Toplam** | **180** |
+
+### Düzeltme düğmelerine çözümlü bir örnek
+
+Site sahibinin garnizon tarayıcılarını 22'den 30'a çıkardığını varsayalım. Garnizon artık 5 × 30 = 150 gerektirir ve toplam 220 olur, yani 40 fazla. Form yeni toplamı hemen gösterir, onu besleyen sayıları çerçeveler ve `capacityFixes` **tek** bir sayıyı düşüren her geri dönüş yolunu hesaplar:
+
+| Aday | O tür için kalan bütçe | Sonuç |
+| --- | --- | --- |
+| Garnizon tarayıcıları | 180 − 70 = 110, ÷ 5 oda | 30 → 22, %27'lik bir kesinti |
+| Garnizon odaları | 110 ÷ 30 tarayıcı | 5 → 3, %40'lık bir kesinti |
+| Ralli odaları | 180 − 160 = 20, ÷ 12 tarayıcı | 5 → 1, %80'lik bir kesinti |
+| Ralli tarayıcıları | 20 ÷ 5 oda = 4 | 5 olan minimumun altında: önerilmez |
+| Karşı ralli | 180 − 210 negatif | Önerilmez |
+
+Olası üç düzeltme, en küçük kesinti önce olacak şekilde düğmeler olarak görünür. Toplam sığana kadar Save reddedilmeye devam eder; tarayıcıda ve yeniden server'da `parseCapacityForm` içinde.
+
+### Son söz veritabanının
+
+Sınırları uygulayan form değildir. Bir oda açıldığında, bir lider eklendiğinde ya da bir tarayıcı katıldığında veritabanı trigger'ları uygular ve aynı `app_config` değerini SQL ile yazılmış kendi hoşgörülü okuyucularıyla okurlar. Yani varsayılanlar ve sınırlar iki kez var, TypeScript'te ve bir migration'da; bir birim testi onları tanımlayan en yeni migration'ı okur ve ikisi farklıysa başarısız olur. Bir test eşit tuttuğu sürece kopyalanmış sabitler sorun değildir. Trigger'ları [Rally Sync canlıda](/kingdom-1241/tr/features/rally-sync-live/) bölümü anlatıyor.
+
+<Aside type="note" title="Bir sınırı düşürmek güvenlidir">
+Daha düşük bir sınır asla bir odayı kapatmaz ya da kimseyi çıkarmaz. Yalnızca açılan sonraki odaya ve katılan sonraki tarayıcıya uygulanır.
+</Aside>
+
+## Diller sekmesi
+
+Liste her dili, o dilde kaç metnin hâlâ çevirisinin eksik olduğuyla birlikte gösterir. Site sahibi sırayı ▲ ▼ ile düzenler ve Show ya da Hide'ı değiştirir; hepsi **tarayıcıda bir taslak** olarak: tek bir Save bütün listeyi gönderene kadar hiçbir şey yazılmaz.
+
+Her tıklamada bir yazma yerine tek bir Save'in somut bir nedeni var. Sitenin her sayfası dil menüsünü gösterir, bu yüzden her değişiklik bütün sitenin önbelleğini expire eder. Beş tıklama beş değil, tek bir expire'a mal olmalı.
+
+Server yazmadan önce listeyi veritabanıyla karşılaştırır (`parseLanguageForm`): aynı diller, her biri bir kez ve İngilizce gösteriliyor olmalı, çünkü İngilizce diğer her dilin geri düştüğü kaynaktır. Bu arada saklanan liste değiştiyse cevap sessizce üzerine yazmak değil, "sayfayı yenile ve yeniden düzenle"dir.
+
+Bir dil burada gizlenebilir ya da gösterilebilir ama **eklenemez**: bu bir kod değişikliğidir, bu yüzden oyun kelimeleri ve gözden geçirilmiş bir çeviriyle birlikte gelir. Bkz. [Bir dil eklemek](/kingdom-1241/tr/languages/adding-a-language/).
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="src/lib/config/app-config.ts" />: `ConfigKey`, `readConfig`, `writeConfig`.
+- <CodeLink path="src/lib/config/settings.ts" />: asla hata atmayan okuyucular.
+- <CodeLink path="src/lib/config/numbers.ts" />: hoşgörülü okuyucu ve katı form parser'ı, yan yana.
+- <CodeLink path="src/lib/admin/settings-actions.ts" />: site sahibinin action'ları ve `saveConfig`.
+- <CodeLink path="src/lib/admin/settings-data.ts" />: `forOwner` arkasında sekme başına bir loader.
+- <CodeLink path="src/components/admin/SettingsFrame.tsx" />: `SettingsTabPage` ve sekmeler.
+- <CodeLink path="src/lib/rally-sync/capacity.ts" />: bütçe, sınırlar ve `capacityFixes`.
+- <CodeLink path="src/components/admin/CapacityForm.tsx" />: düzeltme düğmeleriyle form.
+- <CodeLink path="src/lib/admin/languages.ts" />: `parseLanguageForm` ve kapsam sayımı.
+- <CodeLink path="supabase/migrations/0016_owner_settings.sql" />: tablo ve sınırların SQL okuyucusu.
+
+<TryIt>
+1. `npx vitest run tests/lib/config/numbers.test.ts --reporter=verbose` komutunu çalıştır. Üç testinden ikisi bu bölümün tablosudur: "read a stored value tolerantly" ve "read the form strictly".
+2. `npx vitest run tests/lib/rally-sync/capacity.test.ts --reporter=verbose` komutunu çalıştır ve sayıları veritabanındakilerle karşılaştıran testi bul.
+3. Varsayılanlarla, ralli odalarını kâğıt üzerinde 5'ten 8'e çıkar. Toplam 180'i ne kadar aşıyor ve "ralli tarayıcıları" düzeltmesi ne olurdu? (Cevap: 36 fazla; 12 → 7.)
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Çalışma zamanı ayarlarını nasıl saklıyorsun?">
+"Tek bir key-value tablosunda: bir anahtar ve bir JSON değeri, yalnızca server'da okunabilir. Her özelliğin kendi değeri için saf bir parser'ı var; eksik ya da bozuk olan her şey için varsayılanları döndürüyor ve sayıları sınırlara kırpıyor, okumanın kendisi de asla hata atmıyor. Böylece yeni bir ayar migration gerektirmiyor ve bozuk ya da eksik bir değer hata yerine yerleşik davranışa düşüyor. Ayar formu bunun tersi: aralık dışındaki her şeyi reddediyor ve her kayıt öncesi ve sonrası değerle audit'leniyor."
+</QA>
+
+<QA q="Neden bir yerde katı, başka bir yerde gevşek doğruluyorsun?">
+Görevleri farklı. Form, bir hatayı düzeltebilecek bir insanla konuşur, bu yüzden neyin yanlış olduğunu tam olarak söylemeli. Okuyucu ise bir oyuncunun isteğinin ortasında çalışır ve eski kodun yazdığı bir değerle ya da bir deploy sırasında hiç tablo olmamasıyla karşılaşabilir. Orada başarısız olmak, hiçbir yanlış yapmamış birini cezalandırırdı. Yazarken katı, okurken hoşgörülü olmak sağlamlık ilkesidir.
+</QA>
+
+<QA q="Aynı sınırları TypeScript'te ve SQL'de tutuyorsun. Bu tekrar bir sorun değil mi?">
+Birbirlerinden kayabilselerdi sorun olurdu. Veritabanı sınırları kendisi uygulamak zorunda, çünkü iki istek aynı anda gelebilir ve ikisini de yalnızca veritabanı görür. Form da onları açıklamak için aynı sayılara ihtiyaç duyar. Bu yüzden ikisinin de bir kopyası var ve bir birim testi onları tanımlayan en yeni migration'ı parse edip TypeScript sabitleriyle karşılaştırıyor. Biri yalnızca bir tarafı değiştirirse build başarısız olur.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="JSON types" description="Postgres belgeleri: jsonb, tek bir tablonun farklı biçimli ayarları tutmasını sağlayan sütun türü." href="https://www.postgresql.org/docs/current/datatype-json.html" />

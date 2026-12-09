@@ -1,0 +1,145 @@
+---
+title: "Rally Sync: zamanlama"
+description: Her başlangıç saatinin arkasındaki tek formül, bir geri sayımın aşamaları ve her telefonun aynı saniyede nasıl anlaştığı.
+sidebar:
+  order: 12
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: 03ae0bca6e31 */}
+
+<OneMinute>
+Her ralli lideri tek bir başlangıç saati alır: başlangıç = vuruş − ralli sayacı − yürüyüş. Koordinatörün Re-sync'i, herkesin hâlâ yetişebileceği en erken vuruşu seçer: şimdi + ralli sayacı + en uzun yürüyüş + güvenlik payı. Bir liderin kartı beş aşamadan geçer (bekleme, 60 sn'de hazır, 15 sn'de yüksek alarm, GO, geçti). "Şimdi"yi her telefonda aynı yapmak için odanın her çekilişi server'ın saatini döndürür ve sayfa en iyi örneğinden gelen farkı tutar. Geri sayım tam olarak düzeltilmiş saniye değiştiğinde ilerler, bipler ses saatinde önceden planlanır ve her cihaz, oyunun kendi saatine uymak için "şimdi"sini 60 saniyeye kadar kaydırabilir. Hepsi tek bir dosyadaki saf (pure) fonksiyonlardır.
+</OneMinute>
+
+```mermaid
+flowchart TB
+  D["Cihaz saati<br/>saniyelerce kayık"] -->|"+ server farkı"| T["Gerçek saat<br/>server'ın saati"]
+  T -->|"+ oyun ayarı, ±60 sn"| G["Oyun saatinde şimdi<br/>bu cihazda"]
+  H["Vuruş saati, tek kayıt<br/>herkes için aynı"] --> S["başla = vuruş − sayaç − yürüyüş"]
+  G --> C["Geri sayım ve aşama"]
+  S --> C
+  G --> B["Bipler önceden<br/>ses saatinde planlı"]
+  S --> B
+```
+
+Bunun neden önemli olduğunun hikâyesi, [yedi zor problemde](/kingdom-1241/tr/big-picture/hard-problems/) tek bir paragraftır. Bu bölüm onun arkasındaki aritmetiktir.
+
+## Tek formül
+
+Bir rallinin bir sayacı vardır (varsayılan beş dakika, `DEFAULT_RALLY_WAIT_SECONDS = 300`), sonra askerler yürür. Yani rallisi vuruş saatinde inmesi gereken bir lider, "başlat"a şu kadar erken dokunmalıdır:
+
+```ts
+export function startAt(hitAt: number, rallyWaitSeconds: number, marchSeconds: number): number {
+  return hitAt - (rallyWaitSeconds + marchSeconds) * SECOND;
+}
+```
+
+12:10:00'da bir vuruş, 5:00'lık sayaç ve üç lider alalım:
+
+| Lider | Yürüyüş | Başlangıç = 12:10:00 − 5:00 − yürüyüş |
+| --- | --- | --- |
+| A | 95 sn | 12:03:25 |
+| B | 61 sn | 12:03:59 |
+| C | 42 sn | 12:04:18 |
+
+En uzun yürüyüş önce başlar. Anlar 1970'ten beri geçen milisaniyelerdir, süreler tam saniyelerdir; dosyadaki tek kural budur.
+
+## Herkesin yetişebileceği en erken vuruş
+
+Koordinatör nadiren bir vuruş saati yazar. **Re-sync**'e basar ve `earliestHit`, en yavaş liderin hâlâ yetişebileceği en yakın anı hesaplar, tam saniyeye yukarı yuvarlayarak:
+
+`earliest hit = now + rally timer + longest march + buffer`
+
+Aynı üç lider ve varsayılan 30 sn'lik güvenlik payıyla 12:00:00.4'te: 12:00:00.4 + 300 + 95 + 30 = 12:07:05.4, yukarı yuvarlanınca **12:07:06**. Lider A o zaman 12:00:31'de başlar; işte güvenlik payı bu: ekranı okuyup hazırlanmak için yarım dakika. Payın bir yürüyüşü karşılaması gerekmez, çünkü en uzun yürüyüş zaten toplamın içindedir.
+
+## Beş aşama
+
+`startStage`, "kalan saniye"yi kartın görünüşüne çevirir. Eşikler dosyanın en üstünde sabitlerdir.
+
+| Kalan saniye | Aşama | Ne olur |
+| --- | --- | --- |
+| 60'tan fazla | `waiting` | Sessiz kart |
+| 60 ile 16 arası | `ready` | 60'ta yumuşak bir çan sesi |
+| 15 ile 1 arası | `alert` | 5, 4, 3, 2, 1'de bipler, her biri daha tiz ve daha yüksek |
+| 0 ile −4 arası | `go` | GO sesi, parlama beş saniye kalır |
+| −5 ve sonrası | `passed` | Bu vuruş için çok geç |
+
+`secondsUntil`, ekrandaki bir saatin saydığı gibi sayar: başlangıcın bütün saniyesi boyunca 0, ondan önceki saniye boyunca 1 gösterir. Böylece sayı, bip ve oyun içi saat birlikte değişir.
+
+## "Şimdi" üzerinde anlaşmak
+
+Bir telefonun saati saniyelerce yanlış olabilir ve bütün mesele saniyelerdir. Çözüm ders kitabındaki çözümdür: **clock synchronisation by offset** (ofset ile saat eşitleme; bilgisayarların saatlerini ayarlamak için kullandığı protokol NTP'nin arkasındaki fikir). Odanın durum route'unun her cevabı `serverNow` taşır. Sayfa isteği ne zaman gönderdiğini ve cevabın ne zaman geldiğini not eder ve yolculuğun iki yönde de eşit sürdüğünü varsayar:
+
+```ts
+export function clockSample(sentAt: number, receivedAt: number, serverNow: number): ClockSample {
+  return { offset: serverNow - (sentAt + receivedAt) / 2, rtt: Math.max(0, receivedAt - sentAt) };
+}
+```
+
+Birim testinin örneği: 1000'de gönderildi, 1200'de cevaplandı, server 1600 dedi. Orta nokta 1100'dür, yani cihaz 500 ms geride, gidiş dönüş de 200 ms. Sayfa son 8 örneği tutar ve **gidiş dönüşü en kısa** olana güvenir: yavaş bir ağ bir ayağı uzatır ve "eşit ayaklar" tahminini yanlış çıkarır. Ders kitapları buna **Cristian's algorithm** (Cristian algoritması) der; dizüstü bilgisayarının saatini ayarlayan NTP de aynı fikrin üzerine kuruludur. 500 ms'nin (`NOTABLE_OFFSET_MS`) altında sayfa bu konuda bir şey söylemez.
+
+<Aside type="note" title="Fark saklanan saatlere asla dokunmaz">
+Vuruş saati ve başlangıç saatleri kesindir ve herkes için aynıdır. Fark yalnızca bu cihazın "şimdi" fikrini kaydırır, böylece geri sayımı doğru anda sıfıra ulaşır.
+</Aside>
+
+## Saniyenin tam başında ilerlemek
+
+"Her 1000 ms'de" çalışan bir zamanlayıcı kayar ve bir saniyenin içinde rastgele bir noktada başlar; böylece iki telefon sayılarını farklı anlarda çevirir. `useCorrectedSecond` bunun yerine "düzeltilmiş saatin bir sonraki tam saniyesine kaç milisaniye var?" diye sorar ve her seferinde tam o kadar (artı 5 ms) uyur. Her tik yeniden `Date.now()` üzerinden hesaplanır, yani hiçbir şey birikmez; sekmeye geri dönmek de saati hemen yeniden okur.
+
+## Ses saatindeki sesler
+
+JavaScript zamanlayıcıları arka plandaki bir sekmede ya da meşgul bir telefonda geç çalışır. 400 ms geç kalan bir bip, hiç bip olmamasından kötüdür. Bu yüzden `CuePlayer` bekleyip sonra çalmaz: her sesi Web Audio (tarayıcının yerleşik ses motoru) ile önceden **planlar**; Web Audio'nun kendi hassas saati vardır. 20 saniye uzaktaki bir işaret "ses saatinde şimdi + 20 sn"ye planlanır ve sayfa ne yapıyor olursa olsun tarayıcının ses thread'i onu zamanında çalar. 130 saniyeye kadar ilerideki işaretler planlanır; bir saat düzeltmesi onları iptal eder ve yeniden planlar.
+
+Tarayıcılar sese yalnızca bir dokunuştan sonra izin verir, bu yüzden `unlock()` sayfadaki ilk dokunuşta çalışır. Web Audio yoksa sayfa sessiz kalır ve çalışmaya devam eder.
+
+## Referans, oyunun saatidir
+
+Oyuncular rallileri oyunun gösterdiği saate göre başlatır ve o saat gerçek UTC'den bir iki saniye farklı olabilir. Bu yüzden her cihazın, yalnızca o cihazın "şimdi"sini kaydıran bir ayarı vardır (`gameOffsetSeconds`, `clampGameOffset` tarafından ±60'a sınırlanır):
+
+```ts
+export function toGameTime(ms: number, offsetSeconds: number): number {
+  return ms + offsetSeconds * SECOND;
+}
+```
+
+Testlerden: başlangıç 12:04:18, gerçek saat 12:04:00. Oyun saati 2 sn ileride olan bir oyuncu 18 değil 16 sn kaldığını görür ve geri sayımı, oyun saati 12:04:18'i gösterdiğinde sıfıra ulaşır. Koordinatörün ayarı her eylemle birlikte gider, böylece Re-sync de onun oyun "şimdi"sinden sayar.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="src/lib/rally-sync/timing.ts" />: bu bölümün her formülü, sabitler en üstte.
+- <CodeLink path="src/lib/rally-sync/clock.ts" />: tek bir gidiş dönüşten çıkan fark, otuz satır.
+- <CodeLink path="src/lib/rally-sync/sound.ts" />: `CuePlayer`, ses saatinde planlanan sesler.
+- <CodeLink path="src/components/rally-sync/hooks.ts" />: `useCorrectedSecond` ve `useRoomSync` içinde örneklerin alındığı yer.
+- <CodeLink path="src/components/rally-sync/RallyRoom.tsx" />: server farkının ve oyun ayarının eklenip geri sayıma ve seslere verildiği yer.
+- <CodeLink path="tests/lib/rally-sync/timing.test.ts" />: çözülmüş örnekler, test olarak.
+
+<TryIt>
+1. `npx vitest run tests/lib/rally-sync/timing.test.ts --reporter=verbose` komutunu çalıştır ve test adlarını oku: şartname onlardır.
+2. O dosyada en erken vuruşla ilgili testi bul. 120 sn'lik bir güvenlik payı kullanır ve 12:08:36 bekler. Toplamı kâğıt üzerinde yeniden yap.
+3. `npx vitest run tests/lib/rally-sync/clock.test.ts --reporter=verbose` komutunu çalıştır. İkinci testte üç örneğin gidiş dönüşleri 900, 80 ve 400 ms'dir. Hangisi kazanır ve neden?
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Birçok telefonun aynı saniyede davranmasını nasıl sağlarsın?">
+Saatlerini düzeltmeye çalışmam. Odanın her çekilişi server'ın saatini döndürür; sayfa gidiş dönüşün orta noktasını tahmini olarak alır, son sekiz örneği tutar ve gidiş dönüşü en kısa olanın farkını kullanır. Bu Cristian algoritmasıdır, NTP'nin üzerine kurulduğu fikir. Saklanan vuruş ve başlangıç saatleri kesindir ve ortaktır; fark yalnızca her cihazın "şimdi"sini düzeltir. Sonra geri sayım, rastgele bir başlangıç noktasından her 1000 ms'de değil, düzeltilmiş saniye değiştiğinde ilerler.
+</QA>
+
+<QA q="Bipler neden setTimeout ile çalınmıyor?">
+Zamanlayıcılar hassas değildir: arka plandaki bir sekme ya da meşgul bir telefon onları yüzlerce milisaniye geç çalıştırabilir. Web Audio'nun ayrı bir thread üzerinde kendi saati vardır, bu yüzden her sesi yaklaşık iki dakika ilerisine kadar kesin bir ses zamanına planlarım. Saat farkı değişirse planlanan sesler iptal edilir ve yeniden planlanır.
+</QA>
+
+<QA q="Zamanlamadaki en zor uç durum neydi?">
+Oyunun kendi saati. Oyuncular oyunun gösterdiğine göre dokunur ve o saat UTC'den bir iki saniye sapabilir. Oyun saatini tek doğruluk kaynağı yaptım: saklanan saatler oyun saati saatleridir ve her cihazın yalnızca kendi "şimdi"sini kaydıran, 60 saniyeye kadar bir ayarı vardır. Server bir Re-sync hesaplarken koordinatörün ayarını uygular, böylece "zaten geçti" kararı koordinatörün baktığı saatin aynısıyla verilir.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="Web Audio API" description="MDN: genel bakış ve ses saati için AudioContext.currentTime." href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Audio_API" />
+<LinkCard title="useSyncExternalStore" description="React belgeleri: bir bileşenin React dışındaki bir şeye, burada bir saate, nasıl abone olduğu." href="https://react.dev/reference/react/useSyncExternalStore" />

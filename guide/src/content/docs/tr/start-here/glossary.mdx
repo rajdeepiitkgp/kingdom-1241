@@ -11,7 +11,7 @@ import TryIt from "../../../../components/TryIt.astro";
 import QA from "../../../../components/QA.astro";
 import CodeLink from "../../../../components/CodeLink.astro";
 
-{/* en: 3e9a9e602461 */}
+{/* en: c15d28e7b975 */}
 
 <OneMinute>
 Bu rehberde karşılaşacağın kelimeler, konuya göre gruplanmış halde: oyun, web, bu sitenin yapıldığı araçlar, veri ve güvenlik, değişikliklerin nasıl yayına çıktığı, test ve diller. Her birinin sade bir anlamı ve bu projeden bir örneği var. Şimdi bir kez göz at; bir bölüm bilmediğin bir kelime kullandığında geri dön.
@@ -64,7 +64,7 @@ flowchart TB
 | **HTML, CSS, JavaScript** | Sayfanın yapısı, görünüşü ve davranışı. | HTML'in çoğu sunucuda üretilir; JavaScript yalnızca sayfanın tepki vermesi gereken yerde. |
 | **JSON** | Veri için bir metin biçimi: `{"en": "Hello", "de": "Hallo"}`. | Çevrilen her metin, dil başına bir anahtarı olan JSON olarak saklanır. |
 | **API** | Programların birbiriyle konuşma yolu. | Site, Anthropic'in, MightPulse'ın ve kingshot.net'in API'lerini çağırır ve kendi küçük yedi API'sini sunar. |
-| **Cookie (çerez)** | Tarayıcının sakladığı ve her istekle geri gönderdiği küçük bir değer. | Bir savaş sayfasının kilidini açmak imzalı bir cookie bırakır, böylece parolayı tekrar yazmazsın. |
+| **Cookie (çerez)** | Tarayıcının sakladığı ve her istekle geri gönderdiği küçük bir değer. | Bir savaş sayfasının kilidini açmak imzalı bir cookie bırakır, böylece şifreyi tekrar yazmazsın. |
 | **Local storage (yerel depolama)** | Bir sayfanın tarayıcıda, yalnızca o cihazda tuttuğu veri. | Karanlık mod, yazı boyutu, işaretlenmiş kontrol listesi maddeleri, daha önce görülmüş turlar. |
 | **CDN** | Sayfaların kopyalarını ziyaretçilere yakın tutan, dünyaya yayılmış bir sunucu ağı. | Önbelleğe alınmış sayfaları Vercel'in CDN'i sunar. |
 | **Cache (önbellek)** | Aynı işi tekrar yapmaktan kurtaran saklanmış bir kopya. | Sayfalar en fazla bir gün önbellekte tutulur; herhangi bir düzenleme eski kopyayı anında atar. |
@@ -103,13 +103,13 @@ flowchart TB
 | **RLS** | Row Level Security: bir anahtarın hangi satırları okuyabileceğine karar veren, veritabanındaki kurallar. | Herkese açık anahtar yalnızca yayımlanmış içeriği okuyabilir. |
 | **Publishable key / secret key** | Supabase'in iki anahtarı: biri tarayıcılar için güvenli (RLS ile sınırlı), diğeri her şeyi yapabilir. | Gizli (service-role) anahtar yalnızca sunucuda ve GitHub'ın secret'larında durur. |
 | **Environment variable (ortam değişkeni)** | Bir programa kodunun dışından verilen bir ayar. | Dizüstü bilgisayarında `.env.local`; production'da Vercel'in ve GitHub'ın ayarları. |
-| **Secret (sır)** | Asla yayımlanmaması gereken bir değer: bir anahtar, bir parola. | Asla kodun içinde değil, çünkü kod herkese açık. |
-| **Hash** | Bir verinin tek yönlü parmak izi. | Rally Sync odaları parolalarının hash'ini (scrypt) saklar, parolanın kendisini asla. |
-| **HMAC** | Gizli bir anahtarla üretilen hash; böylece geçerli olanını yalnızca sunucu üretebilir. | Savaş sayfası cookie'si, planın ve parolasının bir HMAC'idir. |
+| **Secret (sır)** | Asla yayımlanmaması gereken bir değer: bir anahtar, bir şifre. | Asla kodun içinde değil, çünkü kod herkese açık. |
+| **Hash** | Bir verinin tek yönlü parmak izi. | Rally Sync odaları şifrelerinin hash'ini (scrypt) saklar, şifrenin kendisini asla. |
+| **HMAC** | Gizli bir anahtarla üretilen hash; böylece geçerli olanını yalnızca sunucu üretebilir. | Savaş sayfası cookie'si, planın ve şifresinin bir HMAC'idir. |
 | **OAuth** | Başka bir servis üzerinden giriş yapmak. | Konsey üyeleri Discord ile giriş yapar. |
 | **Authentication / authorisation (kimlik doğrulama / yetkilendirme)** | Kim olduğun / ne yapabileceğin. | Kim olduğunu Discord söyler; ne yapabileceğini `profiles` içindeki rolün söyler. |
 | **Audit log (denetim kaydı)** | Kimin neyi ne zaman değiştirdiğinin kaydı. | Yönetim alanındaki her kaydetme `audit_log` tablosuna yazar. |
-| **Throttle (yavaşlatma)** | Tekrarlanan denemeleri yavaşlatmak. | Tek bir adresten çok fazla yanlış parola: "try again in …". |
+| **Throttle (yavaşlatma)** | Tekrarlanan denemeleri yavaşlatmak. | Tek bir adresten çok fazla yanlış şifre: "try again in …". |
 
 ## Değişiklik yapmak ve yayına çıkarmak
 
@@ -133,7 +133,7 @@ flowchart TB
 | --- | --- | --- |
 | **Lint (ESLint)** | Şüpheli ya da tutarsız kodu işaretleyen bir araç. | Tailwind sınıflarını da kontrol eder. Tek bir uyarı bile başarısızlık sayılır. |
 | **Typecheck (tip kontrolü)** | TypeScript'in, her değerin tipinin izin verdiği şekilde kullanıldığını kontrol etmesi. | `npm run typecheck`. |
-| **Unit test (birim testi, Vitest)** | Tek bir fonksiyonun küçük bir testi. | 1.247 tane, `tests/` içinde, `src/` yapısını yansıtacak şekilde. |
+| **Unit test (birim testi, Vitest)** | Tek bir fonksiyonun küçük bir testi. | 1.249 tane, `tests/` içinde, `src/` yapısını yansıtacak şekilde. |
 | **Browser test (tarayıcı testi, Playwright)** | Gerçek bir tarayıcıyı sitede gezdiren bir test. | Üç cihazda 77 test, `e2e/` içinde. |
 | **QA spec (QA şartnamesi)** | Sitenin ne yapması gerektiğinin yazılı listesi; kural başına bir ID. | `docs/QA.md`, `RS-03` gibi ID'ler; her tarayıcı testi kendi ID'sini adında taşır. |
 | **Flaky test (kararsız test)** | Kodda bir neden olmadan bazen başarısız olan bir test. | Nedeni düzeltilir; asla yeniden denenmez. |

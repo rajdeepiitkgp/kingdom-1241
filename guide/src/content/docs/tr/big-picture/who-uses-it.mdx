@@ -1,6 +1,6 @@
 ---
 title: Siteyi kimler kullanıyor
-description: Ziyaretçiler, parola sahipleri ve konseyin dört rolü, her birinin neler yapabildiği ve sitenin onları nasıl ayrı tuttuğu.
+description: Ziyaretçiler, şifre sahipleri ve konseyin dört rolü, her birinin neler yapabildiği ve sitenin onları nasıl ayrı tuttuğu.
 sidebar:
   order: 2
 ---
@@ -11,10 +11,10 @@ import TryIt from "../../../../components/TryIt.astro";
 import QA from "../../../../components/QA.astro";
 import CodeLink from "../../../../components/CodeLink.astro";
 
-{/* en: 4fdc8e5e0c16 */}
+{/* en: c3fcdbda976a */}
 
 <OneMinute>
-Üç katman. Bağlantıya sahip herkes, herkese açık siteyi kendi dilinde, hesap açmadan okur. Bazı sayfalar hesap yerine ortak bir parolayla açılır: savaş planı, ralli liderlerinin planı, komutanın kontrol listesi ve her Rally Sync odası. Konsey Discord ile oturum açar ve neyi değiştirebileceklerine bir rol karar verir: moderatörler içeriği düzenler, yöneticiler ayrıca kişileri yönetir, ayarlar ise yalnızca site sahibinin elindedir ve yöneticileri de yalnızca o atar.
+Üç katman. Bağlantıya sahip herkes, herkese açık siteyi kendi dilinde, hesap açmadan okur. Bazı sayfalar hesap yerine ortak bir şifreyle açılır: savaş planı, ralli liderlerinin planı, komutanın kontrol listesi ve her Rally Sync odası. Konsey Discord ile oturum açar ve neyi değiştirebileceklerine bir rol karar verir: moderatörler içeriği düzenler, yöneticiler ayrıca kişileri yönetir, ayarlar ise yalnızca site sahibinin elindedir ve yöneticileri de yalnızca o atar.
 </OneMinute>
 
 ## Üç katman
@@ -24,7 +24,7 @@ flowchart TB
   subgraph L1["🌍 Bağlantısı olan herkes, hesap yok"]
     pub["Ana Sayfa · Etkinlikler · Kurallar · Rehberler<br/>İttifaklar · Transferler · KvK hazırlık günleri · Araçlar"]
   end
-  subgraph L2["🔑 Parola sahipleri, hesap yok"]
+  subgraph L2["🔑 Şifre sahipleri, hesap yok"]
     pw["Savaş planı + geri bildirim formu + hazırlık sayfasının buff günleri<br/>Bakanlık kayıtları · katılımcı anketi<br/>Ralli liderlerinin planı<br/>Komutan kontrol listesi<br/>Bir Rally Sync odası ya da davet bağlantısı"]
   end
   subgraph L3["🛡️ Konsey, Discord ile oturum"]
@@ -40,21 +40,21 @@ Her katman, üstündekinin yapabildiği her şeyi yapabilir. Konseyin içindeki 
 
 Oyuncular hiçbir zaman kayıt olmaz. Discord'daki bağlantıyı açarlar, site dillerini tarayıcıdan seçer (değiştirebilirler) ve okurlar. Sitede seçtikleri şeyler, örneğin karanlık mod, daha büyük yazı boyutu ya da hangi turları gördükleri, sunucuda değil kendi tarayıcılarında saklanır.
 
-## 2. katman: ortak parolalar
+## 2. katman: ortak şifreler
 
-Bir savaş planı düşman krallıklardan uzak durmalı, ama yalnızca onu okumak isteyen insanlar için her oyuncuya bir hesap açmak fazla kaçar. Bu yüzden her kilitli sayfanın **tek bir ortak parolası** vardır; konsey bunu doğru kişilerle paylaşır (örneğin Discord'da):
+Bir savaş planı düşman krallıklardan uzak durmalı, ama yalnızca onu okumak isteyen insanlar için her oyuncuya bir hesap açmak fazla kaçar. Bu yüzden her kilitli sayfanın **tek bir ortak şifresi** vardır; konsey bunu doğru kişilerle paylaşır (örneğin Discord'da):
 
-| Sayfa | Parolayı kim alır |
+| Sayfa | Şifreyi kim alır |
 | --- | --- |
 | Savaş planı (ayrıca savaştan sonraki geri bildirim formu, başka açıdan herkese açık olan hazırlık sayfasındaki konseyin buff günleri ve hazırlık haftasından önceki bakanlık kayıtları) | Krallığın her oyuncusu |
 | Ralli liderlerinin planı | Ralli başlatan oyuncular |
 | Komutan kontrol listesi | Savaş komutanı ve koordinatörler |
 | Bir Rally Sync odası | O odadaki oyuncular (ya da odanın davet bağlantısını alırlar) |
 
-Doğru parola tarayıcıya **imzalı bir çerez** yerleştirir, böylece sayfa o cihazda açık kalır. Parolayı değiştirirsen eski çerezlerin hepsi çalışmaz olur: sızan bir parola böyle kapatılır. Yanlış tahminler adres başına yavaşlatılır ("try again in …" [… sonra tekrar dene]), tek bir plandaki çok sayıda yanlış tahmin de Discord'da konseyi uyarır. Çerezin nasıl üretildiğini [Kilitli sayfalar](/kingdom-1241/tr/data-and-security/locked-pages/) gösterir.
+Doğru şifre tarayıcıya **imzalı bir cookie** yerleştirir, böylece sayfa o cihazda açık kalır. Şifreyi değiştirirsen eski cookie'lerin hepsi çalışmaz olur: sızan bir şifre böyle kapatılır. Yanlış tahminler adres başına yavaşlatılır ("try again in …" [… sonra tekrar dene]), tek bir plandaki çok sayıda yanlış tahmin de Discord'da konseyi uyarır. Cookie'nin nasıl üretildiğini [Kilitli sayfalar](/kingdom-1241/tr/data-and-security/locked-pages/) gösterir.
 
-<Aside type="note" title="Hiçbir iki sayfa aynı parolayı paylaşmaz">
-Editör, liderlerin planına ya da kontrol listesine savaş planıyla aynı parolayı vermeyi reddeder, çünkü o zaman her oyuncu liderlerin sayfalarını açabilirdi.
+<Aside type="note" title="Hiçbir iki sayfa aynı şifreyi paylaşmaz">
+Editör, liderlerin planına ya da kontrol listesine savaş planıyla aynı şifreyi vermeyi reddeder, çünkü o zaman her oyuncu liderlerin sayfalarını açabilirdi.
 </Aside>
 
 ## 3. katman: konsey
@@ -92,8 +92,8 @@ Bir rol, bir yönetim sayfası çizilirken kontrol edilir, bir şeyi değiştire
 
 - <CodeLink path="src/lib/auth/roles.ts" />: üç rol, kimin kimden üstün olduğu ve rol değiştirme kuralları (`roleChangeProblem`).
 - <CodeLink path="src/lib/auth/owner.ts" />: site sahibinin `SITE_OWNER` üzerinden nasıl tanındığı.
-- <CodeLink path="src/lib/kvk/access.ts" />: üç kilitli savaş sayfasının imzalı çerezleri.
-- <CodeLink path="src/lib/rally-sync/access.ts" />: Rally Sync'in oda çerezleri ve davet bağlantıları.
+- <CodeLink path="src/lib/kvk/access.ts" />: üç kilitli savaş sayfasının imzalı cookie'leri.
+- <CodeLink path="src/lib/rally-sync/access.ts" />: Rally Sync'in oda cookie'leri ve davet bağlantıları.
 - <CodeLink path="tests/lib/auth/roles.test.ts" />: test olarak yazılmış rol kuralları.
 
 <TryIt>
@@ -108,8 +108,8 @@ Sonra <CodeLink path="src/lib/auth/roles.ts" /> dosyasını aç, `roleChangeProb
 
 ## Mülakat soruları
 
-<QA q="Savaş sayfaları için neden kullanıcı hesapları yerine ortak parolalar?">
-Hedef kitle, savaş günü yalnızca bir planı okuması gereken koca bir krallık dolusu oyuncu. Hesaplar; kayıt, parola sıfırlama ve korunması gereken kişisel veri demek olurdu, hem de iki haftada bir değişen bir sayfa için. Sayfa başına ortak bir parola, cihaz başına imzalı bir çerez, tahminleri yavaşlatan bir sınırlama ve çok sayıda yanlış denemede bir uyarı, başka bir krallığa karşı yeterli koruma sağlar; sızan bir parola da değiştirilerek çözülür, bu da her cihazın oturumunu kapatır.
+<QA q="Savaş sayfaları için neden kullanıcı hesapları yerine ortak şifreler?">
+Hedef kitle, savaş günü yalnızca bir planı okuması gereken koca bir krallık dolusu oyuncu. Hesaplar; kayıt, şifre sıfırlama ve korunması gereken kişisel veri demek olurdu, hem de iki haftada bir değişen bir sayfa için. Sayfa başına ortak bir şifre, cihaz başına imzalı bir cookie, tahminleri yavaşlatan bir sınırlama ve çok sayıda yanlış denemede bir uyarı, başka bir krallığa karşı yeterli koruma sağlar; sızan bir şifre da değiştirilerek çözülür, bu da her cihazın oturumunu kapatır.
 </QA>
 
 <QA q="Kimsenin kendini yönetici yapamayacağından nasıl emin oluyorsun?">

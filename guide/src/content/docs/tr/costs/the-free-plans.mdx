@@ -1,0 +1,126 @@
+---
+title: Ücretsiz planlar
+description: Her sağlayıcının ücretsiz planında bu site için önemli olan sınırlar, kodun ve belgelerinin kaydettiği haliyle, ve kodun her biri için ne yaptığı.
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: 14f9a8f6e90d */}
+
+<OneMinute>
+Site, barındırması hiçbir şeye mal olmayacak şekilde kuruldu; tek bir ücretli parçayla: çeviri yapan yapay zekâ. Bu hedef, herhangi bir özellikten daha fazla kodu şekillendirdi. Ücretsiz bir planın her sınırının depoda bir cevabı var: sayfa yeniden üretimleri karneyle verilir, eski build'ler silinir, görseller küçültülür ve sınırlanır, canlı bağlantıların veritabanının uyguladığı bir bütçesi vardır, oyuncu verisi sınırlıdır ve temizlenir ve site kendi yedeğini alır. Bu bölümdeki sayılar, kodun yorumlarının ve SETUP.md'nin kaydettiği haliyle, bu yazıldığı sıradaki plan sınırlarıdır. Sağlayıcılar onları değiştirir; kod kaynaklarını belirtir.
+</OneMinute>
+
+## Önce bir sınır, sonra bir cevap
+
+```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 200}}}%%
+flowchart LR
+  A["Sayfa yenilemeleri sayılır"] --> A1["günde bir yenile,<br/>düzenlenince bitir"]
+  B["Build depolaması sınırlı"] --> B1["her deploy'dan sonra<br/>eski build'leri sil"]
+  C["Veritabanı ve dosyalar sınırlı"] --> C1["görseli küçült, satırı sınırla,<br/>her gün temizle"]
+  D["Canlı bağlantılar sınırlı"] --> D1["veritabanının uyguladığı<br/>tarayıcı bütçesi"]
+  E["Sağlayıcı yedeği yok"] --> E1["haftalık şifreli dump"]
+```
+
+## Vercel (Hobby planı)
+
+| Bu yazıldığı sıradaki sınır | Kodun yaptığı |
+| --- | --- |
+| Ayda **200 bin ISR yazması** | İçerik günde bir kez yenilenir ve her düzenlemede süresi doldurulur. Hikâyeyi [ISR yazmaları](/kingdom-1241/tr/caching/isr-writes/) bölümü anlatır. |
+| **10 GB deployment depolaması**; bir build yaklaşık 150 MB | Prune deployments workflow'u, canlı olan, ondan önceki ve her açık pull request'in en yeni önizlemesi dışındaki bitmiş her deployment'ı siler. |
+| Server kodu için **tek bölge** | `vercel.json`, veritabanının yanındaki Frankfurt'u (`fra1`) seçer. |
+| Aktif CPU, veri aktarımı | İsteklerin çoğu CDN'in önbellekteki sayfalarından cevaplanır ve hiç kod çalıştırmaz. Site sahibinin Usage sekmesi bu rakamları sayar ve Vercel'in kendi sayfasına bağlantı verir. |
+| Web Analytics ve Speed Insights kotaları | İkisi de ücretsiz kotalarının üstünde kendiliğinden durur. Giriş yapmış konsey üyeleri ve günlük canlı kontrol sayılmaz. |
+
+Build temizliğinin arkasındaki hesap: build başına yaklaşık 150 MB ile 10 GB kabaca 66 build tutar ve Vercel her deployment'ı kendiliğinden 30 gün saklar. Pull request'lerle dolu bir hafta onu doldururdu. `KEEP_PRODUCTION` 2'dir: canlı deployment ve rollback için ondan önceki.
+
+<Aside type="tip" title="Şüphedeysen hiçbir şey silme">
+Temizlik betiği hangi deployment'ın canlı olduğunu production domain'i üzerinden bulur, bu yüzden daha eski bir build'e rollback güvenlidir. Hangisinin canlı olduğunu anlayamazsa hiçbir şey silmez. Bir temizlik işi, saklama yönünde başarısız olmalıdır.
+</Aside>
+
+## Supabase (ücretsiz plan)
+
+| Bu yazıldığı sıradaki sınır | Kodun yaptığı |
+| --- | --- |
+| **500 MB veritabanı** | Oyuncu verisi sınırlıdır (aşağıya bak); Usage sekmesi boyutu kotayla karşılaştırarak gösterir. |
+| **2 GB disk**, %95'te salt okunur | Aynı sekme veritabanını ve write-ahead log'unu toplar ve erkenden uyarır. |
+| **1 GB dosya depolaması** | Editör kendine bunun yarısını, 500 MB'ı ayırır. Her görsel yüklemeden önce tarayıcıda yaklaşık 600 KB'a küçültülür; kullanılmayan görseller her gün silinir. |
+| **200 Realtime bağlantısı** | Rally Sync odaları 180 tarayıcılık bir bütçeyi paylaşır. |
+| **Yedek yok** | İçerik ve yönetim tablolarının ve içerik görsellerinin haftalık şifreli yedeği, 90 gün saklanır. |
+
+### Bağlantı bütçesi
+
+Bir Rally Sync odası açık olan her tarayıcı bir canlı bağlantı tutar. Site sahibi, her oda türü için kaç odanın açık olabileceğini ve her birinin kaç tarayıcı alacağını belirler. `capacity.ts` içindeki varsayılanlar, kale ve kuleleri üzerinde bir savaş günüdür:
+
+| Oda türü | Oda | Oda başına tarayıcı | Toplam |
+| --- | --- | --- | --- |
+| Ralli | 5 | 12 | 60 |
+| Garnizon | 5 | 22 | 110 |
+| Karşı ralli | 1 | 10 | 10 |
+| | | **Toplam** | **180** |
+
+`BROWSER_BUDGET` 180'dir, planın 200'ünün yirmi altında, çünkü bir tarayıcının iki sekmesinde açık bir oda bir kez sayılır ama iki kez bağlanır. Ayarlar formu toplamı bütçeyi aşan sayıları kaydetmeyi reddeder ve veritabanı trigger'ları aynı sınırları tekrarlar, böylece aynı anda iki moderatör araya kaçamaz. Bir tarayıcı yalnızca son on dakika içinde odayı ekranda tuttuysa sayılır, yani ayrılan bir tarayıcı yerini boşaltır.
+
+### Tasarım gereği sınırlı
+
+Yabancıların doldurabildiği bir form, bir veritabanını doldurmanın yoludur. Oyunculara açık her tablonun bir tavanı vardır:
+
+- **Savaş geri bildirimi**: varsayılan olarak form başına 600 cevap, en fazla 500 karakterlik metinler, bir saklama süresinden sonra silinir.
+- **Bakanlık kayıtları**: tur başına en fazla 600, tur bittikten iki hafta sonra silinir.
+- **Oda sohbeti**: veritabanı oda başına son 100 mesajı tutar ve onları odayla birlikte siler.
+- **Rally Sync odaları**: 30 dakika ziyaretçisiz kalınca kapanır, her beş dakikada silinir.
+- **Hediye kodları**: bittikten 30 gün sonra silinir.
+
+## GitHub
+
+Actions, herkese açık bir depo için ücretsizdir; zamanlanmış her işin orada çalışmasının nedeni budur (bkz. [Kendi kendine çalışanlar](/kingdom-1241/tr/big-picture/what-runs-on-its-own/)). Yanında iki bedel gelir. Depo herkese açıktır, bu yüzden düz bir veritabanı dökümü asla yüklenmemelidir: yedek, işten çıkmadan önce şifrelenir. Ve GitHub, commit olmadan geçen 60 günden sonra zamanlamaları duraklatır, bu yüzden Usage sekmesi her işi son çalışmasının yaşına göre değerlendirir.
+
+## Anthropic: tek fatura
+
+Çeviri kullanım başına ödenir. SETUP.md bunu bu site için ayda yaklaşık bir dolar olarak verir. Kod onu orada tutar: yalnızca metin değiştiğinde, yalnızca değişen sütunu, en küçük modelle çevirir. Ayrıntılar [yapay zekâ faturası](/kingdom-1241/tr/costs/the-ai-bill/) bölümünde. Site hiç yapay zekâ olmadan da çalışır: `TRANSLATION_PROVIDER=off` her dili İngilizce yedeğinde bırakır.
+
+## Siteyi hafif tutmak
+
+Bazı sınırlara, en baştan harcamayarak cevap verilir. Kahraman portreleri ve eşya simgeleri `unoptimized` ile render edilen 128 px dosyalardır, bu yüzden Vercel'in görsel dönüştürmelerinden hiçbirini kullanmazlar. Japonca ve Çince cihazın kendi fontlarını kullanır. Yeni bağımlılıklar net bir neden ister. Daha küçük bir build, 10 GB'ın içinde de daha küçük bir kayıttır.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="next.config.ts" />: cache profili ve ISR kotası hakkındaki yorumu.
+- <CodeLink path="src/lib/vercel/prune.ts" />: hangi deployment'ların saklandığı, saf ve kısa.
+- <CodeLink path="src/lib/rally-sync/capacity.ts" />: `REALTIME_CONNECTIONS`, `BROWSER_BUDGET`, varsayılanlar ve sınırlar.
+- <CodeLink path="src/lib/usage/health.ts" />: `FREE_PLAN`, Usage sekmesinin karşılaştırdığı Supabase rakamları.
+- <CodeLink path="src/lib/content/images.ts" />: `IMAGE_TARGET_BYTES` ve `IMAGE_BUDGET_BYTES`.
+- <CodeLink path="vercel.json" />: bölge.
+- <CodeLink path="SETUP.md" />: her sınırın site sahibine düşen tarafı.
+
+<TryIt>
+1. `npx vitest run tests/lib/vercel/prune.test.ts --reporter=verbose` çalıştır ve test adlarını oku: sade İngilizceyle saklama kurallarıdır.
+2. <CodeLink path="src/lib/rally-sync/capacity.ts" /> dosyasını aç, `DEFAULT_CAPACITY`'yi bul ve yukarıdaki tabloyu bir hesap makinesiyle kontrol et. Sonra `CAPACITY_BOUNDS`'u bul: bir garnizon odası en fazla kaç tarayıcı alabilir?
+3. Kodda `FREE_PLAN` ara. Her kullanım, bir sınırın bir kontrole dönüştüğü yerdir.
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Bir production sitesini ücretsiz planlarda nasıl çalıştırırsın?">
+Her sınırı bir gereksinim olarak ele alarak. Her planın neyi saydığını listeledim ve her birine kodda bir cevap verdim. Sayfa yeniden üretimleri sayılır, bu yüzden içerik bir gün önbellekte tutulur ve düzenlemede süresi doldurulur. Build depolaması sınırlıdır, bu yüzden bir workflow her deploy'dan sonra eski deployment'ları siler ve rollback için iki tane saklar. Veritabanı 500 MB'tır, bu yüzden oyuncuların yazabildiği her tablonun bir satır tavanı, metin sınırları ve bir saklama işi vardır. Realtime 200 bağlantıya izin verir, bu yüzden odalar veritabanının uyguladığı 180'lik bir bütçeyi paylaşır. Ve site sahibinin, ölçülen her rakamı sınırıyla karşılaştırarak gösteren bir sayfası vardır, böylece hiçbir şey fark edilmeden dolmaz.
+</QA>
+
+<QA q="Bağlantı sınırını neden yalnızca uygulamada değil de veritabanında uyguluyorsun?">
+Çünkü iki istek aynı anda bir uygulama kontrolünden geçip ikisi de yazabilir. Bir trigger her insert'ün transaction'ı içinde çalışır, bu yüzden kaç server örneği çalışırsa çalışsın 181. tarayıcı reddedilir. Uygulama yine önce kontrol eder ama yalnızca dostça bir mesaj vermek için. Bir test, TypeScript dosyasındaki sabitleri SQL migration'ındakilerle karşılaştırır, böylece ikisi birbirinden kopamaz.
+</QA>
+
+<QA q="Seni ücretsiz planlardan ne çıkarırdı?">
+Üç sinyal: aylık yeniden üretim kotasının normal kullanımda tükenmesi, temizlik zaten açıkken veritabanının kotasının yaklaşık %70'ini geçmesi ya da savaş günlerinin 180'den fazla canlı tarayıcı gerektirmesi. Her birinin izleyebileceğim bir sayısı var. O zaman ödemek iyi bir cevaptır; asıl iş, faturanın bir sürpriz değil bir tercih olmasını sağlamaktı.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="Vercel pricing" description="Hobby planının güncel kotaları. Onları kodun yorumlarındaki sayılarla karşılaştır." href="https://vercel.com/pricing" />
+<LinkCard title="Supabase pricing" description="Güncel ücretsiz plan: veritabanı boyutu, depolama, Realtime bağlantıları." href="https://supabase.com/pricing" />

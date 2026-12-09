@@ -1,0 +1,140 @@
+---
+title: QA şartnameleri
+description: Sitenin sözleşmesi olarak docs/QA.md, kural başına bir ID, şartnameleri ve testleri birbirine uygun tutan test ve bilinen sorunların nereye yazıldığı.
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard, Steps } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: d41c50072e07 */}
+
+<OneMinute>
+`docs/QA.md`, sitenin her parçasının ne yapması gerektiğini listeler; satır başına bir kural, her birinde `RS-03` gibi bir ID ve nasıl kontrol edildiğine dair bir not: bir tarayıcı testiyle, günlük canlı kontrolle, adı verilen bir birim testi dosyasıyla ya da bir insan tarafından. Bir tarayıcı testinin başlığı, kontrol ettiği kuralın ID'siyle başlar. Bir mimari testi iki tarafı da okur ve bir kuralın testi olmadığında, bir test yazılı olmayan bir kuralı andığında ya da herkese açık bir sayfa test takımında eksik olduğunda başarısız olur. Her pull request bu listeye göre kontrol edilir.
+</OneMinute>
+
+## Bir kural, ID'si ve testi
+
+```mermaid
+flowchart TB
+  S["docs/QA.md<br/>RS-04 · Ralli sürerken<br/>Re-sync ikinci<br/>dokunuş ister · Browser"]
+  T["e2e/rally-sync.spec.ts<br/>test: RS-04 Re-sync<br/>during a running rally<br/>needs a second tap"]
+  C["qa-coverage testi<br/>ikisini okur,<br/>ID'leri karşılaştırır"]
+  R["CI raporu<br/>RS-04 ✅ laptop,<br/>Android, iPhone"]
+  S --> C
+  T --> C
+  T --> R
+  C -->|"testsiz şartname<br/>ya da şartnamesiz test"| X["❌ pull request başarısız"]
+```
+
+Ders kitabındaki kelime **traceability**'dir (izlenebilirlik): herhangi bir kuraldan onu kontrol eden teste, başarısız olan herhangi bir testten de çiğnenen kurala ulaşabilirsin. Bağlantı ID'dir.
+
+## Bir şartname satırı neye benzer
+
+Sitenin her alanının bir tablosu vardır. Üç gerçek satır:
+
+| ID | Neyin geçerli olması gerekir | Kontrol eden |
+| --- | --- | --- |
+| RS-04 | Bir ralli sürerken Re-sync ikinci bir dokunuş ister: ilki yalnızca ne yapacağını gösterir. | Browser |
+| KVK-07 | Yanlış şifreler bir adresi bir süreliğine kilitler, plan için ise yalnızca uyarı verir; kimse başka oyuncuların tahminleri yüzünden asla kilitlenmez. | Unit: tests/lib/kvk/throttle.test.ts |
+| MAN-01 | Rally Sync sesleri: zil sesi ve GO'ya kadar tıkırtılar, oyun öndeyken Android'de ve iPhone'da duyulur. | Manual |
+
+Orta sütun, bir oyuncunun ya da moderatörün tanıyacağı kelimelerle yazılır. Kodun bunu nasıl yaptığını değil, neyin doğru olması gerektiğini söyler; böylece kod, şartnameye dokunmadan yeniden yazılabilir.
+
+## Dört kontrol yolu
+
+| Kontrol eden | Anlamı | Bu yazıldığında satır sayısı |
+| --- | --- | --- |
+| `Browser` | `e2e/` içinde, başlığı ID ile başlayan bir Playwright testi. Her pull request'te, üç cihazda çalışır. | 51 |
+| `Live` | `e2e/live/` içinde, yayındaki siteye karşı her gün çalışan bir test. | 4 |
+| `Unit: <file>` | Var olması gereken bir Vitest dosyası. Bir tarayıcının sormak için yavaş bir yol olacağı, mantıkla ilgili kurallar için. | 29 |
+| `Manual` | Sayfanın sonundaki, her savaş gününden önce bir insanın çalıştırdığı kontrol listesi. | 20 |
+
+Önekler satırları alana göre gruplar: site geneli kurallar için `SITE`, `TOUR`, içerik için `HOME` ve `CONT`, `KVK`, bakanlık kayıtları için `MIN`, Rally Sync için `RS`, `TOOLS`, `OPS`, `LIVE` ve `MAN`.
+
+<Aside type="note" title="Bazı kurallar neden Browser değil de Unit">
+"Bir oda son 100 sohbet mesajını tutar" kuralı, bir tarayıcıda 101 mesaj gönderilerek kontrol edilebilirdi. Bu yavaş olurdu ve listeyi kırpan fonksiyonu çağırmakla aynı şeyi kanıtlardı. Pratik kural: bir kuralı, onu gösterebilen en alttaki katmanda kontrol et.
+</Aside>
+
+## Kapsama testi
+
+`tests/architecture/qa-coverage.test.ts` yaklaşık doksan satırdır. Markdown tablolarını bir düzenli ifadeyle, test başlıklarını bir başkasıyla okur ve beş kontrol yapar:
+
+1. **Her ID bir kez görünür** ve "Checked by" değeri bilinen dört biçimden biridir.
+2. **Her `Browser` şartnamesinin bir tarayıcı testi vardır**, her `Live` şartnamesinin de bir canlı testi.
+3. **Bir test yalnızca sayfanın listelediği ID'leri anar**, uygun türden. `RS-99` başlıklı bir test çalıştırmayı başarısız kılar.
+4. **Her `Unit` şartnamesinin dosyası vardır.**
+5. **Her herkese açık sayfa test takımındadır.** `src/app/[locale]` altındaki `page.tsx` dosyalarını (yönetici alanı hariç) listeler ve onları, tarayıcı test takımının her dilde açtığı liste olan `PUBLIC_PAGES` ile karşılaştırır.
+
+Beşinci kontrol, yeni bir sayfanın unutulamayacağı anlamına gelir. `src/app/[locale]/something/page.tsx` ekle; sayfa `PUBLIC_PAGES`'e girene kadar birim testleri başarısız olur. O andan itibaren sayfa her cihazda, her dilde açılır.
+
+Yorum satırına alınmış testler sayılmaz. Test, başlıkları aramadan önce yorumları ayıklar; böylece kimse bir şartnameyi hiç çalışmayan bir testle "kapsanmış" tutamaz.
+
+```ts
+export function testedIds(source: string): string[] {
+  const code = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/[^\n]*/g, "$1");
+  return [...code.matchAll(/\btest\(\s*["'`]([A-Z]+-\d{2}) /g)].map((match) => match[1]);
+}
+```
+
+<Aside type="caution" title="Testin bilemediği şey">
+Her kural için bir testin *var olduğunu* kontrol eder, testin kuralı gerçekten kontrol ettiğini değil. Hiçbir şey doğrulamayan `RS-04` başlıklı bir test geçerdi. O kısım, review'da testi okumaya kalır. Kapsama testi kolay hatayı ortadan kaldırır: unutmayı.
+</Aside>
+
+## Bir özellik eklemek
+
+Ekim 2026'dan beri site sahibinin kuralı: her yeni özellik ya da sayfa, tıpkı bir rehberli turla geldiği gibi, şartname satırları ve testleriyle gelir.
+
+<Steps>
+
+1. **Önce satırları yaz.** Özelliğin alanının tablosunda yeni bir ID ve neyin geçerli olması gerektiği.
+
+2. **Testleri yaz.** Bir tarayıcı testinin başlığı ID ile başlar. Saf mantıkla ilgili bir kural, dosyasıyla birlikte `Unit:` olur.
+
+3. **Yeni bir herkese açık sayfayı `PUBLIC_PAGES`'e ekle.** Kapsama testi bunda ısrar eder.
+
+4. **Hiçbir makinenin kontrol edemediğini elle listeye koy**, diğerleri gibi bir ID ile.
+
+</Steps>
+
+Bir özellik değiştiğinde şartnamesi de aynı pull request içinde değişir. Önce şartname düzenlenir, sonra kod, sonra artık başarısız olan test. Bu sıra, belgeyi kararın kaydedildiği yer olarak tutar.
+
+## Bilinen sorunlar
+
+Bazen test takımı, düzeltilmeden önce bir karar gerektiren gerçek bir hata bulur. Onu saklamak dürüst olmazdı, kırmızı bir test takımı da diğer bütün işleri engellerdi. Bu yüzden `docs/QA.md`'nin bir "Known issues" [Bilinen sorunlar] kısmı var: ne olduğu, nerede görüldüğü ve testlerin onu nasıl beklediği.
+
+Bu yazıldığı sırada bir kayıt var. Safari'nin motorunda, sayfa göründükten sonraki ilk anda, React sayfayı devralmadan önce bir formun düğmesine yapılan dokunuş hiçbir şey göndermeyebilir. İkinci dokunuş çalışır. Testler, dokunmadan önce `hydrated()` adlı bir yardımcıyla sayfanın hazır olmasını bekler; bir oyuncunun başparmağı da genellikle böyle yapar. Kayıt, bunun yavaş bir bağlantıdaki gerçek bir iPhone'da hâlâ doğrulanması gerektiğini söyler.
+
+Bilinen bir sorun, bir yeniden deneme ya da atlanmış bir test değildir. Kural hâlâ kontrol edilir; test yalnızca tartışılan o tek andan kaçınır ve belge bunu açıkça söyler.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="docs/QA.md" />: katmanlar, test takımının nasıl çalıştırılacağı, bilinen sorunlar ve her şartname.
+- <CodeLink path="tests/architecture/qa-coverage.test.ts" />: beş kontrol.
+- <CodeLink path="e2e/support/pages.ts" />: `PUBLIC_PAGES`, herkese açık route başına bir kayıt.
+- <CodeLink path="e2e/" />: tarayıcı testleri. Birkaç başlığı şartname satırlarının yanında oku.
+- <CodeLink path=".github/workflows/ci.yml" />: test sonuçlarını bir çalıştırmanın özetindeki tabloya çeviren adımlar.
+
+<TryIt>
+1. <CodeLink path="docs/QA.md" /> dosyasını aç ve Rally Sync altındaki herhangi bir `Browser` satırını seç. `e2e/` içinde ID'sini ara ve testi oku. Satırın söz verdiği her şeyi kontrol ediyor mu?
+2. Deponun kökünden `npx vitest run tests/architecture/qa-coverage.test.ts --reporter=verbose` komutunu çalıştır ve altı test başlığının her birini yukarıdaki kontrollerle eşleştir. Hangisi testin testi?
+3. <CodeLink path="e2e/support/pages.ts" /> içinde bir rehber sayfasının kaydını bul. Test server'ının veritabanı yokken gerçek bir rehberin adresini nereden alıyor?
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Testlerinin gerçekte neyi kapsadığını nereden biliyorsun?">
+Satıra göre değil, kurala göre. Sitenin uyması gereken her kuralı, her birinde bir ID ve nasıl kontrol edildiğiyle birlikte tutan bir belgem var. Bir tarayıcı testinin başlığı ID ile başlar. Bir mimari testi ikisini de ayrıştırır ve bir kuralın testi yoksa, bir test bilinmeyen bir ID anıyorsa ya da bir sayfa test takımında eksikse build'i başarısız kılar. Böylece "iki dokunuşlu Re-sync test ediliyor mu?" sorusunu RS-04'ü arayarak cevaplayabilirim ve CI raporu sonuçları ID ve cihaz başına listeler. Satır kapsamı (line coverage) sana hangi kodun çalıştığını söyler; bu ise hangi sözlerin kontrol edildiğini söyler.
+</QA>
+
+<QA q="Bir test hemen düzeltemeyeceğin bir hata bulduğunda ne yaparsın?">
+Onu herkesin baktığı yere yazarım. QA belgesinin bir bilinen sorunlar kısmı var: ne olduğu, nerede görüldüğü, hangi kararın beklendiği ve testlerin onu nasıl atlattığı. Örneğin bir sayfa göründükten sonraki ilk anda yapılan bir dokunuş Safari'nin motorunda kaybolabiliyor, bu yüzden testler React handler'larını bağlayana kadar bekliyor. Testi atlamam ve bir yeniden deneme eklemem, çünkü ikisi de sorunu saklardı. Kural kontrol edilmeye devam eder ve boşluk belgelenir.
+</QA>
+
+<QA q="Bir şartname belgesini kodla uyumlu tutmak çok iş değil mi?">
+Kayabilseydi olurdu. Burada çok kayamaz: belge ve testler anlaşmadığında build başarısız olur, bu yüzden güncelleme değişiklikle aynı pull request içinde, nedenini hâlâ hatırlarken yapılır. Satırların her biri tek cümledir. Ve cümleyi önce yazmak kendi başına faydalıdır: neyin geçerli olması gerektiğini tek satırda söyleyemiyorsam, özelliği henüz anlamamışımdır.
+</QA>

@@ -1,0 +1,141 @@
+---
+title: Çok dilli metin
+description: Bir metin her dilde nasıl saklanır, URL dili nasıl söyler ve sayfa Arapça için kendini nasıl ters çevirir.
+sidebar:
+  order: 1
+---
+
+import { LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: 04f270ce9907 */}
+
+<OneMinute>
+Çevrilebilen her metin bir kez saklanır: her dil kodu için bir girdisi olan küçük bir JSON nesnesi olarak. Okunurken tek bir fonksiyon kullanılır: İngilizceye geri düşen `pick`. Bir sayfanın dili, URL'sinin ilk parçasıdır (`/de/events`). Hangi dillerin sunulduğu, site sahibinin düzenlediği bir veritabanı tablosudur; her birinin nasıl çizildiği (adı, yönü, fontu) ise koddaki bir listedir. Arapça sağdan sola yazılır, bu yüzden düzen "sol" ve "sağ" yerine "başlangıç" ve "son" kullanır ve kendiliğinden aynalanır.
+</OneMinute>
+
+## URL'den metne
+
+```mermaid
+flowchart TB
+  U["Ziyaretçi /events açar"] --> P["proxy.ts<br/>cookie, sonra tarayıcı dilleri,<br/>sonra İngilizce"]
+  P -->|"yönlendirme"| L["/de/events"]
+  L --> RL["Root layout<br/>de gösterilen listede mi?"]
+  RL -->|"hayır"| NF["Bulunamadı"]
+  RL -->|"evet"| H["html lang=de dir=ltr<br/>+ font sınıfı"]
+  H --> PK["pick(value, de)"]
+  PK --> T1["Almanca metin"]
+  PK -.->|"eksik ya da boş"| T2["İngilizce metin"]
+```
+
+## Tek metin, her dil
+
+Çevrilen bir sütunda her dil için ayrı bir sütun yoktur. Sütun tek bir JSON nesnesi tutar (Postgres tipi `jsonb`); kod buna `Localized` der:
+
+```json
+{ "en": "Rules", "de": "Regeln", "pl": "Zasady" }
+```
+
+Bu yüzden bir dil eklemek veritabanının şeklini asla değiştirmez. Yeni bir dil, aynı nesnede bir anahtar daha demektir.
+
+Her okuma `pick` üzerinden geçer:
+
+```ts
+export function pick(value: Localized | null | undefined, locale: string): string {
+  if (!value) return "";
+  const direct = value[locale];
+  if (typeof direct === "string" && direct.trim() !== "") return direct;
+  const fallback = value[DEFAULT_LOCALE];
+  if (typeof fallback === "string" && fallback.trim() !== "") return fallback;
+  for (const text of Object.values(value)) {
+    if (typeof text === "string" && text.trim() !== "") return text;
+  }
+  return "";
+}
+```
+
+Üç adım: ziyaretçinin dili, sonra İngilizce, sonra boş olmayan herhangi bir şey. Asla hata fırlatmaz ve asla `undefined` döndürmez. Bir çeviri hâlâ sürerken ya da çeviri kapalıyken sitenin çalışabilmesini sağlayan budur: sayfa o noktada İngilizceyi gösterir ve hiçbir şey bozulmaz.
+
+**Kaynak her zaman İngilizcedir.** Moderatörler İngilizce yazar ve diğer bütün diller ondan üretilir. Sonraki iki bölüm bu kurala dayanır.
+
+## Dil URL'nin içindedir
+
+Her sayfa `/[locale]/…` altında yaşar. Dil gizli bir ayar değil, adresin parçasıdır; iki nedenle. Paylaşılan bir bağlantı, paylaşıldığı dilde açılır. Ve her dilin sayfası ayrı bir URL'dir, böylece bitmiş bir sayfa olarak önbelleğe alınabilir (7. Kısım).
+
+Dil içermeyen bir URL (`/events`), `proxy.ts` tarafından yönlendirilir. Seçimi saf (pure) fonksiyon `negotiateLocale` yapar:
+
+1. Ziyaretçi bir dil seçtiğinde dil menüsünün bir yıllığına koyduğu `kd1241_lang` cookie'si.
+2. Tarayıcının `Accept-Language` header'ı, en iyi eşleşme önce. `pt-BR`, gösterilen bir `pt` ile de eşleşir.
+3. İngilizce ya da gösterilen ilk dil.
+
+Proxy'nin kendi bölümü var: [Proxy](/kingdom-1241/tr/one-request/the-proxy/).
+
+## İki liste: tablo ve kayıt
+
+| | `languages` tablosu | Koddaki `LANGUAGE_REGISTRY` |
+| --- | --- | --- |
+| Cevapladığı soru | Site hangi dilleri, hangi sırayla sunuyor? | Bir dil nasıl çizilir? |
+| Tuttukları | `code`, `enabled`, `sort_order` | İngilizce ve yerel adı, yönü, font yığını, bayrağı, çevirmen için isteğe bağlı bir üslup kuralı |
+| Kim değiştirir | Site sahibi, Admin → Settings → Languages'te | Bir pull request |
+
+Kayıt yirmi dil biliyor; seed listesi bunların onunu gösteriyor. Bu ayrım şu yüzden var: bir dili göstermek bir karardır, onu çizmek ise bilgidir. Kayıtta olmayan bir dil, küre bayraklı soldan sağa Latin yazıya geri düşer (`getLanguageInfo`), böylece bilinmeyen bir kod asla bir sayfayı çökertemez.
+
+Root layout, URL'deki dili taze listeyle karşılaştırır ve gösterilmeyen bir dil için "bulunamadı" cevabı verir.
+
+## Sağdan sola
+
+Arapça, İbranice ve Farsça sağdan sola okunur. Root layout yönü sayfanın kök elemanına yazar: `<html lang="ar" dir="rtl">`. Oradan itibaren tarayıcı, **mantıksal** terimlerle tarif edilmiş her şeyi aynalar:
+
+| Bunu yazma | Bunu yaz | Anlamı |
+| --- | --- | --- |
+| `ml-2`, `mr-2` | `ms-2`, `me-2` | satırın başında / sonunda dış boşluk |
+| `pl-4`, `pr-4` | `ps-4`, `pe-4` | başta / sonda iç boşluk |
+| `left-0`, `right-0` | `start-0`, `end-0` | konum |
+| `text-left` | `text-start` | hizalama |
+
+"Başlangıç" İngilizcede sol, Arapçada sağdır. Tek bir sınıf takımı ikisine de hizmet eder, bu yüzden Arapça için ikinci bir stil dosyası yoktur.
+
+Karışık metni iki attribute halleder. Arapça bir sayfada hâlâ İngilizce olabilecek içerik `dir="auto"` alır, böylece tarayıcı yönü metnin kendisinden seçer. Kodlar, sayılar ve ittifak etiketleri `dir="ltr"` alır, çünkü bir hediye kodunun sırası asla değişmemelidir.
+
+## Fontlar
+
+Layout, kayıttaki font yığınından `<html>`'e bir sınıf ekler. Latin, Korece ve Arapça fontlar siteyle birlikte gelir (Nunito, Noto Sans KR, Noto Sans Arabic). Japonca ve Çince, ziyaretçinin cihazında zaten bulunan fontları kullanır (`globals.css` içindeki `--font-japanese`, `--font-chinese`): bu fontlarda binlerce karakter vardır ve birini göndermek, telefonlarda hafif kalması gereken bir sitede her ziyaretçiye megabaytlara mal olurdu.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="src/lib/i18n/localized.ts" />: `Localized` tipi ve `pick`, otuz satırdan az.
+- <CodeLink path="src/lib/i18n/languages.ts" />: kayıt, `DEFAULT_LOCALE`, cookie'nin adı.
+- <CodeLink path="src/content/seed/languages.ts" />: yeni kurulan bir sitenin başladığı diller.
+- <CodeLink path="src/lib/i18n/negotiate.ts" />: `negotiateLocale`, `parseAcceptLanguage`, `pathInLocale`.
+- <CodeLink path="src/lib/i18n/paths.ts" />: dil önekini ekleyen, değiştiren ve kaldıran yardımcılar.
+- <CodeLink path="src/app/[locale]/layout.tsx" />: `lang`, `dir`, font sınıfı ve "bulunamadı" kontrolü.
+- <CodeLink path="src/app/globals.css" />: `--font-*` yığınları.
+
+<TryIt>
+1. `npx vitest run tests/lib/i18n/localized.test.ts tests/lib/i18n/negotiate.test.ts --reporter=verbose` komutunu çalıştır ve test adlarını oku: bunlar `pick` ve `negotiateLocale` kurallarının düz cümlelerle yazılmış halidir.
+2. <CodeLink path="src/lib/i18n/languages.ts" /> dosyasını aç ve `style` kuralı olan iki dili bul. O cümlenin nereye vardığını 3. bölüm gösteriyor.
+3. Bileşenlerde `dir="ltr"` ara ve iki sonuca bak. Ortak noktaları ne?
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Metni birden çok dilde nasıl saklarsın?">
+Çevrilebilen her sütun Postgres'te bir JSON nesnesidir: dil kodundan metne, örneğin `en`, `de`, `ar`. Onu tek bir fonksiyon, `pick` okur: ziyaretçinin dili, yoksa İngilizce, yoksa boş olmayan herhangi bir değer. Yeni bir dil bir anahtar daha demektir, yani şema değişikliği yoktur; eksik bir çeviri de hata yerine İngilizceyi gösterir. Bedeli şu: tek bir dili düz SQL ile, ayrı bir çeviri tablosunun izin vereceği kadar kolay indeksleyemem ya da kısıtlayamam; bu sitenin buna ihtiyacı yok.
+</QA>
+
+<QA q="Dil neden yalnızca bir cookie'de değil de URL'de?">
+Dil başına bir URL önbelleğe alınabilir ve paylaşılabilir. Dil yalnızca bir cookie'den gelseydi, aynı adres her ziyaretçiye farklı cevap vermek zorunda kalırdı ve CDN onun için tek bir bitmiş sayfa tutamazdı. Cookie hâlâ var, ama yalnızca biri öneksiz bir adres açtığında öneki seçmek için.
+</QA>
+
+<QA q="Sağdan sola dilleri nasıl destekliyorsun?">
+Layout, html elemanındaki `dir`'i bir dil kaydından ayarlar ve stiller mantıksal özellikleri kullanır: margin-left yerine margin-inline-start, Tailwind'de `ms-` ve `me-`. Sonra düzeni tarayıcının kendisi aynalar. Arapça bir sayfada İngilizce olabilecek metin `dir=auto` alır, kodlar ve sayılar ise soldan sağa sabitlenir. Her arayüz değişikliği Arapça sayfalarda da kontrol edilir.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="CSS logical properties and values" description="MDN: margin-inline-start'ın margin-left'in yerini neden aldığı, özelliklerin tam listesiyle." href="https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_logical_properties_and_values" />
+<LinkCard title="The dir attribute" description="MDN: ltr, rtl ve auto, ve her birinin bir metin parçasına ne yaptığı." href="https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/dir" />
+<LinkCard title="Accept-Language" description="MDN: bir tarayıcının tercih ettiği dilleri ve q ağırlıklarını gönderdiği header." href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Accept-Language" />

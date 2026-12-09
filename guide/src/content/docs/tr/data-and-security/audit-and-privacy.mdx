@@ -1,0 +1,176 @@
+---
+title: Değişiklik günlüğü ve kişisel gizlilik
+description: Sitenin konseyin değişiklikleri hakkında neyi kaydettiği, kimse hakkında neyi kaydetmeyi ya da log'lamayı reddettiği, hangi ismi kimin görebileceği ve ziyaretçilerin cookie olmadan nasıl sayıldığı.
+sidebar:
+  order: 6
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: f6b9b8733ae0 */}
+
+<OneMinute>
+Kodun içinden iki zıt alışkanlık geçer. Konseyin işlemleri için: her şeyi yaz. Her admin kaydı `audit_log`'a kimin hangi satıra ne yaptığını söyleyen bir satır ekler. Oyuncular için: olabildiğince az tut. Hesapları yoktur, tercihleri kendi tarayıcılarında kalır, internet adresleri yalnızca hash olarak saklanır, şifreler ve satır içerikleri asla bir log'a girmez ve bir geri bildirim cevabının arkasındaki isim veritabanından yalnızca site sahibi için seçilir. Ziyaretçiler cookie olmadan sayılır, konseyin kendi ziyaretleri sayılmaz ve arama motorlarına uzak durmaları söylenir.
+</OneMinute>
+
+## Ne tutulur, ne tutulmaz
+
+```mermaid
+flowchart TB
+  subgraph KEEP["Kaydedilen"]
+    direction TB
+    A1["audit_log<br/>kim · işlem · tablo · satır id · küçük ayrıntı"]
+    A2["Server log'u<br/>id, tablo adı, sayı, süre"]
+  end
+  subgraph NEVER["Asla kaydedilmeyen"]
+    direction TB
+    N1["Şifre, cookie, anahtar"]
+    N2["Tüm satır, geri bildirim,<br/>oyuncu adı, Governor ID"]
+    N3["Açık haldeki adresler"]
+  end
+  subgraph DEVICE["Oyuncunun cihazında kalır"]
+    direction TB
+    D1["Tema, yazı boyutu, görülen tur"]
+    D2["Liste tikleri, yürüyüş süresi"]
+  end
+  KEEP ~~~ NEVER ~~~ DEVICE
+```
+
+## Audit log
+
+Bir **audit log** (denetim günlüğü), kimin neyi ne zaman değiştirdiğinin yalnızca ekleme yapılan bir kaydıdır. Amacı, gönüllülerden oluşan bir grubun içinde hesap verebilirliktir: bir kural değiştiğinde ya da bir cevap kaybolduğunda konsey, etrafa sormadan bunu kimin yaptığını görebilir.
+
+Bir şeyi değiştiren her Server Action tek bir çağrıyla biter:
+
+```ts
+await audit(access.user, "profile.role", "profiles", id, { role });
+```
+
+Bu bir satıra dönüşür: aktörün id'si ve adı, bir işlem adı (`profile.role`, `config.update`, `retro.delete_all`), tablo, satırın id'si, küçük bir JSON ayrıntı nesnesi ve zaman. Bilmeye değer birkaç özellik:
+
+- **İsim kopyalanır.** `actor_name`, aktörün o andaki adını tutar. Hesap sonradan kaldırılırsa `actor_id` boşalır ama satır yine anlamlı okunur.
+- **Ayrıntılar küçük ve seçilmiştir.** Tablonun kendi yorumu şöyle der: "never passwords or whole rows". Bir ayar kaydı eski ve yeni değeri saklar; toplu bir silme bir sayı saklar.
+- **Aktör site olabilir.** Giriş yapmış bir kişi olmadan gerçekleşen olaylar, örneğin tespit edilen bir tahmin girişimi ya da son başvuru anında çalışan bakanlık ataması, `systemAudit` tarafından "Site" adıyla yazılır.
+- **Başarısız bir audit yazması log'lanır, ölümcül değildir.** Kişinin yaptığı değişiklik zaten gerçekleşmiştir; kod, kaydın başarısız olduğunu iddia etmek yerine eksik kaydı server log'unda bir hata olarak bildirir.
+
+Admin Overview, son kayıtları moderatörlere ve üstüne gösterir. Tablonun okuma policy'si yoktur, bu yüzden ona yalnızca server kodu ulaşır.
+
+## Konseyin kendine verdiği isimler
+
+Bir konsey üyesinin Discord adı çoğu zaman oyundaki adından farklıdır. Bu yüzden her profil, kendi beyan ettiği bir `game_name` ve `alliance_tag` taşır; ikisi birlikte `[TAG] Name` olarak gösterilir ve audit log'a yazılan isim budur.
+
+Kendi beyanı, her şey olabileceği anlamına gelir; bu da bir soru doğurur: biri bir meslektaşının adını alıp log'un onu göstermesini sağlayabilir mi? Bunu iki şey engeller. Bir profili kaydetmek, başka bir hesabın zaten kullandığı bir oyun adını reddeder (`gameNameTaken`). Ve haklar asla bu isme bağlı değildir: roller Discord kimliğine verilir ve her kayıt hesabın id'sini de taşır.
+
+## Server log'u
+
+Audit log konsey içindir. **Server log'u** ise hata ayıklama içindir: production'da olay başına bir JSON satırı, Vercel bunları aranabilir kılar. Bütün server kodu `createLogger` üzerinden log'lar ve içine neyin gireceğine dair kural kısadır: id'ler, tablo adları, sayılar ve süreler. Asla gizli bilgiler, asla satır içerikleri.
+
+`src/lib/log.ts` içindeki iki yer, bu kuralın kenarlarını kodda uygular:
+
+- Bir veritabanı hata nesnesi bir satırın değerlerini tekrarlayabilir (bir "duplicate key" mesajı anahtarı adlandırır). Production'da yalnızca `message` ve `code` log'lanır; `details` ve `hint` atılır.
+- Bir request id dışarıdan bir header içinde gelebilir. Harflere, rakamlara ve birkaç işarete indirgenir ve 64 karakterde kesilir, böylece kimse onun üzerinden log'a sahte satırlar sokamaz (**log injection**).
+
+## Oyuncular: olabildiğince az
+
+Oyuncular asla hesap oluşturmaz. Sitenin onlar hakkında yine de öğrendikleri ve onlarla ne yaptığı:
+
+| Veri | Nereden gelir | Nasıl sınırlanır |
+| --- | --- | --- |
+| İnternet adresi | Her istek | Yalnızca hız sınırları için kullanılır (yanlış şifreler, form gönderimleri), bir server gizli anahtarıyla karıştırılmış bir hash olarak saklanır; iki gün dokunulmamış sayaçlar temizlenir |
+| Governor ID ve oyun adı | Geri bildirim formu | Cevapla birlikte saklanır; yalnızca site sahibine gösterilir; formun saklama süresinden sonra (varsayılan olarak savaştan 30 gün sonra) cevaplarla birlikte silinir |
+| Governor ID, isim, getirdikleri | Bakanlık kayıtları | Randevu çizelgesini yapmak için gerekir; herkese açık çizelge yalnızca isimleri gösterir |
+| Kaydı yapan tarayıcı | Bakanlık kayıtları | Rastgele bir anahtar tarayıcıda kalır; tablo yalnızca onun SHA-256 hash'ini tutar |
+| Tema, yazı boyutu, görülen turlar, kontrol listesi işaretleri | Oyuncunun seçimleri | Cihazda `localStorage`; asla gönderilmez |
+
+Tablonun arkasındaki fikir **data minimisation**'dır (veri minimizasyonu): bir özelliğin ihtiyaç duyduğunu topla, olabildiğince kısa tut ve yalnızca "bu öncekiyle aynı mı?" diye sorman gerekiyorsa bir hash'i tercih et.
+
+## Geri bildirim: isim yalnızca site sahibinindir
+
+Oyunculardan bir savaş hakkında dürüst geri bildirim istenir ve moderatörler kimin ne yazdığını göremediğinde bunu daha rahat verirler. Form yine de bir Governor ID'ye ihtiyaç duyar, böylece bir oyuncu iki kez cevap veremez. Uzlaşma şudur: kimlik saklanır ve onu yalnızca site sahibi okuyabilir.
+
+Önemli olan, gizlemenin **nerede** gerçekleştiğidir. `listResponses`, sütun listesini çağıranın haklarından kurar:
+
+```ts
+const identity = options.identity && access.isOwner;
+const columns = identity ? "*" : "id, retrospective_id, alliance_tag, verified, ratings, …";
+```
+
+Bir moderatör için isim veritabanından asla seçilmez, bu yüzden hiçbir sayfa verisinde, hiçbir ekran görüntüsünde ve hiçbir çıktıda yoktur. Site sahibinin "Hide names" [isimleri gizle] anahtarı URL'de taşınır ve aynı loader çağrısında uygulanır. CSV dışa aktarımı ve yapay zekâ adımları her zaman `identity: false` ile sorar.
+
+<Aside type="tip" title="CSS ile değil, server'da gizle">
+Tarayıcıya ulaşan veri, sayfa ne çizerse çizsin, geliştirici araçlarını açan herkese görünür. Birinin bir değeri görmemesi gerekiyorsa onu gönderme.
+</Aside>
+
+## Ziyaretçileri cookie olmadan saymak
+
+Site sahibi oyuncuların siteyi kullanıp kullanmadığını bilmek istedi. Vercel Web Analytics, ziyaretçileri ve sayfa görüntülemelerini, bir gün sonra attığı bir istek hash'iyle sayar: hiçbir cookie ayarlanmaz ve tarayıcıda hiçbir şey saklanmaz. Speed Insights, sayfaların ne kadar hızlı hissettirdiğini ölçer.
+
+`src/lib/analytics.ts` içindeki `trackedEvent`, tarayıcıda, bir olayın gönderilip gönderilmeyeceğine karar verir. Konseyin işaretçi cookie'sini taşıyan bir tarayıcıdan hiçbir şey göndermez, böylece konseyin kendi ziyaretleri asla oyuncu olarak sayılmaz. Günlük canlı kontrolün test cihazlarında ayarladığı Vercel'in `va-disable` bayrağının ayarlı olduğu yerde de hiçbir şey göndermez. Script'ler yalnızca Vercel'de çizilir, çünkü başka her yerde 404 cevabı verirlerdi.
+
+## Oyunculara anlatmak: gizlilik sayfası
+
+Yukarıdaki her şey oyunculara da sade kelimelerle `/privacy` sayfasında (her sayfanın altbilgisindeki bir bağlantı) söylenir: tarayıcının neyi hatırladığı, formların ne istediği ve onu kimin gördüğü, ziyaretlerin nasıl sayıldığı, hangi servislerin ne aldığı, her tür cevabın ne kadar süre tutulduğu ve bir şeyi kaldırtmak için kime sorulacağı. Site hiçbir reklam ya da takip cookie'si ayarlamaz ve bir cihazda ziyaretçinin istemediği hiçbir şeyi saklamaz, bu yüzden cookie pop-up'ı göstermez; sayfa, Avrupa kurallarının ona gerçekten uygulanan kısmıdır: neyin toplandığını söyleme yükümlülüğü.
+
+Kendine ait iki kural:
+
+- **Her cümle kodun yaptığını söyler.** "Joiner survey answers: 30 days after the battle" `KEEP_ANSWERS`'tır; "without names or Governor IDs" yapay zekâ adımının okuduğu sütun listesidir. Değişen bir saklama süresi ya da yeni bir form, sayfayı aynı pull request içinde değiştirir.
+- **Hiçbir kişinin adını vermez.** İletişim "a moderator in the game or on Discord" [oyunda ya da Discord'da bir moderatör] şeklindedir. Altındaki düğme, yöneticilerin yalnızca bu sayfa için ayarladığı daveti açar (`site_settings` içinde `privacy_discord_url`, Discord & transfers admin sayfasında), yoksa krallığın Discord'unu, o da yoksa düğme olmaz. Ayrı bir sunucu, kaldırma isteklerini krallığın sohbetinin dışında tutar; formun ipucu, bir davetin onu kimin oluşturduğunu gösterdiğini yöneticiye hatırlatır.
+
+## Arama motorları için değil
+
+Site tek bir krallık için. `robots.ts` her tarayıcı robotuna (crawler) her yolun dışında kalmasını söyler ve root layout `index: false, follow: false` ile bir robots meta etiketi ekler. Bu bir kilit değil, kibar bir ricadır. Gizli kalması gereken her şey bir şifrenin arkasındadır; noindex yalnızca herkese açık sayfaları arama sonuçlarının dışında tutar.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="src/app/[locale]/privacy/page.tsx" />: gizlilik sayfası; metinleri `privacy.*` arayüz metinleridir.
+- <CodeLink path="src/lib/admin/audit.ts" />: `audit`, `systemAudit`, `recentAudit`. Yaklaşık yetmiş satır.
+- <CodeLink path="supabase/migrations/0003_admin_auth.sql" />: yorumlarıyla birlikte `audit_log` tablosu.
+- <CodeLink path="src/lib/log.ts" />: logger, `serializeError` ve `requestId`.
+- <CodeLink path="src/lib/admin/retro-data.ts" />: `listResponses` ve sütun listesi.
+- <CodeLink path="src/lib/admin/profile.ts" />: `formatGameName` ve `gameNameTaken`.
+- <CodeLink path="src/lib/kvk/throttle-store.ts" />: `addressHash`, hash'lenmiş adres.
+- <CodeLink path="src/lib/analytics.ts" /> ve <CodeLink path="src/components/layout/SiteAnalytics.tsx" />: bir tarayıcının ne gönderdiği ve ne zaman hiçbir şey göndermediği.
+- <CodeLink path="src/app/robots.ts" />: sekiz satır.
+
+<TryIt>
+1. Her audit çağrısını ara ve işlem adlarına göz at. Konseyin yapabileceklerinin bir listesi gibi okunurlar:
+
+   ```sh
+   grep -rn "await audit(" src/lib/admin | cut -c1-140
+   ```
+
+2. Analytics testlerini çalıştır:
+
+   ```sh
+   npx vitest run tests/lib/analytics.test.ts --reporter=verbose
+   ```
+
+3. <CodeLink path="src/lib/log.ts" /> içinde `serializeError`'ı ve `isProduction ?` olan satırı bul. Production'da hangi iki alan eksik ve neden?
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Neyi log'luyorsun ve neyin asla log'lara düşmemesini sağlıyorsun?">
+Id'ler, tablo adları, sayılar, süreler ve bir request id içeren yapılandırılmış JSON satırları log'luyorum, böylece tek bir isteği fonksiyonlar arasında takip edebiliyorum. Şifreleri, cookie'leri, anahtarları ya da satır içeriklerini asla log'lamıyorum: geri bildirim metni, oyuncu adı ya da Governor ID yok. Bunu kodda iki ayrıntı uyguluyor: veritabanı hata nesneleri production'da message ve code'a indiriliyor, çünkü ayrıntıları satır değerlerini tekrarlayabilir; gelen request id'ler de log injection'ı önlemek için güvenli karakterlere indirgeniyor.
+</QA>
+
+<QA q="Audit log'un nasıl çalışıyor?">
+Veriyi değiştiren her server action, yazmadan sonra tek bir yardımcı fonksiyonu çağırıyor. Bu fonksiyon aktörün id'si ve görünen adı, 'profile.role' gibi bir işlem adı, tablo, satır id'si ve bir ayar değişikliği için önce ve sonra gibi küçük bir JSON ayrıntıyla bir satır ekliyor. Ayrıntılar asla şifre ya da tüm satırları tutmaz. Arkasında bir kişi olmayan olaylar, örneğin bir brute-force uyarısı, 'Site' adıyla yazılıyor. Tablonun okuma policy'si yok, yani onu yalnızca server kodu okuyabiliyor ve admin overview son kayıtları gösteriyor.
+</QA>
+
+<QA q="Geri bildirimi moderatörlere karşı anonim tutup çift cevabı yine de nasıl önlüyorsun?">
+Governor ID her cevapla birlikte saklanıyor ve bir unique constraint, ID ve form başına tek bir cevaba izin veriyor. Ama cevapları okuyan loader, sütun listesini çağıranın haklarından seçiyor: yalnızca site sahibinin sorgusu ID'yi ve ismi içeriyor. Diğer herkes için bu sütunlar asla çekilmiyor, yani sayfa verisi, bir ekran görüntüsü ya da yazdırma görünümü üzerinden sızamıyorlar. CSV dışa aktarımı onları asla içermiyor. Cevaplar bir saklama süresinden sonra, varsayılan olarak savaştan 30 gün sonra, siliniyor.
+</QA>
+
+<QA q="Analytics kullanıyorsun. Kişisel gizlilik ne olacak?">
+Analytics cookie'siz: Vercel bir ziyaretçiyi, bir gün sonra attığı bir istek hash'iyle tanımlıyor ve tarayıcıda hiçbir şey saklanmıyor. Olayları gönderilmeden önce filtreliyorum, böylece giriş yapmış konsey üyeleri ve otomatik günlük kontrol ziyaretçi olarak sayılmıyor. Daha genel olarak veriyi en aza indiriyorum: oyuncuların hesabı yok, tercihler localStorage'da yaşıyor ve internet adresleri yalnızca hız sınırlaması için tuzlanmış (salted) hash'ler olarak tutuluyor.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="Web Analytics privacy" description="Vercel belgeleri: ziyaretçilerin cookie olmadan nasıl sayıldığı ve neyin saklandığı." href="https://vercel.com/docs/analytics/privacy-policy" />
+<LinkCard title="robots.txt" description="Next.js belgeleri: app/robots.ts'in kullandığı robots dosya kuralı." href="https://nextjs.org/docs/app/api-reference/file-conventions/metadata/robots" />

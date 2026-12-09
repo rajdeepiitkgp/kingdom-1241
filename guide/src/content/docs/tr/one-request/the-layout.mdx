@@ -1,0 +1,142 @@
+---
+title: Layout ve statik kabuk
+description: Her sayfayı ne sarar, dil her bileşene nasıl ulaşır ve bir sayfanın büyük kısmı neden ziyaretçi istemeden hazırdır.
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: be8a4495a20a */}
+
+<OneMinute>
+İsteğin artık `/de/events` gibi bir adresi var. Next.js onu dışarıdan içeriye doğru çizer: önce root layout (`html` etiketi, header, footer, alt çubuk), sonra bir template, sonra sayfa. Dil, adresten bir "root param" olarak gelir ve her Server Component onu okuyabilir. Ziyaretçiye bağlı olmayan her şey önceden statik bir kabuğa (static shell) render edilir ve önbellekten sunulur. Ziyaretçiye bağlı olan birkaç parça, örneğin bir şifre kontrolü, bir Suspense boundary içinde durur: kabuk bir yer tutucuyla hemen gelir, gerçek içerik de aynı cevabın içinde arkasından akar.
+</OneMinute>
+
+## Dışarıdan içeriye
+
+```mermaid
+flowchart TB
+  subgraph L["layout.tsx · sayfalar arasında kalır"]
+    direction TB
+    H["html lang ve dir · init script<br/>Header · Footer · alt çubuk"]
+    subgraph T["template.tsx · her gezinmede yeni"]
+      direction TB
+      PG["page.tsx · sayfanın kendisi"]
+      S["Suspense boundary<br/>istek anı parçası akar"]
+      PG --> S
+    end
+    H --> T
+  end
+  E["error.tsx · hata olursa sayfanın yerine"]
+  NF["not-found.tsx · bilinmeyen adres"]
+  L ~~~ E ~~~ NF
+```
+
+Bu dosya adları Next.js tarafından sabitlenmiştir. Bir **layout**, klasörünün altındaki her sayfayı sarar ve ziyaretçi sayfalar arasında gezinirken ekranda kalır. Bir **template** de aynı işi yapar ama her gezinmede yeniden oluşturulur; sayfalar arası geçiş efekti buna ihtiyaç duyar ([Tercihler ve geçişler](/kingdom-1241/tr/one-request/preferences-and-transitions/)). `error.tsx` ve `not-found.tsx`, bir şey hata fırlattığında ya da hiçbir şey eşleşmediğinde sayfanın yerini alır.
+
+## Bütün site için tek layout
+
+Çoğu Next.js projesinde `app/layout.tsx` vardır. Bu projede o seviyede yok: root layout, dil klasörünün içindeki `src/app/[locale]/layout.tsx` dosyasıdır. Bu sayede layout her dil için doğru `<html lang="de" dir="ltr">` etiketini yazabilir; `[locale]` klasörünün üstündeki bir layout bunu bilemezdi.
+
+Layout'un yaptıkları, sırasıyla:
+
+1. **Dili okur**, `await rootLocale()` ile.
+2. **Dil listesini ve site ayarlarını yükler**, ikisini birlikte (`Promise.all`), ikisi de önbellekli loader'lardan.
+3. **Dilin gösterildiğini kontrol eder.** Gösterilmiyorsa `notFound()`. Proxy'nin listesi bir dakika eski olabilir; bu liste tazedir.
+4. **Sözlükten kendi dilimini kurar**: yalnızca header, footer ve navigasyonun kullandığı arayüz metinleri.
+5. **Çerçeveyi döndürür**: dil, yön ve font sınıfıyla `html` etiketi, init script, ardından header, sayfayı içeren `main`, footer ve telefonun alt çubuğu.
+
+Ayrıca sayfanın metadata'sını ayarlar; buna `robots: { index: false, follow: false }` de dahil: sitenin tamamı arama motorlarından uzak durmalarını ister.
+
+## Root param: dili aşağıya geçirmeden
+
+Bir **param**, adresin klasör adında köşeli parantez içinde yazılan bir parçasıdır: `[locale]`, `[slug]`. Normalde bir sayfa param'larını bir prop olarak alır ve onlara ihtiyaç duyan her bileşene elden ele geçirmek zorundadır.
+
+`[locale]` root layout'un üstünde durur, bu da onu bir **root param** yapar. Next.js 16 onun için, klasörün adını taşıyan bir fonksiyon üretir:
+
+```ts
+import { locale as rootLocale } from "next/root-params";
+
+export default async function EventsPage() {
+  const locale = await rootLocale();
+  // …
+}
+```
+
+Ne kadar derinde olursa olsun her Server Component onu çağırabilir. Client Component'lerde ve Server Action'larda çalışmaz; formların dili gizli bir alan olarak taşımasının nedeni budur.
+
+Layout ayrıca `generateStaticParams` dışa aktarır; bu fonksiyon gösterilen her dil için bir giriş döndürür. Böylece build, `[locale]` için hangi değerlerin var olduğunu bilir ve her sayfayı önceden dil başına bir kez render edebilir.
+
+## Statik kabuk
+
+**Prerendering**, bir sayfanın HTML'ini daha kimse istemeden üretmek demektir. Next.js'in Cache Components özelliği açıkken (`next.config.ts` içinde `cacheComponents: true`), her sayfa ikiye ayrılır:
+
+| Parça | Ne zaman render edilir | Örnekler |
+| --- | --- | --- |
+| **Statik kabuk** | Build sırasında ve verisi değiştiğinde yeniden | Layout, header, sayfa başlıkları, etkinlikler, kurallar, rehberler: önbellekli bir loader'dan gelen her şey |
+| **İstek anı parçaları** | Her istek için, `<Suspense>` içinde | Kilitli savaş sayfaları (bir cookie okurlar), bir Rally Sync odası, admin alanı |
+
+Herkese açık sayfaların çoğu baştan sona kabuktur. Ziyaretçi bitmiş HTML'i Vercel'in CDN'inden alır ve hiç server kodu çalışmaz. Sitenin ücretsiz planlara sığmasının ana nedeni budur. [Ne önbelleğe alınır](/kingdom-1241/tr/caching/what-is-cached/) loader'ları ve ömürlerini açıklar.
+
+## Suspense ve streaming
+
+Bazı içerikler önceden üretilemez. Savaş planı sayfası, ziyaretçinin şifreyi yazıp yazmadığını bilmek için onun cookie'sini okumak zorundadır. `<Suspense>`, React'in böyle bir parçayı işaretleyip ona bir yer tutucu vermenin yoludur:
+
+```tsx
+<PageHeader icon="⚔️" title={dict["kvk.title"]} … />
+<Suspense fallback={<KvkGateSkeleton />}>
+  <KvkGate dict={dict} locale={locale} />
+</Suspense>
+```
+
+Header kabuğun içindedir. `KvkGate` cookie'yi okur, bu yüzden her istekte çalışır. Tarayıcı kabuğu gri iskeletle (skeleton) birlikte hemen alır. Server bağlantıyı açık tutar, kapıyı (gate) bitirir ve onun HTML'ini aynı cevabın içinden gönderir; orada iskeletin yerini alır. İşte bu **streaming**'dir: parça parça teslim edilen tek bir cevap.
+
+<Aside type="caution" title="Bunun getirdiği kural">
+Bir Suspense boundary'nin ya da önbellekli bir fonksiyonun dışındaki bir Server Component, `cookies()`, `headers()`, `searchParams` ya da o anki zamanı okumamalıdır. Bunlardan herhangi biri sonucu istekten isteğe farklı yapar ve build sayfayı prerender etmeyi reddeder. Bu yüzden saatler ve geri sayımlar Client Component'lerde yaşar (sonraki bölüm). [İstek anında çalışan parçalar](/kingdom-1241/tr/caching/request-time-parts/) her durumu listeler.
+</Aside>
+
+Kendi param'ı olan sayfalar da aynı kalıbı izler. Bir rehber sayfası (`/guides/[slug]`), `params` değerini bir Suspense boundary içinde bekler (await) ve bilinen slug'ları `generateStaticParams` içinde listeler.
+
+## Sayfa olmadığında
+
+Hiçbir sayfanın eşleşmediği bir adres, örneğin `/de/nothing-here`, `[...rest]/page.tsx` dosyasına düşer; bu, tek satırı `notFound()` olan bir catch-all'dır. `[locale]` içinde durduğu için, bulunamadı sayfası çıplak bir 404 olarak değil; header, menü ve ziyaretçinin diliyle birlikte görünür.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="src/app/[locale]/layout.tsx" />: root layout: param'lar, metadata, çerçeve.
+- <CodeLink path="src/app/[locale]/template.tsx" />: neden bir template olduğunu anlatan uzun bir yorumun altında birkaç satır kod.
+- <CodeLink path="src/app/[locale]/kvk/page.tsx" />: statik bir header ve akarak gelen bir kapı.
+- <CodeLink path="src/app/[locale]/guides/[slug]/page.tsx" />: Suspense içinde `await params`, `generateStaticParams` ile birlikte.
+- <CodeLink path="src/app/[locale]/not-found.tsx" />: ziyaretçinin dilindeki bulunamadı sayfası. Ona götüren catch-all, aynı klasördeki `[...rest]/page.tsx` dosyasıdır.
+- <CodeLink path="next.config.ts" />: `cacheComponents: true`.
+
+<TryIt>
+1. <CodeLink path="src/app/[locale]/layout.tsx" /> dosyasını aç ve `PAGE_STRINGS` değerini bul. Her kelime, arayüz metni anahtarlarının bir önekidir. Her birini çerçevenin bir parçasıyla eşleştir (alt çubuğunki hangisi?).
+2. Kodda `from "next/root-params"` ifadesini ara (editöründe ya da `grep -rl "next/root-params" src | wc -l` ile). Dosyaların hiçbirinin Client Component olmadığına dikkat et.
+3. <CodeLink path="src/app/[locale]/guides/[slug]/page.tsx" /> içinde Suspense fallback'i olan bileşeni bul. Bir ziyaretçi ilk anda ne görür?
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Statik kabuk nedir ve sana ne kazandırdı?">
+"Next.js Cache Components ile her sayfa ikiye ayrılır. Her ziyaretçi için aynı olan her şey statik bir kabuğa prerender edilir ve CDN'den sunulur. İsteğe ihtiyaç duyan parçalar, örneğin bir cookie kontrolü, Suspense ile sarılır ve her istekte render edilir. Bu sitede herkese açık sayfaların çoğu tamamen kabuktur; yani bir ziyaret ne server zamanına ne de bir veritabanı çağrısına mal olur. Kilitli bir sayfa bile header'ını anında gösterir ve kilitli parçayı bir iskeletin arkasından akıtarak getirir."
+</QA>
+
+<QA q="Streaming nedir ve veriyi tarayıcıda çekmekten farkı ne?">
+Streaming'de server HTML'i tek bir cevap üzerinden parça parça gönderir: önce yer tutucularıyla kabuk, sonra her Suspense boundary'nin içeriği, hazır oldukça. Tarayıcı ikinci bir istek yapmaz ve kendine ait bir yükleme koduna ihtiyaç duymaz. Veriyi tarayıcıda çekmek; JavaScript göndermek, onun çalışmasını beklemek, sonra bir API çağırmak demek olurdu. Üstelik bu sitenin server'da gizli anahtarla yaptığı okumalar o şekilde hiç yapılamazdı.
+</QA>
+
+<QA q="Root layout neden locale klasörünün içinde?">
+Layout'un kendisi dili bilsin diye. html elemanına lang ve dir niteliklerini koyar, ki bu Arapça için önemlidir; font sınıfını seçer ve header'ın metinlerini o dilde yükler. Ayrıca locale'i bir root param yapar: her Server Component onu prop'lar üzerinden aşağı geçirmeye gerek kalmadan tek bir çağrıyla okuyabilir.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="Layouts and pages" description="Next.js belgeleri: layout'lar nasıl iç içe geçer ve sayfalar arasında ne yerinde kalır." href="https://nextjs.org/docs/app/getting-started/layouts-and-pages" />
+<LinkCard title="Suspense" description="React belgeleri: fallback ve streaming ile server render'ı anlatan kısım." href="https://react.dev/reference/react/Suspense" />
+<LinkCard title="Caching" description="Next.js belgeleri: Cache Components ile statik kabuk ve neyin Suspense arkasında durması gerektiği." href="https://nextjs.org/docs/app/getting-started/caching" />

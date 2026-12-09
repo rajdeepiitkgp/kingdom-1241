@@ -1,0 +1,150 @@
+---
+title: Ortak şifreli sayfalar
+description: Sayfa başına tek bir şifrenin nasıl imzalı bir cookie'ye dönüştüğü, yanlış tahminlerin dürüst bir oyuncuyu hiç dışarıda bırakmadan nasıl yavaşlatıldığı ve bozuk bir kurulumun neden yer tutucu içerik yerine "plan yok" gösterdiği.
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard, Steps } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: 2e36d2e8c8dc */}
+
+<OneMinute>
+Savaş planı, ralli liderlerinin planı ve komutanın kontrol listesi her biri kendi ortak şifresiyle açılır. Doğru şifre, bir HMAC tutan bir cookie bırakır: planın id'sinin ve şifresinin, yalnızca server'da olan bir gizli anahtarla yapılmış parmak izi. Server bu parmak izini her ziyarette yeniden hesaplar, bu yüzden şifreyi değiştirmek her cihazı bir anda kapatır. Tahmin etme adres başına sınırlanır (15 dakikada beş yanlış deneme o adresi bir saat kilitler, bu süre bir güne kadar ikiye katlanır) ve tek bir sayfada bir saatte 30 yanlış deneme, kimseyi kilitlemeden konseyi uyarır. Plan okunamadığında sayfa "plan yok" der ve asla başlangıç içeriğine geri düşmez.
+</OneMinute>
+
+## Bir kilit açma, adım adım
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor P as Oyuncu
+  participant A as Server
+  participant T as Throttle<br/>tablosu
+  participant D as Plan<br/>tablosu
+  P->>A: şifre
+  A->>D: aktif planı yükle
+  A->>T: denemeyi say
+  T-->>A: izinli ya da<br/>… kadar kilitli
+  A->>A: sabit sürede<br/>karşılaştır
+  A-->>P: cookie = plan +<br/>şifre HMAC
+  P->>A: sonraki ziyaret,<br/>cookie ekli
+  A->>A: HMAC hesapla,<br/>karşılaştır
+  A-->>P: plan, şifresi<br/>olmadan
+```
+
+1'den 6'ya kadar olan adımlar bir Server Action'da (`src/lib/kvk/actions.ts` içindeki `unlockArea`), 7'den 9'a kadar olanlar sayfanın kapı (gate) bileşeninde çalışır. Hiçbiri tarayıcıda çalışmaz. Bir Server Action'ı düz bir POST isteğiyle herkes çağırabilir, bu yüzden önemli olan her şey onun içinde olur.
+
+## Cookie bir şifre değil, bir imzadır
+
+Bir **hash**, bir verinin tek yönlü parmak izidir. Bir **HMAC**, gizli bir anahtarla karıştırılmış bir hash'tir: bir mesaj için doğru parmak izini yalnızca anahtara sahip olan biri üretebilir. Bütün token tek satırdır:
+
+```ts
+export function kvkAccessToken(planId: string, password: string, secret = kvkSessionSecret()): string {
+  return createHmac("sha256", secret).update(`${planId}\u0000${password}`).digest("hex");
+}
+```
+
+"Plan id'si + şifrenin HMAC'i" olmasından üç şey çıkar:
+
+- **Şifre tarayıcıda değildir.** Cookie, şifreye geri çevrilemeyen 64 hex karakterdir.
+- **Kimse onu taklit edemez.** Server'ın gizli anahtarı olmadan plan id'sini, hatta formülü bilmek yetmez. Production'da kod, yerleşik bir gizli anahtara geri düşmek yerine hata fırlatır.
+- **Ziyaretçi başına hiçbir şey saklanmaz.** Server bir oturum listesi tutmaz. Token'ı mevcut plandan yeniden hesaplar ve karşılaştırır. Şifreyi değiştir ya da sonraki savaşın planını aktif et, her eski cookie eşleşmeyi bırakır. Sızan bir şifre böyle kapatılır.
+
+Cookie `HttpOnly` (sayfa script'leri onu okuyamaz), `Secure` (yalnızca HTTPS), `SameSite=Lax` olarak ayarlanır ve 30 gün, yaklaşık bir savaş döngüsü kadar yaşar.
+
+## Üç alan, her şeyden üç tane
+
+Her kilitli sayfa, kendi şifresi, cookie adı, token'ı ve throttle sayaçları olan bir **alandır** (`plan`, `leaders`, `checklist`). Liderlerin ve kontrol listesinin token'ları alanın adını HMAC'e karıştırır, bu yüzden şifreler aynı olsa bile cookie'ler farklı olurdu. Editör aynı şifreleri zaten reddeder: planın şifresi her oyuncuya gider ve liderlerin sayfasını açmamalıdır.
+
+Geri bildirim formu, hazırlık sayfasındaki konseyin buff günleri, bakanlık kayıtları ve katılımcı anketi planın cookie'sini yeniden kullanır. Rally Sync odalarının kendine ait, farklı bir düzeni var; [Rally Sync odaları](/kingdom-1241/tr/features/rally-sync-rooms/) bölümünde anlatılıyor.
+
+## Sabit süreli karşılaştırma
+
+İki string'i `===` ile karşılaştırmak, farklı olan ilk karakterde durur. Yanıt sürelerini çok hassas ölçebilen bir saldırgan bir gizli bilgiyi karakter karakter öğrenebilir. Buna **timing attack** (zamanlama saldırısı) denir. `access.ts` içindeki `safeEqual`, her zaman aynı sürede biten Node'un `timingSafeEqual` fonksiyonunu kullanır. Hem cookie hem de yazılan şifre için kullanılır.
+
+## Tahminleri yavaşlatmak
+
+Şifreler bilerek kısadır, oyuncular hatırlayabilsin diye. Kısa şifreler tahmin edilebilir, bu yüzden tahmin etme **rate-limited**'dir (hız sınırlı): sayılarak yavaşlatılır. İki sayaç çalışır ve farklı işleri vardır.
+
+| Sayaç | Neyi sayar | Tepki |
+| --- | --- | --- |
+| Adres ve sayfa başına | Tek bir internet adresinden gelen yanlış denemeler | 15 dakika içindeki 5. yanlış deneme **o adresi** 1 saat kilitler. Her yeni kilit ikiye katlanır: 2 sa, 4 sa, 24 saate kadar |
+| Sayfa başına | Herkesten gelen yanlış denemeler | Bir saatte 30: değişiklik günlüğüne bir kayıt ve konseyin Discord'una bir uyarı. **Kimse kilitlenmez** |
+
+Çözümlü bir örnek. Bir adres 20:00, 20:01, 20:02 ve 20:03'te yanlış tahmin eder: form "yanlış" der ve iki ya da daha az deneme kaldığında uyarır. 20:04'teki beşinci deneme "1 saat sonra tekrar dene" cevabını alır. 21:05'te beş kez daha yanlış tahmin eder: artık iki saat. Kilit sayısı sessiz dönemlerden sağ çıkar; ikiye katlanma budur. Doğru bir şifre adresin sayacını sıfırlar.
+
+<Aside type="caution" title="Kimse başkasının tahminlerinin bedelini ödemez">
+Bir krallık birkaç internet adresini paylaşır (mobil operatörler birçok telefonu tek bir adresin arkasına koyar). Bütün sayfa çok sayıda yanlış denemeden sonra kilitlenseydi, bir düşman bilerek tahmin ederek krallığı savaş gününde dışarıda bırakabilirdi. Bu yüzden yalnızca tahmin eden adres kilitlenir; sayfa genelindeki sayaç ise yalnızca şifreyi değiştirebilecek olan konseye haber verir.
+</Aside>
+
+Saymanın dayanıklı olmasını üç ayrıntı sağlar:
+
+<Steps>
+
+1. **Önce say, sonra kontrol et.** Deneme, şifre karşılaştırılmadan önce tabloya yazılır. Kontrol önce gelseydi, aynı anda gönderilen yüz isteğin hepsi herhangi biri sayılmadan önce kontrol edilirdi.
+
+2. **Compare-and-swap.** Yazma şunu der: "bu satırı yalnızca `updated_at` değeri hâlâ okuduğum değerse güncelle." Önce başka bir istek oraya vardıysa sıfır satır değişir; bu istek de tekrar okur ve yeniden sayar (altı tura kadar). Aynı anda yapılan iki deneme iki olarak sayılır.
+
+3. **Kilit cevap verir, beklemez.** Kilitli bir adres hemen "… saatinde tekrar dene" cevabını alır. Server asla uyumaz, bu yüzden bir saldırı server zamanına mal olmaz.
+
+</Steps>
+
+Adresler asla açık halde saklanmaz: tablo, adresin server'ın gizli anahtarıyla karıştırılmış bir hash'ini tutar. İki gün dokunulmamış satırlar silinir. Site sahibi sayıları Settings'te, sabit sınırlar içinde değiştirebilir. Throttle tablosuna ulaşılamazsa denemelere izin verilir ve sayılmaz: kilit, kusursuz bir saymadan çok oyuncuların içeri girebilmesini öne alır.
+
+## Null, asla seed değil
+
+Herkese açık loader'lar veritabanı çöktüğünde pakete gömülü başlangıç içeriğine geri düşer, böylece Home asla hata göstermez. `getActiveKvkPlan` bilerek bunu yapmaz: herhangi bir sorunda `null` döner ve sayfa "plan yok" gösterir. Başlangıç planının, herkese açık kodda duran varsayılan bir şifresi vardır. Ona geri düşmek, yanlış yapılandırılmış bir deploy'un, gerçek plan gibi sunulan yer tutucu içeriği depoyu okumuş herkese açması anlamına gelirdi.
+
+Kapı bileşeni işi bitirir. Herhangi bir şey çizilmeden önce şifreyi çıkarır, böylece şifre asla tarayıcıya gitmez:
+
+```tsx
+const { password: _password, ...safePlan } = plan;
+```
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="src/lib/kvk/access.ts" />: token'lar, alanlar ve `safeEqual`. Saf (pure), 100 satır.
+- <CodeLink path="src/lib/kvk/actions.ts" />: `unlockArea`, şemadaki akışın tamamı.
+- <CodeLink path="src/lib/kvk/throttle.ts" />: sayma kuralları, saf, başında uzun bir yorumla.
+- <CodeLink path="src/lib/kvk/throttle-store.ts" />: tablo, compare-and-swap döngüsü, hash'lenmiş adres.
+- <CodeLink path="src/lib/alerts.ts" />: asla hata fırlatmayan Discord uyarısı.
+- <CodeLink path="src/components/kvk/KvkGate.tsx" />: cookie'yi okur ve formu ya da planı çizer.
+- <CodeLink path="src/lib/data/index.ts" />: `getActiveKvkPlan` ve `null` döndürmeye dair yorumu.
+
+<TryIt>
+İki test dosyasını çalıştır ve adları oku: bu bölümün kurallarını cümleler halinde söylerler.
+
+```sh
+npx vitest run tests/lib/kvk/access.test.ts tests/lib/kvk/throttle.test.ts --reporter=verbose
+```
+
+Sonra <CodeLink path="src/lib/kvk/throttle.ts" /> dosyasını aç, `recordFailure`'ı bul ve bir adresin dördüncü kilidinin ne kadar sürdüğünü elle hesapla.
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Şifre korumalı sayfa, kilidini açtığımı nasıl hatırlıyor?">
+İmzalı bir cookie ile. Doğru bir şifreden sonra server, değeri planın id'sinin ve şifresinin bir server gizli anahtarıyla oluşturulmuş HMAC-SHA256'sı olan HttpOnly bir cookie bırakıyor. Her ziyarette server bu değeri mevcut plandan yeniden hesaplıyor ve sabit sürede karşılaştırıyor. Yani bir oturum tablosu yok, şifrenin kendisi asla tarayıcıda durmuyor, cookie gizli anahtar olmadan taklit edilemiyor ve şifreyi değiştirmek her cihazı bir anda geçersiz kılıyor.
+</QA>
+
+<QA q="Kısa bir ortak şifreyi brute force'a karşı nasıl korursun?">
+İki seviyede rate limiting ile. Adres başına: on beş dakikada beş yanlış deneme o adresi bir saat kilitler ve her yeni kilit bir güne kadar ikiye katlanır. Sayfa başına: bütün adreslerden saatte otuz yanlış deneme bir audit kaydı ve bir Discord uyarısı tetikler ama kimseyi kilitlemez, çünkü sayfa genelinde bir kilit bir saldırganın bütün krallığı dışarıda bırakmasına izin verirdi. Her deneme şifre kontrol edilmeden önce compare-and-swap yazmasıyla sayılır, böylece paralel istekler sayımın arasından kaçamaz.
+</QA>
+
+<QA q="Compare-and-swap nedir ve burada neden gerekti?">
+Yalnızca satır hâlâ okuduğum durumdaysa başarılı olan bir güncelleme: burada 'updated_at gördüğüm değere eşitse'. Arada başka biri yazdıysa güncellemem sıfır satır değiştirir, ben de tekrar okuyup yeniden denerim. Bu olmasa, aynı anda gelen bir yanlış tahmin yığınının hepsi 'iki hata' okur, hepsi 'üç' yazar ve tek deneme sayılırdı. Bu optimistic concurrency'dir: kilit yok, yalnızca gerçek bir çakışmada yeniden deneme.
+</QA>
+
+<QA q="Veritabanın çöktüğünde kilitli sayfaya ne olur?">
+Plan olmadığını söyler. Herkese açık sayfalar pakete gömülü başlangıç içeriğine geri düşer ama savaş planı düşmemeli: başlangıç planının şifresi herkese açık depoda, yani geri düşmek gerçek gibi görünen yer tutucu içeriğin kilidini açardı. Loader her hatada null döner. Gizli bilgiler için kapalı kalarak başarısız olmak (fail closed) doğru tercihtir; en kötü durumun sayılmamış bir tahmin olduğu throttle sayacı için ise açık kalarak başarısız olmak (fail open) doğrudur.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="Set-Cookie" description="MDN: HttpOnly, Secure, SameSite ve Max-Age ne yapar." href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Set-Cookie" />
+<LinkCard title="Node.js crypto" description="Node belgeleri. Bu bölümün kullandığı iki fonksiyonu, createHmac ve timingSafeEqual'ı oku." href="https://nodejs.org/api/crypto.html" />

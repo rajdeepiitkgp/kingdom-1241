@@ -1,0 +1,137 @@
+---
+title: Bir branch'ten production'a
+description: Tek bir değişikliğin yolu; feature branch'ten kontrollere ve bir önizlemeye, oradan canlı siteye, ve merge'ün ardından gelen işler.
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard, Steps } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: 3ae3f86604e5 */}
+
+<OneMinute>
+Her değişiklik bir branch'te başlar ve oyunculara bir pull request üzerinden ulaşır. Pull request'i açmak GitHub'da kontrolleri, Vercel'de de bir önizleme sitesini başlatır. `main` korumalıdır, yani yalnızca kontrolleri yeşil olan bir pull request merge edilebilir. Merge ardından üç şeyi yan yana başlatır ve aralarında hiçbir sıra yoktur: Vercel siteyi build edip deploy eder, GitHub yeni bir veritabanı migration'ı varsa onu uygular ve kontroller bir kez daha çalışır. Site ile veritabanı farklı anlarda değiştiği için her migration hem eski hem yeni kodla çalışmak zorundadır. Bazı değişiklikler deploy'dan sonraya bir iş bırakır: arayüz metinlerini eşitlemek ve çevirileri doldurmak.
+</OneMinute>
+
+## Tek bir değişiklik, baştan sona
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor D as Geliştirici
+  participant G as GitHub
+  participant V as Vercel
+  participant DB as Veritabanı
+  D->>G: branch push,<br/>PR aç
+  G->>G: CI: 5 kontrol,<br/>3 cihaz
+  G->>DB: migration deneme
+  G->>V: önizleme build
+  V-->>G: önizleme linki
+  D->>G: merge,<br/>kontroller yeşil
+  par bunları sıralayan yok
+    G->>V: main build<br/>ve deploy
+  and
+    G->>DB: migration uygula
+  end
+  V-->>G: deployment<br/>hazır
+  G->>V: eski build<br/>sil
+```
+
+## Merge'den önce
+
+<Steps>
+
+1. **Bir branch.** İş asla `main` üzerinde yapılmaz. Bir branch konusuna göre adlandırılır, örneğin `feat/room-chat` ya da `fix/live-check-resume`, ve neyin değiştiğini söyleyen mesajlarla küçük commit'ler tutar.
+
+2. **Beş kontrol, yerelde.** `npm run lint`, `npm run typecheck`, `npm run test`, `npm run build` ve `npm run e2e` bir push'tan önce geçmelidir. Hiçbiri canlı siteye yazmaz: `scripts/` içinden hiçbir betik kullanmazlar ve tarayıcı testleri her anahtarı boşaltır.
+
+3. **Bir pull request.** Pull request (PR), bir branch'i merge etme önerisidir; farkın tamamı tek sayfadadır. Onu açmak, aynı beş kontrolü temiz makinelerde çalıştıran **CI**'ı başlatır. Nasıl olduğunu [yedi workflow](/kingdom-1241/tr/jobs/the-workflows/) bölümü gösterir.
+
+4. **Veritabanı değişikliğinin deneme çalıştırması.** PR bir migration ekliyorsa Deploy database workflow'u neyi uygulayacağını, uygulamadan listeler.
+
+5. **Bir önizleme.** Vercel branch'i build eder ve PR'a bir bağlantı yazar: o kodu çalıştıran, sitenin ayrı bir kopyası. Bir değişiklik canlıya çıkmadan önce gerçek bir telefonda böyle incelenir.
+
+6. **Kapı.** `main` korumalı bir branch'tir (site sahibine nasıl yapılacağını SETUP.md'nin 6c kısmı anlatır): gerekli kontroller yeşil olana kadar GitHub merge'ü reddeder. SETUP.md bunlardan ikisini sayar: ana CI işi ve iPhone tarayıcı testleri.
+
+</Steps>
+
+<Aside type="note" title="Kapı neden GitHub'da">
+Vercel'in build'i CI'ı beklemez. `main`'e ne gelirse onu deploy eder. Yani bozuk bir değişiklikle oyuncular arasında duran tek şey, değişikliğin CI geçmeden `main`'e inememesidir. Branch'i korumak, "lütfen testleri çalıştır" ricasını araçların zorla uyguladığı bir şeye çevirir.
+</Aside>
+
+## Merge'den sonra: iki deploy, sıra yok
+
+Merge, `main`'e yapılan bir push'tur. Vercel bunu görür ve build eder. Merge `supabase/migrations/` içine dokunduysa Deploy database workflow'u da görür ve SQL'i uygular. Hiçbiri diğerini beklemez.
+
+Bir dakika kadar şu ikisinden biri doğrudur: yeni kod eski tablolarla canlıdadır ya da eski kod yeni tablolarla canlıdadır. Proje hangisi olacağını kontrol etmeye çalışmaz. İkisini de zararsız yapar:
+
+- **Migration'lar yalnızca ekler.** Yeni bir sütun bir varsayılan değer alır. Onu kullanmayı bırakan pull request'te hiçbir şey silinmez ya da yeniden adlandırılmaz; bu daha sonraki bir pull request'te olur.
+- **Kod eksik bir parçaya tahammül eder.** Önemli olduğu yerlerde kod "bu tablo henüz yok" durumunu kontrol eder ve eskisi gibi davranır. Örneğin bakanlık temizliği (prune), eksik bir tabloyu silinecek bir şey yok diye okur.
+
+Bu, **expand and contract** (genişlet ve daralt) kalıbıdır: önce şemayı iki sürüm de sığacak şekilde genişlet, kodu deploy et ve artık kullanılmayanı ancak sonra kaldır. Migration kurallarının tamamı [veritabanı](/kingdom-1241/tr/data-and-security/the-database/) bölümünde.
+
+Merge'den sonra veritabanı işi başarısız olursa site zaten eski şemayla canlıdır ve yukarıdaki kural gereği hâlâ çalışır. Çözüm bir geri alma değil, yeni bir migration'dır. Buna **fixing forward** (ileriye doğru düzeltme) denir.
+
+## Bir production build'i reddedebilir
+
+`next.config.ts`, bir production build'inden önce tek bir ayarı kontrol eder: `SITE_OWNER` tam olarak bir Discord kullanıcı id'si olmalıdır. Değilse build hata fırlatır. Başarısız bir build asla deploy edilmez, yani canlı site önceki sürümde kalır. Bir önizleme build'i yalnızca bir uyarı yazar, CI ise hiç kontrol edilmez.
+
+Bir deploy'un, site sahibi olarak hiç kimseyle ya da yanlış kişiyle canlıya çıkmasındansa yüksek sesle başarısız olması daha iyidir.
+
+## Merge'den sonraki işler
+
+Çoğu merge başka bir şey gerektirmez. Üç tür değişiklik gerektirir ve her biri [Maintenance menüsünde](/kingdom-1241/tr/jobs/maintenance-tasks/) bir görevdir.
+
+| PR'ın değiştirdiği | Sonra çalıştır | Neden |
+| --- | --- | --- |
+| Var olan bir arayüz metninin ifadesi | `sync-ui`, sonra `translate` | Production arayüz metinlerini veritabanından okur. Yeni bir anahtar kendiliğinden paketteki metne düşer; değişmiş bir anahtar düşmez. |
+| Metni çevrilen bir tablo eklendi | `webhooks` | Tablonun kendi trigger'ı olmalı, yoksa bir satırı kaydetmek hiçbir şey çevirmez. |
+| `supabase/config.toml` içindeki giriş ayarları | `config-push` | Bunlar depoda tanımlanır ve bu görevle uygulanır. |
+
+<Aside type="caution" title="sync-ui'dan önce 'Ready' durumunu bekle">
+`sync-ui` satır yazar, yazılan her satır bir trigger tetikler ve trigger o anda hangi deployment canlıysa onu çağırır. SETUP.md, 28 Ekim'de bir dakika erken başlayan bir çalıştırmayı kaydeder: önceki deployment eski kodla cevap verdi. Onu yalnızca Vercel yeni deployment'ı Ready olarak gösterdiğinde çalıştır.
+</Aside>
+
+Bilinmesi gereken bir maliyet daha: `sync-ui` birçok metni aynı anda değiştirebilir ve çevirileri geldikçe her dildeki her sayfa yeniden build edilir. Bu bir ISR yazma patlamasıdır; [ISR yazmaları](/kingdom-1241/tr/caching/isr-writes/) bölümü bunu açıklar.
+
+## İçerik bir deploy değildir
+
+Duyurular, etkinlikler, kurallar, rehberler ve savaş planları veritabanındaki satırlardır ve yönetim alanında düzenlenir. Birini kaydetmek, önbellekteki sayfaların süresini saniyeler içinde doldurur. Branch yok, pull request yok, build yok. Deploy'lar kod içindir.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="CLAUDE.md" />: "Working agreement", bu bölümün izlediği kurallar.
+- <CodeLink path="SETUP.md" />: en üstteki "How a change reaches players" ve `main`'i korumayı anlatan 6c kısmı.
+- <CodeLink path=".github/workflows/ci.yml" />: kapının arkasındaki kontroller.
+- <CodeLink path=".github/workflows/deploy-database.yml" />: açılış yorumu "sıra yok" problemini dört satırda anlatır.
+- <CodeLink path="next.config.ts" />: ilk sekiz satır, reddeden build.
+- <CodeLink path="src/lib/ministry/prune.ts" />: `missingTable`, eski şemaya tahammül eden kodun küçük bir örneği.
+
+<TryIt>
+1. Depoda `git log --oneline -15` çalıştır. "Merge pull request" ile başlayan bir satır bul ve sonundaki branch adını oku. Eğik çizgiden önceki önek sana ne söylüyor?
+2. <CodeLink path=".github/workflows/deploy-database.yml" /> dosyasını aç ve en üstteki yorumu oku. İş bir merge'den sonra başarısız olursa ne yapılmasını söylüyor?
+3. Kodda `42P01` ara. Bu, Postgres'in "tablo yok" hata kodudur. Her sonuç, yeni kodun eski bir veritabanıyla karşılaşacak şekilde yazıldığı bir yerdir.
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Bir değişikliğin production'a nasıl ulaştığını adım adım anlat.">
+Bir feature branch'te çalışır ve bir pull request açarım. Bu, lint, typecheck, birim testleri, build ve üç cihazda tarayıcı testlerini çalıştıran CI'ı başlatır; Vercel de branch için bir önizleme sitesi build eder. Bir migration eklediysem bir workflow veritabanına karşı deneme çalıştırması yapar ve neyi uygulayacağını listeler. Main korumalıdır, yani ancak kontroller yeşilken merge edebilirim. Merge, Vercel'in production deploy'unu ve paralel olarak migration'ı uygulayan workflow'u tetikler. Ardından bir iş eski build'leri siler ama geri alma (rollback) için bir öncekini tutar.
+</QA>
+
+<QA q="Kodun ve veritabanın ayrı ayrı deploy ediliyor. Aradaki sürede siteyi bozmayı nasıl önlüyorsun?">
+Her migration ekleyicidir ve kodun önceki sürümüyle çalışmak zorundadır: yeni sütunların varsayılan değerleri vardır ve onu kullanmayı bırakan pull request'te hiçbir şey silinmez ya da yeniden adlandırılmaz. Kod da öbür yönden toleranslıdır; eksik bir tabloyu ya da sütunu eski davranış olarak okur. Böylece hangi deploy önce biterse bitsin, canlıdaki ikili geçerli bir ikilidir. Kaldırma daha sonraki bir pull request'te olur. Bu, expand-and-contract kalıbıdır.
+</QA>
+
+<QA q="Tek geliştirici sensen main branch'ini neden koruyorsun?">
+Çünkü barındırıcı, testleri beklemeden main'de ne varsa deploy eder. Branch koruması, 'testler geçti' ile 'canlıya çıktı' arasındaki tek bağdır. Ayrıca uzun bir günün sonunda beni kendimden korur: doğrudan main'e yapılan bir push, kim denerse denesin reddedilir.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="About protected branches" description="GitHub dokümanları. “Require status checks before merging” kısmını oku: CI'ı bir kapıya çeviren ayar." href="https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches" />
+<LinkCard title="Deploying Git repositories" description="Vercel dokümanları: bir push'un nasıl önizleme ya da production deployment'ına dönüştüğü." href="https://vercel.com/docs/git" />

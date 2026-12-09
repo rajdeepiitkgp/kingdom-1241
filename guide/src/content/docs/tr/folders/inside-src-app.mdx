@@ -1,0 +1,149 @@
+---
+title: src/app'in içi
+description: Route ağacı, klasör klasör. Köşeli ve yuvarlak parantezler ne anlama gelir, hangi dosyalar sayfadır ve hangileri veriyle cevap verir, proxy nerede durur.
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: b14b695ce62e */}
+
+<OneMinute>
+Next.js'te `src/app/` altındaki klasörler sitenin adresleridir. Bir insanın gördüğü her şey `[locale]/` altında yaşar, bu yüzden her sayfa adresi bir dille başlar: `/en/events`, `/ar/kvk`. Onun içinde herkese açık sayfalar ve `admin/` vardır; `admin/` içinde `(gated)` adlı bir grup klasörü, giriş sayfası dışındaki bütün yönetim sayfalarını tutar. `[locale]/`'in yanında sayfa olmayan adresler durur: `api/` (işlerin, veritabanının ve Rally Sync sayfalarının çağırdığı yedi route handler), `auth/callback` (Discord girişinin sonu) ve `robots.ts`. Bir seviye yukarıda, `src/proxy.ts` her sayfa isteğinden önce çalışır ve dili olmayan adreslere dili ekler.
+</OneMinute>
+
+## Ağaç
+
+```mermaid
+flowchart TB
+  PX["src/proxy.ts<br/>ilk çalışır, yalnız sayfalarda"] --> APP["src/app/"]
+  APP --> LOC["[locale]/<br/>layout · template ·<br/>error · not-found"]
+  APP --> OTH["api/ · yedi route.ts dosyası<br/>auth/callback/route.ts<br/>robots.ts · globals.css"]
+  LOC --> PUB["Açık sayfalar<br/>ana sayfa, etkinlik,<br/>kural, rehber,<br/>ittifak, transfer,<br/>kvk, araçlar"]
+  LOC --> ADM["admin/"]
+  LOC --> REST["[...rest]/ ·<br/>başka her adres"]
+  ADM --> LOGIN["login/ ·<br/>giriş sayfası"]
+  ADM --> GATED["(gated)/ · layout +<br/>her yönetim sayfası"]
+```
+
+## Parantezleri okumak
+
+| Klasör adı | Adı | Anlamı | Buradaki örnek |
+| --- | --- | --- | --- |
+| `events` | Statik segment | Tam olarak o kelimeyle eşleşir. | `/en/events` |
+| `[slug]` | Dinamik segment | Herhangi tek bir kelimeyle eşleşir; sayfa onu bir parametre olarak alır. | `guides/[slug]`, `alliances/[tag]`, `tools/rally-sync/[code]` |
+| `[...rest]` | Catch-all | Geriye ne kaldıysa, kaç kelime olursa olsun eşleşir. | `[locale]/[...rest]` |
+| `(gated)` | Route group | Klasörleri adrese bir şey **eklemeden** gruplar. | `admin/(gated)/users`, `/en/admin/users` olur |
+
+## `[locale]`: önce dil gelir
+
+Doğrudan `src/app/` içinde `layout.tsx` yoktur. Kök layout `[locale]/layout.tsx`'tir ve bu, `locale`'i bir **kök parametresi** (root parameter) yapar: layout ve onun altındaki her Server Component onu, props üzerinden aşağı aktarılmasına gerek kalmadan `import { locale } from "next/root-params"` ile okur.
+
+O layout'un yanında dört özel dosya durur:
+
+| Dosya | Rolü |
+| --- | --- |
+| `layout.tsx` | `<html>`'i dil ve yönle birlikte, header'ı, footer'ı ve alt çubuğu çizer. Açık olmayan bir dil için "bulunamadı" cevabı verir. |
+| `template.tsx` | Her gezinmede yeniden oluşturulan bir sarmalayıcı; böylece eski sayfa solarak gidebilir, yenisi solarak gelebilir. |
+| `error.tsx` | Bir sayfa hata fırlattığında gösterilir. "Try again" düğmesi ve sunucu log'uyla eşleşen bir referans kodu olan bir Client Component. |
+| `not-found.tsx` | Normal header ve footer içinde, çevrilmiş "sayfa bulunamadı". |
+
+Catch-all `[...rest]/page.tsx` birkaç satırdır: `notFound()` çağırır. O olmasa `/en/nonsense` gibi bilinmeyen bir adres, Next.js'in çıplak varsayılan sayfasını alırdı. Onunla adres, layout'un içindeki bir sayfayla eşleşir ve ziyaretçi sitenin gezinmesiyle birlikte çevrilmiş sayfayı görür.
+
+## Herkese açık sayfalar
+
+Her `page.tsx` bir Server Component'tir ve çoğu aynı biçimi izler: locale'i oku, arayüz metinlerinin bir dilimini ve veriyi yükle, ikisini de bileşenlere ver.
+
+| Adres (dilden sonra) | Sayfa |
+| --- | --- |
+| `/` | Ana sayfa |
+| `/events`, `/rules`, `/guides`, `/guides/[slug]` | İçerik sayfaları |
+| `/alliances/[tag]`, `/transfers` | Bir ittifakın sayfası; transfer penceresi |
+| `/privacy` | Sitenin bir ziyaretçi hakkında ne sakladığı, her footer'dan bağlantılı |
+| `/kvk`, `/kvk/leaders`, `/kvk/checklist` | Şifreyle kilitli üç savaş sayfası |
+| `/kvk/prep`, `/kvk/ministry`, `/kvk/feedback` | Hazırlık günleri, bakanlık kayıtları, savaş geri bildirimi |
+| `/tools`, `/tools/rally-sync`, `/tools/rally-sync/[code]` | Hesaplayıcılar; Rally Sync'in girişi ve bir oda |
+
+Dinamik segmenti olan sayfalar `generateStaticParams` export eder; bu, build'e hangi değerleri ön render edeceğini söyler. Rehber sayfası her rehberin slug'ını döndürür. Layout açık olan her dili döndürür; her sayfanın dil başına bir kez build edilmesi bu yüzdendir.
+
+## `admin/`: kapının dışında tek bir sayfa
+
+```mermaid
+flowchart TB
+  R["/en/admin/users isteği"] --> P["proxy.ts<br/>oturumu yeniler;<br/>girişsiz mi? login'e gönder"]
+  P --> L["(gated)/layout.tsx<br/>çerçeve ya da erişim yok notu"]
+  P --> G["(gated)/users/page.tsx<br/>rolü kendi denetler, sonra yükler"]
+```
+
+`admin/login/page.tsx` giriş sayfasıdır. Geri kalan her şey `(gated)/` içindedir; bu, o sayfalara ortak bir layout verir: yönetim gezinmesi ve rolü olmayan bir hesap için bir "erişim yok" notu. Yuvarlak parantezler `(gated)`'i adresin dışında tutar.
+
+<Aside type="caution" title="Layout bir kilit değildir">
+Next.js bir sayfayı ve layout'larını paralel render eder, bu yüzden bir layout bir sayfanın verisini yüklemesini durduramaz. Yönetim alanını üç şey birlikte korur: proxy, hiçbir şey render edilmeden önce giriş yapmamış ziyaretçileri yönlendirir; her yönetim sayfası veriye dokunmadan önce rolü kontrol eder; yönetim loader'ları da erişim olmadan hiçbir şey döndürmez. Hikâyenin tamamını [Konsey girişi](/kingdom-1241/tr/data-and-security/council-sign-in/) bölümü anlatır.
+</Aside>
+
+Yönetim alanının `(gated)/` içinde kendi `error.tsx`'i vardır; konseyin aracının geri kalanı gibi İngilizce. Site sahibinin ayarları beş route'tur: `settings/` ve altındaki dört klasör, sekme başına bir tane.
+
+## `api/`: veriyle cevap veren adresler
+
+Bir `route.ts` dosyası HTTP metodu başına (`GET`, `POST`) bir fonksiyon export eder ve sayfa yerine bir yanıt döndürür.
+
+| Route | Kim çağırır | Neyle korunur |
+| --- | --- | --- |
+| `POST /api/translate` | Metin değiştiğinde veritabanının trigger'ları | Ortak gizli anahtar |
+| `POST /api/revalidate` | Önbelleği yenilemek için Maintenance workflow'u | Ortak gizli anahtar |
+| `POST /api/alliances/sync` | Maintenance workflow'u, her gün | Ortak gizli anahtar |
+| `POST /api/gift-codes/sync` | Gift codes workflow'u, her saat | Ortak gizli anahtar |
+| `GET /api/kvk/scores` | Bir hazırlık haftası sürerken KvK status sayfası | Hiçbir şey: herkese açık oyun verisi, CDN beş dakika boyunca cevaplar |
+| `GET /api/rally-sync/[code]` | Açık bir Rally Sync oda sayfası | Odanın cookie'si |
+| `GET /api/rally-sync/[code]/chat` | Odanın sohbeti | Odanın cookie'si |
+
+Dört `POST` route'u makineler içindir. Her biri `Authorization` header'ındaki gizli anahtarı, `src/lib/api-auth.ts` içindeki `isAuthorized` ile kontrol eder; bu fonksiyon sabit zamanda karşılaştırır (`timingSafeEqual`), böylece bir cevabın ne kadar sürdüğü, bir tahminin ne kadarının doğru olduğu hakkında hiçbir şey ele vermez.
+
+Bir *insanın* değiştirdiği her şey bir API route'undan değil, bir Server Action'dan geçer. Bu kadar az route olmasının nedeni budur.
+
+`auth/callback/route.ts`, Discord'un bir konsey üyesini geri gönderdiği yerdir. Tek kullanımlık kodu bir oturumla değiştirir, cookie'leri yazar ve yönetim sayfasına yönlendirir. `robots.ts`, her tarayıcı botuna (crawler) uzak durmasını söyleyen `/robots.txt`'yi üretir: site arama motorları için değil, krallık için.
+
+## `proxy.ts`: ağaçtan önce
+
+`src/proxy.ts`, `app/`'in içinde değil, yanında durur. Next.js, bir istek ağaca ulaşmadan önce onun `proxy` fonksiyonunu çalıştırır. `matcher` ayarı `api/`'yi, `auth/`'u, Next.js'in kendi dosyalarını ve statik bir dosya uzantısıyla biten her şeyi dışarıda bırakır, bu yüzden yalnızca sayfalar için çalışır. Bir sayfa için üç iş yapar: dili olmayan bir adresi (`/events`) ziyaretçinin diline yönlendirir, log'lar için isteğe bir id verir ve yönetim adreslerinde oturumu yeniler. 5. Kısım onunla, [Proxy](/kingdom-1241/tr/one-request/the-proxy/) bölümüyle açılır.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="src/app/" />: ağacın kendisi. Bu sayfanın yanında editöründe aç.
+- <CodeLink path="src/app/[locale]/layout.tsx" />: kök layout ve diller için `generateStaticParams`.
+- `src/app/[locale]/[...rest]/page.tsx`: minicik catch-all.
+- <CodeLink path="src/app/[locale]/guides/[slug]/page.tsx" />: `generateStaticParams` ve bir `Suspense` sınırı olan dinamik bir segment.
+- <CodeLink path="src/app/[locale]/admin/(gated)/layout.tsx" />: kapının layout'u.
+- <CodeLink path="src/app/api/gift-codes/sync/route.ts" />: yalnızca makinelere açık kısa bir route.
+- <CodeLink path="src/lib/api-auth.ts" />: ortak gizli anahtar kontrolü.
+- <CodeLink path="src/proxy.ts" />: proxy, en altta `matcher`'ıyla.
+
+<TryIt>
+1. Editöründe <CodeLink path="src/app/[locale]/admin/(gated)/" /> klasörünü aç. Üç klasör için bir moderatörün yazacağı adresi söyle. Hangi klasör adlarının adreste görünmediğini aklında tut.
+2. <CodeLink path="src/app/api/gift-codes/sync/route.ts" /> dosyasını aç ve `isAuthorized`'ı nerede çağırdığını bul. Gizli anahtarı olmayan bir çağıran hangi durum kodunu alır?
+3. `npx vitest run tests/proxy.test.ts --reporter=verbose` komutunu çalıştır. İki test, proxy'nin atladığı adresleri ve ele aldığı adresleri listeler. `/authors`'u bul ve neden bir teste ihtiyaç duyduğunu çöz.
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Uygulamanda yönlendirme (routing) nasıl çalışıyor?">
+"Dosya tabanlı: `src/app` altındaki klasör ağacı URL ağacıdır. Her sayfa dinamik bir `[locale]` segmentinin altında, bu yüzden dil adresin bir parçası ve her dilin sayfası ayrı ayrı ön render edilip önbelleğe alınabiliyor. `[slug]` gibi dinamik segmentler URL'den bir değer alır. Yuvarlak parantez içindeki bir route group, `(gated)`, URL'lerini değiştirmeden bütün yönetim sayfalarına tek bir layout verir. Yönlendirmeden önce bir proxy çalışır ve dili olmayan adresleri ziyaretçinin kendi diline yönlendirir."
+</QA>
+
+<QA q="Ne zaman bir API route'u, ne zaman bir Server Action yazarsın?">
+Bir insan bir form gönderdiğinde Server Action: doğrudan formdan çağrılır, alanları alır ve cevabı formun state'ini yönetir. Çağıran bir makineyse ya da düz bir HTTP adresine ihtiyaç duyuyorsa API route'u: veritabanının webhook'u, CI'dan gelen zamanlanmış işler ve canlı aracın yokladığı (polling) `GET`. Sitemde bu yüzden yedi API route'u ve çok daha fazla action var.
+</QA>
+
+<QA q="Bir layout altındaki sayfaları koruyabilir mi?">
+App Router'da hayır. Sayfalar ve layout'lar paralel render edilir, bu yüzden yönlendiren bir layout sayfanın verisini çekmesini durdurmaz ve o veri yanıta karışabilir. Ben üç seviyede koruyorum: proxy, render başlamadan önce giriş yapmamış istekleri yönlendirir; her sayfa bir şey yüklemeden önce rolü kontrol eder; veri loader'larının kendileri de erişim olmadan hiçbir şey döndürmez. Layout yalnızca çerçeveyi çizer.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="Project structure" description="Next.js dokümantasyonu. “Dynamic routes” ve “Route groups and private folders” kısımlarını oku: parantez kuralları tek tabloda." href="https://nextjs.org/docs/app/getting-started/project-structure" />
+<LinkCard title="Route handlers" description="Next.js dokümantasyonu: bir route.ts dosyası neyi export edip ne döndürebilir." href="https://nextjs.org/docs/app/getting-started/route-handlers" />

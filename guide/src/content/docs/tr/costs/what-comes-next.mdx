@@ -1,0 +1,147 @@
+---
+title: Sırada ne var
+description: Planda hâlâ açık olanlar, kodun bilerek yaptığı ödünleşimler ve sitenin on kat oyuncusu olsaydı neyin değişebileceği. "Neyi farklı yapardın" sorusu için kapanış bölümü.
+sidebar:
+  order: 4
+---
+
+import { Aside, CardGrid, Card, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: 08f710a6f11b */}
+
+<OneMinute>
+`docs/PLAN.md` içindeki plan tamamlandı: her faz kuruldu ve site sahibi geriye kalanlardan vazgeçti (KvK başına notlar, bir krallık haritası, sağlayıcıların kullanım rakamlarını API'leri üzerinden okumak). Açık kalanlar kodu değil, insanları bekliyor. Bir mülakat için daha ilginç olanlar, ücretsiz planlardaki tek bir krallık için doğru olan ama başka yerde yanlış olacak tercihlerdir: oyuncu hesapları yerine ortak şifreler, oyuncuların kendi beyan ettiği sayılar, tek bir server bölgesi, polling yedekli canlı ping'ler, "GitHub yapabildiğinde" çalışan zamanlamalar. Her biri bir takastı ve bu bölüm neyin satın alındığını ve neyin ödendiğini söyler. Sondaki ölçekleme fikirleri planlar değil, tartılacak seçeneklerdir.
+</OneMinute>
+
+## Her tercih ve doğru olmaktan çıktığı an
+
+```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 200}}}%%
+flowchart LR
+  A["Ortak şifreler,<br/>oyuncu hesabı yok"] --> A1["sızıntı, yeni şifreden<br/>pahalıysa yanlış"]
+  B["Beyan edilen sayılar"] --> B1["oyuncunun hile için<br/>nedeni varsa yanlış"]
+  C["Tek bölge"] --> C1["oyuncular Frankfurt'a<br/>uzaksa yanlış"]
+  D["180 canlı tarayıcı"] --> D1["bir savaş daha çok<br/>oda isterse yanlış"]
+  E["GitHub saatine bağlı işler"] --> E1["gecikme bozukluk<br/>demekse yanlış"]
+```
+
+## Hâlâ açık olanlar
+
+Planın fazlarından ve açık sorularından:
+
+| Açık madde | Planın bunu söylediği yer |
+| --- | --- |
+| Events, Rules ve Guides için rehberli turlar | Faz 3: "içerikleri gerçek olduğunda" |
+| Gerçek etkinlik saatleri ve kurallar, ittifak açıklamaları, sitenin adresi | Açık sorular: cevabı kodun değil, konseyin |
+
+Son satır önemlidir. Bitmemiş görünenlerin bir kısmı kodu değil, insanları bekliyor: seed içeriği yer tutucu olarak işaretlenmiştir ve kural, krallık hakkında asla bilgi uydurmamaktır.
+
+## Ödünleşimler, dürüstçe
+
+<CardGrid>
+<Card title="Ortak şifreler" icon="approve-check">
+
+**Kazanılan:** oyuncular için kayıt yok. İttifak sohbetinde bir bağlantı ve bir şifre, ve bütün krallık dakikalar içinde içeride.
+
+**Ödenen:** çok kişinin bildiği bir şifre sızar. Tek bir kişiyi çıkarmanın yolu yoktur, yalnızca herkes için şifreyi değiştirmek vardır.
+
+</Card>
+<Card title="Beyan edilen sayılar" icon="pencil">
+
+**Kazanılan:** bir bakanlık kaydı bir dakika sürer, kontrol edilecek ekran görüntüsü yoktur.
+
+**Ödenen:** sıralama oyuncuların yazdığına güvenir. Site, moderatörler bir akıl sağlığı kontrolü yapabilsin diye oyuncunun MightPulse'taki gücünü saklar ve moderatörler herhangi bir kaydı düzeltebilir ya da kenara koyabilir.
+
+</Card>
+<Card title="Tek bölge" icon="rocket">
+
+**Kazanılan:** server kodu Frankfurt'ta veritabanının yanında durur, bu yüzden sekiz veritabanı çağrılı bir istek hızlı kalır.
+
+**Ödenen:** Avrupa'dan uzaktaki bir oyuncu, CDN'in önbelleğinden sunulmayan her şey için daha uzun bekler.
+
+</Card>
+<Card title="Önce ping, sonra polling" icon="random">
+
+**Kazanılan:** Realtime hiç veri taşımaz, yani ondan gizli hiçbir şey sızamaz ve kopan bir bağlantı yalnızca bir güncellemeyi geciktirir.
+
+**Ödenen:** canlı bağlantı koptuğunda bir oda sayfası her 30 saniyede yeniden çeker. Savaş gününde 30 saniye uzundur.
+
+</Card>
+</CardGrid>
+
+Her biri bir cümleyle dört tane daha:
+
+- **Bir kayıt bir kişiye değil, bir tarayıcıya aittir.** Bakanlık sayfası cihazda rastgele bir anahtar tutar, tablo ise yalnızca onun hash'ini. Tarayıcı verilerini temizleyen bir oyuncu bir moderatöre sorar. Hesap olmamasının bedeli budur.
+- **Bir geçersiz kılma kaçarsa içerik bir güne kadar bayat kalabilir.** Önbellek olaylarına güvenir ve sigorta olarak günlük bir yenileme tutar.
+- **Zamanlamalar ellerinden geleni yapar.** Saatlik iş, saatlerce geç çalışmayla başa çıkacak şekilde yazılmıştır, çünkü bazen öyle olur.
+- **Fail-open kimlik kontrolleri.** MightPulse'a ulaşılamadığında geri bildirim formu oyuncunun ismini yazmasına izin verir. Bir savaşın geri bildirimi, kusursuz bir kimlik kontrolünden daha önemlidir.
+
+<Aside type="note" title="Hasar tasarım gereği sınırlıdır">
+Sızan bir savaş planı şifresi önleyerek değil, süreçle ele alınır: yanlış tahminler adres başına yavaşlatılır, tek bir plana yapılan çok sayıda yanlış tahmin konseyin Discord'una uyarı gönderir, her kilitli sayfanın kendi şifresi vardır ve cookie şifrenin bir HMAC'i olduğu için şifreyi değiştirmek herkesin oturumunu bir anda kapatır. Bkz. [Kilitli sayfalar](/kingdom-1241/tr/data-and-security/locked-pages/).
+</Aside>
+
+## On kat oyuncuyla
+
+Bunların hiçbiri planlanmış değil. Bunlar, mevcut tasarıma daha zor bir sorunun sorulacağı yerlerdir; her biri için seçeneklerle.
+
+| Neyin zorlanacağı | Neden | Tartılacak seçenekler |
+| --- | --- | --- |
+| Canlı bağlantılar | Bütçe, planın 200 Realtime bağlantısının belirlediği 180 tarayıcıdır. | Ücretli bir Supabase planı ve daha büyük bir `BROWSER_BUDGET`; ya da oda başına daha az izleyici; ya da izleyiciler için polling ve yalnızca liderler için canlı ping'ler. |
+| Sayfa yeniden üretimleri | Yazmalar sayfa × dil × değişiklik ile büyür. | Ücretli bir Vercel planı; daha az gösterilen dil; ya da arayüz metinlerinin tek cache tag'ini bölmek, böylece değişen tek bir metin her sayfaya dokunmaz. |
+| Veritabanı | 500 MB; oyuncu tabloları tur ya da form başına 600 satırla sınırlı. | Tavanları planla birlikte yükselt; temizliği koru; eski geri bildirimleri dışa aktarım olarak dışarı taşı. |
+| Moderatör emeği | Elle yerleştirmeler ve akıl sağlığı kontrolleri krallıkla birlikte büyümez. | Varsa bir veri kaynağına karşı beyan edilen sayıları doğrula; atamada daha fazla otomasyon. |
+| Ortak şifreler | Her birini daha çok kişi bilir ve sızıntılar daha olası hale gelir. | Oyuncu girişi (Discord konsey için zaten bağlı); ya da ittifak başına şifreler. |
+| Kodda tek krallık | Savaş döngüsü ve iki savaş ittifakı sabittir. | Önce onları ayarlara çevir; ancak ondan sonra ikinci bir krallığı düşün. |
+
+<Aside type="caution" title="Büyütmek varsayılan cevap değildir">
+Site, oyuncuları birbirini tanıyan tek bir krallığa hizmet eder. Hesaplar, bölgeler ve daha büyük bir plan, her biri maliyet, kod ve bozulacak şeyler ekler. "Bunu nasıl ölçeklerdin" sorusuna iyi bir cevap "çarptığımız ölçülmüş sınır ne" ile başlar.
+</Aside>
+
+## Neyi farklı yapabilirdin
+
+O mülakat sorusu için üç dürüst aday; her biri bu rehberin gösterdiği bir şeye dayanır:
+
+1. **Her özelliği kurmadan önce patlama başına fiyatla.** İki maliyet sürprizi de, ISR yazmaları ve yapay zekâ faturası, her satıra ya da her sayfaya yayılan tek bir eylemden geldi. Tek bir eşitleme için webhook çağrılarını sayan bir test ikincisini yakalardı.
+2. **Şartnameleri ve tarayıcı testlerini ilk özellikten itibaren yaz.** Bunlar, birçok özellik zaten varken kural haline geldi ve takım ardından zaten canlıda olan hataları buldu; örneğin bir sayfa göründükten sonraki ilk anda kaybolan dokunuşlar.
+3. **Kimlik modeline erkenden karar ver.** "Hesap yok" doğruydu, ama özellik özellik karar verildi: burada bir şifre cookie'si, orada bir cihaz anahtarı, başka bir yerde bir Governor ID kontrolü. En baştan yazılmış tek bir karar, üçünü tek bir sistem gibi hissettirirdi.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="docs/PLAN.md" />: fazlar, neyin bittiği ve neyin açık olduğuyla.
+- <CodeLink path="src/lib/kvk/access.ts" />: ortak şifre cookie'si; baştaki yorumu, tasarımın neyi verdiğini ve neyden vazgeçtiğini listeler.
+- <CodeLink path="src/components/rally-sync/hooks.ts" />: `POLL_LIVE_FALLBACK_MS`, 30 saniyelik yedek.
+- <CodeLink path="src/lib/rally-sync/capacity.ts" />: daha büyük bir planın yükselteceği bütçe.
+- <CodeLink path="vercel.json" />: tek bölge.
+- <CodeLink path="src/lib/retro/mightpulse.ts" />: fail-open Governor sorgusu.
+
+<TryIt>
+1. <CodeLink path="docs/PLAN.md" /> dosyasını aç ve "Phases" kısmını oku. Hâlâ "open" ya da "then" diyen iki yeri bul ve her biri için neyin eksik olduğunu tek cümleyle söyle.
+2. "On kat" tablosundan bir satır seç ve kodda ilk değişecek sabiti bul. `BROWSER_BUDGET` ya da `MAX_SIGNUPS_PER_ROUND` aramasıyla başla.
+3. "Neyi farklı yapardın" sorusuna bu rehberden bir hikâye kullanarak beş cümlelik kendi cevabını yaz. Bir kez sesli söyle.
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Yeniden yapsaydın neyi farklı yapardın?">
+Üç şey. Her özelliğin maliyetini patlama başına tahmin ederdim, çünkü iki maliyet sürprizi de yayılan tek bir eylemden geldi: her sayfa ve dilde beş dakikalık bir yenileme ve satır başına bir çeviri çağrısı tetikleyen bir metin eşitlemesi. QA şartnamelerini ve tarayıcı testlerini sonradan değil, ilk özellikle birlikte yazardım, çünkü zaten canlıda olan hataları buldular. Ve kimlik modelini en başta yazıya dökerdim. Oyuncu hesabı olmaması doğru karardı, ama ona parça parça vardım; tek bir şey olarak tasarlanabilecek bir şifre cookie'si, bir cihaz anahtarı ve bir Governor ID kontrolüyle.
+</QA>
+
+<QA q="Kilitli sayfaların tek bir ortak şifre kullanıyor. Bu zayıf değil mi?">
+Kararlı bir içeriden kişiye karşı zayıf, amacı için ise yeterince güçlü; amaç bir savaş planını birkaç gün boyunca düşman krallıktan uzak tutmak. Her oyuncu için hesaplar, birçoğunun atlayacağı bir kayıt adımına mal olurdu. Bu yüzden onun yerine hasarı sınırladım: her kilitli sayfanın kendi şifresi var, yanlış tahminler adres başına yavaşlatılıyor, bunların bir patlaması konseyi uyarıyor ve cookie şifrenin bir HMAC'i olduğu için şifreyi değiştirmek herkesin oturumunu kapatıyor. Kitle büyüseydi ya da sır daha uzun süre önemli olsaydı oyuncu girişine geçerdim; Discord girişi konsey için zaten var.
+</QA>
+
+<QA q="Bu, on kat kullanıcıya nasıl ölçeklenirdi?">
+Önce hangi ölçülmüş sınırın kırıldığını sorardım, çünkü sitenin çoğu fark etmezdi: herkese açık sayfalar bir CDN önbelleğinden sunulur ve ziyaretçi başına hiçbir şeye mal olmaz. Gerçek tavanlar, planın Realtime bağlantılarının belirlediği Rally Sync'teki 180 canlı tarayıcı; sayfa yeniden üretim kotası; ve moderatörlerin elle yaptığı iş. İlk ikisi daha büyük bir plana para ödeyip bir sabiti değiştirerek çözülür, çünkü sınırlar zaten tek bir yerde uygulanıyor. Üçüncüsü, oyuncuların beyan ettiği sayıları doğrulamak gibi ürün çalışması ister. Bir sayı bunu söylemeden bölge ya da hesap eklemezdim.
+</QA>
+
+<QA q="Bugün sistemdeki en büyük risk ne?">
+Kontrol etmediğim ve güvenilir kılmak için para ödeyemediğim şeylere bağımlılık: GitHub'ın yapabildiğinde çalıştırdığı zamanlamalar ve iki dış oyun verisi servisi. Etrafında, her biri yumuşak başarısız olacak şekilde tasarladım: geç kalan bir iş, bir öncekinin bittiği yere kadar geriye bakar, eksik bir veri kaynağı dünün sayılarını yerinde bırakır ve her işin son çalışmasının yaşını gösteren bir sayfa, oyuncular fark etmeden site sahibine haber verir.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="Parçalar ve birbirleriyle nasıl konuştukları" description="2. Kısım'daki haritaya geri dön. On dört kısımdan sonra, üzerindeki her okun arkasında artık bir bölüm olmalı." href="/kingdom-1241/tr/big-picture/the-pieces/" />

@@ -1,0 +1,150 @@
+---
+title: Canlı kontrol
+description: Yayındaki siteye günlük salt okunur bakış, neden asla bir şey yazmadığı ya da göndermediği, ISR yazımı harcamaktan nasıl kaçındığı ve ziyaretçi sayısının dışında nasıl kaldığı.
+sidebar:
+  order: 6
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: dd84530a27d4 */}
+
+<OneMinute>
+Bundan önceki her test, sitenin anahtarsız bir kopyasına karşı çalışır. Hiçbiri, gerçek veritabanıyla gerçek sitenin şu anda ayakta olup olmadığını söyleyemez. Bu yüzden her gün 06:30 UTC'de bir GitHub workflow'u yayındaki siteyi bir tarayıcıda açar ve bakar: her dilde Ana Sayfa, başlıca sayfalar, veritabanından bir ittifak, bulunamadı sayfası. Geride iz bırakmayacak şekilde kurulmuştur: asla bir şifre yazmaz ya da bir form göndermez, link prefetch'lerini kendisi cevaplar, böylece Vercel onun için hiçbir şeyi yeniden oluşturmaz ve herhangi bir sayfa yüklenmeden önce ziyaretçi sayımından çıkar.
+</OneMinute>
+
+## Nedir
+
+```mermaid
+sequenceDiagram
+  participant G as GitHub,<br/>06:30 UTC
+  participant B as Test<br/>tarayıcısı
+  participant S as Canlı site
+  G->>B: başla, sitenin<br/>adresiyle
+  B->>B: analytics opt-out<br/>bayrağını koy
+  B->>S: Ana Sayfa'yı aç,<br/>her dilde
+  S-->>B: 200, gerçek veri
+  B->>B: link prefetch?<br/>burada boş cevapla
+  B->>S: başlıca sayfalar,<br/>bir ittifak,<br/>hatalı bir adres
+  S-->>B: 200 ... 404
+  B-->>G: dört test yeşil<br/>ya da kırmızı
+  Note over G: kırmızı: GitHub<br/>sahibine e-posta atar
+```
+
+Ders kitabındaki adı **synthetic monitoring**'dir (sentetik izleme): bir zamanlamaya göre sabit bir yolu gezen robot bir ziyaretçi; böylece bozuk bir siteyi bir oyuncudan değil, bir makineden öğrenirsin. Yalnızca "hiç açılıyor mu?" diye soran bir teste **smoke test** (duman testi) denir ve dosyanın adı `smoke.spec.ts`'dir.
+
+## Dört kontrol
+
+| ID | Neye bakar | Bir başarısızlık ne anlama gelir |
+| --- | --- | --- |
+| LIVE-01 | Ana Sayfa, sitenin kendi menüsünün sunduğu her dilde açılır: 200 cevabı, doğru dil ve yön, hata sayfası yok, yana kayma yok. | Bir dil bozuk ya da son deploy yerleşimi bozdu. |
+| LIVE-02 | Sekiz başlıca sayfa açılır ve her birinin bir ana başlığı vardır. | Bir sayfa gerçek veriyle çöküyor. |
+| LIVE-03 | Ana Sayfa ittifakları listeler ve ilkinin sayfası açılır. | Veritabanı cevap vermiyor ya da ittifak verisi gitmiş. |
+| LIVE-04 | Uydurma bir adres, ana sayfaya giden bir bağlantıyla 404 cevabı verir. | Bulunamadı sayfasının kendisi bozuk. |
+
+LIVE-01 bir dil listesi taşımaz. Canlı Ana Sayfa'daki dil menüsünün seçeneklerini okur ve her birini ziyaret eder. Site sahibi yeni bir dili gösterdiğinde, kontrol onu ertesi sabah hiçbir kod değişikliği olmadan kapsar.
+
+Kontrol, tarayıcı test takımının yardımcılarını, `expectHealthyPage`'i ve konsol izleyicisini yeniden kullanır; bu yüzden tarayıcı konsolundaki bir hata onu da başarısız kılar. İkisine de aynı Playwright yapılandırması hizmet eder: `E2E_BASE_URL` değişkeni ayarlandığında yalnızca `e2e/live` klasörü, o adrese karşı, yerel bir server olmadan çalışır.
+
+## Tasarım gereği salt okunur
+
+Pull request test takımı şifreler yazar, odalar açar ve formlar gönderir; bunu güvenle yapar, çünkü server'ı kullanılıp atılan bir kopyadır. Canlı sitede bunların her biri zarar verirdi:
+
+| Kontrol bunu yapsaydı | Şu olurdu |
+| --- | --- |
+| Bir savaş sayfasına yanlış şifre yazmak | Yanlış şifre sınırlarına sayılırdı ve yeterince olursa konseyi Discord'da uyarırdı. |
+| Bir Rally Sync odası açmak | Sınırlı Realtime bağlantılarından birini tutardı ve GitHub'da gerçek bir şifre gerektirirdi. |
+| Bir form göndermek | Her gün veritabanında gerçek satırlar. |
+
+Bu yüzden kural kesindir: canlı kontrol asla bir şifre yazmaz, asla bir oda açmaz ve asla bir form göndermez. Yalnızca tek bir gizli bilgiye ihtiyaç duyar: sitenin adresi. Yazmadan kontrol edilemeyenler pull request test takımına ve elle listeye kalır.
+
+<Aside type="note" title="Kelimelere değil, yapıya dayanır">
+Canlı sitenin metinleri veritabanından gelir ve kod paketlendiğinden beri yeniden yazılmış olabilir. Bu yüzden bu testler birinci düzey bir başlık, ittifakların yoluyla başlayan bir bağlantı, bir durum kodu arar. Yalnızca LIVE-04 bir etiket okur: bulunamadı sayfasının "home" bağlantısı.
+</Aside>
+
+## Prefetch problemi
+
+Next.js bağlantıları **prefetch** eder (önceden getirir): bir bağlantı görünür alana kaydığında tarayıcı o sayfanın verisini sessizce getirir, böylece bir dokunuş anında hissettirir. Bir ziyaretçi için bu bir inceliktir. Bir robot için israftır: Ana Sayfa birçok sayfaya bağlantı gösterir ve önbellekteki kopyası eskimiş bir sayfanın her prefetch'i Vercel'in onu yeniden oluşturmasına yol açar. Bir yeniden oluşturma bir **ISR write**'tır (ISR yazımı) ve ücretsiz plan ayda sınırlı sayıda izin verir (sayılar [ISR yazımları](/kingdom-1241/tr/caching/isr-writes/) bölümünde). Her gün, her dilde, kimse için değil.
+
+Bu yüzden kontrol kendi tarayıcısının isteklerini yakalar ve prefetch'leri kendisi, Vercel'e asla ulaşmayan boş bir cevapla cevaplar:
+
+```ts
+const isLinkPrefetch = (request: Request, page: Page) => {
+  const headers = request.headers();
+  if (!("next-router-prefetch" in headers || "next-router-segment-prefetch" in headers)) return false;
+  if (headers["next-router-segment-prefetch"] === "/_full") return false;
+  return new URL(request.url()).pathname !== new URL(page.url()).pathname;
+};
+```
+
+Satır satır: Next'in prefetch header'ları olmayan bir istek geçirilir. Son iki satır bir istisnadır ve bir olaydan doğdu.
+
+### Deploy günü başarısızlığı
+
+LIVE-04 eskiden deploy olan günlerde kırmızıya dönerdi. Vercel'in son deploy'dan beri render etmediği bir adres, uydurma olan gibi, sonra *kendi* içeriğini getiren boş bir kabuk olarak gelir ve bu istek aynı prefetch header'larını taşır. Taklit cevap (stub) ona hiçbir şeyle cevap verdi ve sayfa boş kaldı.
+
+Neden, stub'ın fazla geniş olmasıydı; bu yüzden düzeltme onu kesinleştirdi: sayfanın kendi adresinde bütün sayfa (`/_full`) için yapılan bir istek, sayfanın kendini yüklemesidir ve geçer. *Başka* bir adresin parçaları için yapılan bir istek bir link prefetch'idir ve yerelde cevaplanır.
+
+Bu, kararsız tarayıcı testleriyle aynı derstir. Cazip düzeltme kontrolü daha geç ya da iki kez çalıştırmaktı. Gerçek düzeltme, hangi isteğin hangisi olduğunu bulmaktı.
+
+## Ziyaretçi sayısının dışında kalmak
+
+Canlı site ziyaretçileri Vercel Web Analytics ile sayar. Günlük bir robot her gün bir ziyaretçi olarak görünür ve küçük bir topluluğun sayılarını bulandırırdı. Vercel'in betiği, localStorage'ında `va-disable` bayrağı olan her tarayıcıyı atlar ve sitenin kendi filtresi de aynı bayrağa uyar. Kontrol bu bayrağı, herhangi bir sayfa kodundan önce çalışan bir init betiğiyle ayarlar:
+
+```ts
+await page.addInitScript((key) => {
+  try {
+    window.localStorage.setItem(key, "1");
+  } catch {
+    // Storage blocked: this browser would count once, like any such visitor.
+  }
+}, OPT_OUT_KEY);
+```
+
+Anahtar sitenin kendi analytics modülünden import edilir, böylece test ve site adı konusunda anlaşmazlığa düşemez. `try`, projenin olağan korumasıdır: depolama engellenmiş olabilir ve engellenmiş bir yazma kontrolü başarısız kılmamalıdır.
+
+## Başarısız olduğunda
+
+Kırmızı bir çalıştırma, başarısız her workflow gibi site sahibine e-posta gönderir. Çalıştırma, başarısız adımın bir ekran görüntüsünü ve trace'ini içeren bir raporu 14 gün saklar; böylece ilk soru, "sayfa neye benziyordu?", hiçbir şeyi yeniden üretmeden cevaplanır. Workflow elle de başlatılabilir; bu, bir düzeltmeyi doğrulamanın ya da bir deploy'dan sonra siteye bakmanın hızlı yoludur.
+
+<Aside type="tip" title="Günlük bir kontrolün yapamadıkları">
+Günde bir kez bakar, bu yüzden site, kontrol fark etmeden önce saatlerce çökük kalabilir. Bu, ücretsiz planlardaki bir hobi sitesi için bilinçli bir takastır: bir çalıştırma birkaç sayfa görüntülemesine mal olur. Ödeme yapan kullanıcıları olan bir site birkaç bölgeden birkaç dakikada bir kontrol ederdi.
+</Aside>
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="e2e/live/smoke.spec.ts" />: kontrolün tamamı, 84 satır; gerekçesi açılış yorumunda.
+- <CodeLink path=".github/workflows/e2e-live.yml" />: zamanlama, tek gizli bilgi, rapor.
+- <CodeLink path="playwright.config.ts" />: test takımını canlı klasöre geçiren `liveUrl` dalları.
+- <CodeLink path="src/lib/analytics.ts" />: `OPT_OUT_KEY` ve çıkmayı seçmiş tarayıcıların olaylarını düşüren filtre.
+- <CodeLink path="e2e/support/site.ts" />: pull request test takımıyla paylaşılan `expectHealthyPage`.
+- <CodeLink path="docs/QA.md" />: "The live check" kısmı ve dört `LIVE` satırı.
+
+<TryIt>
+1. <CodeLink path="e2e/live/smoke.spec.ts" /> dosyasını aç ve LIVE-01'i oku. Sayfaya dillerini soran satırı bul. Bir dilin gizlendiği gün bu test ne yapardı?
+2. Dosyada bir şey yazan ya da bir şeye dokunan her şeyi ara (`.fill(`, `.click(`, `.press(`). Sonuçları say ve sayıyı açıkla.
+3. <CodeLink path=".github/workflows/e2e-live.yml" /> dosyasını aç ve kurulumdan önce çalışan adımı bul. Neye karşı koruyor?
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Sitenin ayakta olduğunu nereden biliyorsun?">
+GitHub'daki zamanlanmış bir iş, her sabah yayındaki siteyi headless bir tarayıcıda açar: sitenin sunduğu her dilde Ana Sayfa, başlıca sayfalar, veritabanı gerektiren bir sayfa ve 404 sayfası. Uçtan uca test yardımcılarımı yeniden kullanır, bu yüzden bir konsol hatası ya da bir yerleşim taşması onu da başarısız kılar. Başarısız olursa bir e-posta ve başarısız adımın bir trace'ini alırım. Bu, en küçük işe yarar ölçekte sentetik izlemedir. Günde bir kez çalışır, bu da bir hobi sitesine uyar; bir işletmenin birkaç dakikada bir kontrol edeceğini açıkça söylerim.
+</QA>
+
+<QA q="Production kontrolü neden salt okunur? Gerçek bir girişi test etmek daha değerli olmaz mıydı?">
+Daha fazlasını test eder, daha fazlasını riske atardı. Bilerek yanlış şifre yazmak kilitleme sınırlarına sayılır ve konseyi uyarabilirdi. Bir oda açmak sınırlı bir canlı bağlantı kullanır. Bir form göndermek her gün gerçek satırlar yazar. Ve bunların her biri CI'da saklanan gerçek bir gizli bilgi gerektirir. Bunu böldüm: yazan akışlar her pull request'te bellek içi store'ları olan bir build'e karşı test edilir, production ise hiçbir şeyi değiştiremeyen bir kontrol alır. Tuttuğu tek gizli bilgi sitenin adresidir.
+</QA>
+
+<QA q="İzleme sistemin kendisi para harcatabilir ya da sayıları çarpıtabilirdi. Bunu nasıl ele aldın?">
+İki şekilde. Next.js görünürdeki bağlantıları prefetch eder ve benim barındırma platformumda bayat bir sayfanın her prefetch'i aylık bir sınırdan düşülen bir yeniden oluşturmayı tetikler. Kontrol bu istekleri kendi tarayıcısında yakalar ve boş cevaplar, böylece makineden hiç çıkmazlar. Deploy günlerinde 404 testini bozduktan sonra bunu kesinleştirmem gerekti: kendi içeriğini yükleyen bir sayfa aynı header'ları kullanır, bu yüzden stub artık sayfanın kendi adresi için yapılan istekleri geçiriyor. Analytics için de kontrol, herhangi bir sayfa betiği çalışmadan önce sağlayıcının opt-out bayrağını ayarlar, böylece asla bir ziyaretçi olarak görünmez.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="Playwright: network" description="Playwright belgeleri. “Modify requests” ve “Handle requests” kısımlarını oku: prefetch stub'ının arkasındaki araç olan page.route." href="https://playwright.dev/docs/network" />
+<LinkCard title="Link: prefetching" description="Next.js belgeleri: Link component'inin neyi, ne zaman prefetch ettiği." href="https://nextjs.org/docs/app/api-reference/components/link" />

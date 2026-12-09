@@ -11,7 +11,7 @@ import TryIt from "../../../../components/TryIt.astro";
 import QA from "../../../../components/QA.astro";
 import CodeLink from "../../../../components/CodeLink.astro";
 
-{/* en: c10f54f60f37 */}
+{/* en: a12d7cec5ce3 */}
 
 <OneMinute>
 Kodun bugünkü şeklinin çoğunu yedi problem açıklar: ücretsiz planların içinde kalmak, büyük bir yapay zekâ faturası olmadan on dile çevirmek, her saat dilimindeki oyuncuya doğru saati göstermek, birçok oyuncunun rallisini aynı saniyede indirmek, herkese açık kodda sır tutmak, bir tarayıcıda bir özellik eksik diye sayfayı asla bozmamak ve günde 48 randevuyu adil paylaştırmak. Her bölüm kısa bir hikâye: problem, çözüm, ders. Bunları hikâye olarak öğren; anlatırken de öyle anlatacaksın.
@@ -65,7 +65,7 @@ flowchart LR
 
 **Problem.** Kod GitHub'da herkese açık, ama savaş planı düşman bir krallığa ulaşmamalı, site sahibinin kimliği de oyunculara ulaşmamalı.
 
-**Çözüm.** Kodda hiçbir sır yok: anahtarlar Vercel ve GitHub ayarlarında durur. Savaş planı tablolarının herkese açık bir okuma kuralı hiç yoktur; server onları gizli anahtarıyla, ancak imzalı bir cookie'yi kontrol ettikten sonra okur ve parolanın kendisi hiçbir sayfa bileşenine ulaşmaz. Yanlış tahminler adres başına sınırlanır (throttle) ve konseye uyarı gönderir. Haftalık yedek, saklanmadan önce şifrelenir (AES-256-GCM). Savaş metinlerinin çeviri düzeltmeleri repository'nin dışında tutulur. Ve sitedeki hiçbir şey repository'ye bağlantı vermez ya da sahibinin adını anmaz.
+**Çözüm.** Kodda hiçbir sır yok: anahtarlar Vercel ve GitHub ayarlarında durur. Savaş planı tablolarının herkese açık bir okuma kuralı hiç yoktur; server onları gizli anahtarıyla, ancak imzalı bir cookie'yi kontrol ettikten sonra okur ve şifrenin kendisi hiçbir sayfa bileşenine ulaşmaz. Yanlış tahminler adres başına sınırlanır (throttle) ve konseye uyarı gönderir. Haftalık yedek, saklanmadan önce şifrelenir (AES-256-GCM). Savaş metinlerinin çeviri düzeltmeleri repository'nin dışında tutulur. Ve sitedeki hiçbir şey repository'ye bağlantı vermez ya da sahibinin adını anmaz.
 
 **Ders.** "Açık kod" ile "özel veri" bir arada var olabilir; yeter ki sınır, kimsenin bakmayacağını umarak değil, veritabanında ve server'da uygulansın.
 

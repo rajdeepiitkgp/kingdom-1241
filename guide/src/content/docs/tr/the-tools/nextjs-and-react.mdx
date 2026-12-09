@@ -1,0 +1,158 @@
+---
+title: Next.js ve React
+description: Bileşen nedir, Next.js 16 klasörleri nasıl sayfaya çevirir, Cache Components neyi değiştirir ve bu framework ücretsiz planlarda çalışan bir siteye neden uyar.
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: 0c0f5ebc2271 */}
+
+<OneMinute>
+React bir sayfayı bileşenlerden kurar: sayfanın bir parçasını döndüren fonksiyonlardan. Next.js, React'in etrafındaki framework'tür: `src/app/` içindeki bir klasör bir sayfa olur, bileşenler `"use client"` ile işaretlenmedikçe sunucuda çalışır ve formlar sunucu fonksiyonlarını doğrudan çağırır. Bu site Cache Components açık olarak Next.js 16 ile çalışır: `"use cache"` ile işaretlenmiş veri loader'ları önceden render edilmiş bir sayfanın parçası olur, ziyaretçiye bağlı her şey (bir cookie, saat) ise bir `Suspense` sınırının arkasında durmak zorundadır. Sonuç, büyük kısmı hazır HTML olan bir sitedir; sunması ucuz, telefonda hızlı.
+</OneMinute>
+
+## Bir URL'den bir sayfaya
+
+```mermaid
+flowchart TB
+  U["Tarayıcı /de/events ister"] --> P["src/proxy.ts<br/>her sayfadan önce çalışır"]
+  P --> L["[locale]/layout.tsx<br/>header, footer, fontlar"]
+  L --> PG["[locale]/events/page.tsx<br/>bir Server Component"]
+  PG --> LD["src/lib/data içinde getEvents<br/>bir use cache loader'ı"]
+  LD --> H["Hazır HTML"]
+  H --> I["Client Component'ler hydrate olur:<br/>geri sayımlar, menüler, formlar"]
+```
+
+## Üç fikirde React
+
+**Bileşen, işaretleme döndüren bir fonksiyondur.** İşaretleme JSX ile yazılır; TypeScript'in içinde HTML gibi görünür. `<EventList events={…} />`, `EventList` fonksiyonunu `events` argümanıyla (onun **props**'uyla) çağırır.
+
+**Bileşenler iç içe geçer.** Bir sayfa bir ağaçtır: layout header'ı ve sayfayı içerir, sayfa bir listeyi, liste kartları. Veri props üzerinden aşağı akar.
+
+**State bir bileşene hatırlatır.** Bir dokunuşa tepki veren bileşen, render'lar arasında bir değeri `useState` gibi bir **hook** ile tutar. Hook'lar yalnızca tarayıcıda çalışır; bu da bizi aşağıdaki ayrıma getiriyor.
+
+## Server ve Client Component'ler
+
+Next.js'in App Router'ında her bileşen, dosyası `"use client"` ile başlamadıkça bir **Server Component**'tir. Server Component yalnızca sunucuda çalışır: veritabanını okuyabilir ve kodu asla indirilmez. **Client Component** de önce sunucuda çizilir, sonra kodu tarayıcıya gönderilir ve tarayıcı dokunma işleyicilerini bağlar (hydration).
+
+Bu, etkinlikler sayfasının tamamıdır, bir Server Component:
+
+```tsx
+export default async function EventsPage() {
+  const locale = await rootLocale();
+  const [dict, events] = await Promise.all([getDictionary(locale, PAGE_STRINGS), getEvents()]);
+
+  return (
+    <div>
+      <PageHeader icon="📅" title={dict["events.title"]} subtitle={dict["events.subtitle"]} />
+      <EventList events={events.map((event) => eventView(event, locale))} dict={dict} locale={locale} />
+    </div>
+  );
+}
+```
+
+Verisini bekleyip işaretleme döndüren `async` bir fonksiyondur. `EventList` bir Client Component'tir, çünkü geri sayımları tarayıcıda işler. Sunucu ona props olarak düz veri verir. [Sunucu ve istemci](/kingdom-1241/tr/one-request/server-and-client/) bölümü bu teslimi ayrıntılı olarak izler.
+
+## App Router: klasörler sayfadır
+
+Next.js, `src/app/` altındaki klasör ağacını okur. Bir dosyanın adı ne olduğunu söyler:
+
+| Dosya | Next.js onunla ne yapar |
+| --- | --- |
+| `page.tsx` | Bu klasörün adresindeki sayfa. |
+| `layout.tsx` | Altındaki her sayfayı sarar. Kökteki header ile footer'ı çizer; yönetim alanının ikinci bir layout'u vardır. |
+| `template.tsx` | Layout gibidir, ama her gezinmede yeniden oluşturulur. Sayfalar arası geçiş efekti (crossfade) için kullanılır. |
+| `error.tsx`, `not-found.tsx` | Bir sayfa hata fırlattığında ya da yoksa gösterilen şey. |
+| `route.ts` | Bir URL'e sayfa yerine veriyle cevap verir (API route'ları). |
+
+Köşeli parantez içindeki bir klasör bir **dinamik segment**'tir: `[locale]`; `en`, `de` vb. ile eşleşir, `guides/[slug]` ise herhangi bir rehberle. [src/app'in içi](/kingdom-1241/tr/folders/inside-src-app/) bölümü ağacın tamamını dolaşır.
+
+## Server Action'lar: API'siz formlar
+
+`"use server"` ile işaretlenmiş bir dosyadaki fonksiyon, bir forma `action` olarak verilebilir. Form gönderildiğinde Next.js o fonksiyonu sunucuda, formun alanlarıyla çağırır. Arada elle yazılmış bir API route'u yoktur. Bu sitedeki her yönetim kaydı ve her şifreyle kilit açma bir Server Action'dır; React 19'un `useActionState` hook'u, action'ın cevabını ("Saved" ya da alan hataları) forma verir. [Bir form gönderimi](/kingdom-1241/tr/one-request/a-form-submit/) bölümü birini baştan sona izler.
+
+## Tek sayfada Cache Components
+
+`next.config.ts`, `cacheComponents: true` ayarını yapar. Bununla Next.js her sayfayı **ön render** etmeye (prerender) çalışır: HTML'ini önceden üretir ve o kopyayı herkese sunar. Bundan iki kural çıkar.
+
+**Herkes için aynı olan veri önbelleğe (cache) alınır.** `src/lib/data/index.ts` içindeki her loader şöyle başlar:
+
+```ts
+export async function getLanguages(): Promise<SiteLanguage[]> {
+  "use cache";
+  cacheLife("content");
+  cacheTag(CACHE_TAGS.all, CACHE_TAGS.languages);
+  // … read the table, or fall back to the bundled list
+}
+```
+
+`"use cache"` sonucu saklar. `cacheLife("content")` ne kadar yaşayacağını adlandırır (`next.config.ts` içinde tanımlı bir profil: günde bir kez yenilenir). `cacheTag` ona etiketler verir; böylece bir düzenleme, tam olarak değiştirdiği kayıtları atabilir.
+
+**İsteğe bağlı her şey Suspense'in arkasında bekler.** Bir cookie'yi, istek header'larını ya da şu anki saati okumak önceden render edilemez. Böyle bir parça `<Suspense fallback={…}>` içine girer: önceden render edilmiş sayfa (**static shell**) o noktada fallback ile hemen gönderilir, gerçek içerik hazır olunca akarak gelir (stream). Kilitli savaş planı böyle çalışır: başlık shell'in içindedir, cookie'yi kontrol eden kapı ise akarak gelir.
+
+```mermaid
+flowchart TB
+  subgraph shell["Static shell: ön render, herkese aynı"]
+    direction TB
+    H["Header ve gezinme"]
+    T["Sayfa başlığı"]
+    F["Suspense fallback: gri iskelet"]
+    H ~~~ T ~~~ F
+  end
+  F -.->|"hazır olunca değişir"| G["İstek anındaki parça:<br/>cookie'yi okur, planı yükler"]
+```
+
+7. Kısım önbelleği derinlemesine anlatır; [Neler önbellekte](/kingdom-1241/tr/caching/what-is-cached/) bölümüyle başlar.
+
+<Aside type="caution" title="Bu, eski eğitimlerdeki Next.js değil">
+Next.js 16 bazı şeylerin adını ve işleyişini değiştirdi. Her istekten önce çalışan dosya `middleware.ts` değil, `proxy.ts`'dir. `[locale]` segmenti `import { locale } from "next/root-params"` ile okunur. Bir Server Action bir cache tag'inin süresini `updateTag` ile doldurur. Deponun `AGENTS.md` dosyası bunu ilk başlığında söyler ve ilgili dokümantasyon paketin içinde, `node_modules/next/dist/docs/` altında gelir.
+</Aside>
+
+## Neden bu framework
+
+- **Önce telefonlar.** Server Component'ler kod değil HTML gönderir. `src/` altındaki dosyalardan yalnızca etkileşimli olanlar Client Component'tir, bu yüzden orta seviye bir telefon az JavaScript indirir ve çalıştırır.
+- **Ücretsiz planlar.** Önceden render edilmiş bir sayfa, hiç kod çalıştırmadan Vercel'in CDN'inden sunulur. Veritabanına ziyaretçi başına değil, loader başına günde bir kez sorulur.
+- **Gizlilik.** Server Component'ler ve Server Action'lar, veritabanı anahtarını ve kilitli savaş planlarını yapıları gereği sunucuda tutar.
+- **Tek kod tabanı.** Sayfalar, formlar, API route'ları ve proxy, tek projede hepsi TypeScript'tir ve framework'ü yazan şirket tarafından deploy edilir.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="next.config.ts" />: `cacheComponents`, `content` cache profili ve güvenlik header'ları.
+- <CodeLink path="src/app/[locale]/layout.tsx" />: kök layout.
+- <CodeLink path="src/app/[locale]/events/page.tsx" />: yukarıda gösterilen kısa Server Component.
+- <CodeLink path="src/app/[locale]/kvk/page.tsx" />: statik bir başlık ve `Suspense` arkasında istek anında çalışan bir kapı.
+- <CodeLink path="src/lib/data/index.ts" />: `"use cache"` içerik loader'ları.
+- <CodeLink path="src/app/[locale]/template.tsx" />: her sayfanın etrafındaki React `ViewTransition`'ı.
+- <CodeLink path="AGENTS.md" />: bu sürümün eskilerinden farklı olduğu uyarısı.
+
+<TryIt>
+1. <CodeLink path="src/app/[locale]/events/page.tsx" /> dosyasını aç. Beklediği iki şeyi ve onları verdiği tek bileşeni bul. Sonra o bileşeni aç ve ilk satırına bak.
+2. Kodda `"use cache"` ara (<kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>F</kbd>). Neredeyse her sonuç `src/lib/data/index.ts` içindeki bir loader'dır. Birini seç ve hangi etiketleri koyduğunu oku.
+3. `npx vitest run tests/architecture/client-boundary.test.ts --reporter=verbose` komutunu çalıştır. Her `"use client"` dosyasının import'larını dolaşır ve yalnızca sunucuya ait kod tarayıcıya ulaşabilecekse başarısız olur.
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Bu proje için neden Next.js'i seçtin?">
+"Üç kısıt belirledi. Oyuncular telefondalar, bu yüzden sayfaların az JavaScript'le, hazır HTML olarak gelmesini istedim: Server Component'ler bunu yapar. Site ücretsiz planlarda çalışıyor, bu yüzden sayfaların önceden render edilip bir CDN'den sunulmasını, veritabanına her ziyarette değil günde bir kez sorulmasını istedim: Next.js'in önbelleklemesi bunu yapar. Savaş planları da gizli, bu yüzden veri erişimi sunucuda kalmalıydı: Server Component'ler ve Server Action'lar o kodu tarayıcıya asla göndermez."
+</QA>
+
+<QA q="Cache Components, eski Next.js'e göre neyi değiştiriyor?">
+Önbellekleme açık hale gelir. `"use cache"` ile işaretlenmiş bir fonksiyon ya da bileşen önbelleğe alınır; ömrünü `cacheLife`'tan, etiketlerini `cacheTag`'den alır. Geri kalan her şeyin ön render edilebilir olması beklenir ve isteği okuyan her şey (cookie'ler, header'lar ya da şu anki saat gibi) bir Suspense sınırının içinde durmak zorundadır. Sayfa sonra, boşlukları akarak dolan bir static shell olarak sunulur. İstek anındaki bir okuma bir sınırın dışında durursa build başarısız olur, böylece hata production'dan önce yakalanır.
+</QA>
+
+<QA q="Server Action nedir ve içinde hâlâ neyi kontrol etmen gerekir?">
+Bir formun doğrudan çağırabildiği bir sunucu fonksiyonudur; endpoint'i Next.js oluşturur. Bir endpoint olduğu için herkes onu istediği alanlarla çağırabilir; bu yüzden bu sitedeki her yönetim action'ı çağıranın rolünü yeniden kontrol eder, formu katı bir ayrıştırıcıyla okur ve ancak ondan sonra yazar. Formu yalnızca moderatörlere çizmek bir güvenlik kontrolü değildir.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="Thinking in React" description="react.dev. Bileşenlere, props'a ve state'e en iyi kısa giriş." href="https://react.dev/learn/thinking-in-react" />
+<LinkCard title="Layouts and pages" description="Next.js dokümantasyonu: app klasöründeki dosya ve klasörler nasıl route olur." href="https://nextjs.org/docs/app/getting-started/layouts-and-pages" />
+<LinkCard title="Proxy" description="Next.js dokümantasyonu: bir istekten önce çalışan dosya; 16. sürümden önce adı Middleware'di." href="https://nextjs.org/docs/app/getting-started/proxy" />

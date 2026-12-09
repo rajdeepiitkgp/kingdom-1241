@@ -1,0 +1,138 @@
+---
+title: The QA specs
+description: docs/QA.md as the site's contract, one ID per rule, the test that keeps specs and tests in step, and where known issues go.
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard, Steps } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+<OneMinute>
+`docs/QA.md` lists what each part of the site must do, one rule per row, each with an ID like `RS-03` and a note on how it is checked: by a browser test, by the daily live check, by a named unit test file, or by a person. A browser test's title starts with the ID of the rule it checks. One architecture test reads both sides and fails when a rule has no test, when a test names a rule that isn't written down, or when a public page is missing from the suite. Every pull request is checked against the list.
+</OneMinute>
+
+## A rule, its ID and its test
+
+```mermaid
+flowchart TB
+  S["docs/QA.md<br/>RS-04 · Re-sync while<br/>a rally runs needs<br/>a second tap · Browser"]
+  T["e2e/rally-sync.spec.ts<br/>test: RS-04 Re-sync<br/>during a running rally<br/>needs a second tap"]
+  C["qa-coverage test<br/>reads both,<br/>compares the IDs"]
+  R["CI report<br/>RS-04 ✅ on laptop,<br/>Android, iPhone"]
+  S --> C
+  T --> C
+  T --> R
+  C -->|"spec without test,<br/>or test without spec"| X["❌ pull request fails"]
+```
+
+The textbook word is **traceability**: from any rule you can find the test that checks it, and from any failing test you can find the rule that was broken. The ID is the link.
+
+## What a spec row looks like
+
+Each area of the site has a table. Three real rows:
+
+| ID | What must hold | Checked by |
+| --- | --- | --- |
+| RS-04 | Re-sync while a rally runs needs a second tap: the first only shows what it would do. | Browser |
+| KVK-07 | Wrong passwords lock out one address for a while and only alert for the plan; nobody is ever locked out by other players' guesses. | Unit: tests/lib/kvk/throttle.test.ts |
+| MAN-01 | Rally Sync sounds: the chime and the ticks to GO are heard on Android and iPhone with the game in front. | Manual |
+
+The middle column is written in words a player or a moderator would recognise. It says what must be true, not how the code does it, so the code can be rewritten without touching the spec.
+
+## Four ways to check
+
+| Checked by | Meaning | Rows when this was written |
+| --- | --- | --- |
+| `Browser` | A Playwright test in `e2e/` whose title starts with the ID. Runs on every pull request, on three devices. | 51 |
+| `Live` | A test in `e2e/live/`, run daily against the deployed site. | 4 |
+| `Unit: <file>` | A Vitest file that must exist. For rules about logic, where a browser would be a slow way to ask. | 29 |
+| `Manual` | The checklist at the end of the page, run by a person before each battle day. | 20 |
+
+The prefixes group the rows by area: `SITE` for site-wide rules, `TOUR`, `HOME` and `CONT` for content, `KVK`, `MIN` for the ministry sign-ups, `RS` for Rally Sync, `TOOLS`, `OPS`, `LIVE` and `MAN`.
+
+<Aside type="note" title="Why some rules are Unit, not Browser">
+"A room keeps its last 100 chat messages" could be checked by sending 101 messages in a browser. It would be slow and prove the same thing as calling the function that trims the list. The rule of thumb: check a rule at the lowest layer that can show it.
+</Aside>
+
+## The coverage test
+
+`tests/architecture/qa-coverage.test.ts` is about ninety lines. It reads the Markdown tables with one regular expression, reads the test titles with another, and makes five checks:
+
+1. **Each ID appears once**, and its "Checked by" is one of the four known forms.
+2. **Every `Browser` spec has a browser test**, and every `Live` spec a live test.
+3. **A test names only IDs the page lists**, of the matching kind. A test titled `RS-99` fails the run.
+4. **Every `Unit` spec's file exists.**
+5. **Every public page is in the suite.** It lists the `page.tsx` files under `src/app/[locale]` (the admin area aside) and compares them with `PUBLIC_PAGES`, the list the browser suite opens in every language.
+
+The fifth check means a new page can't be forgotten. Add `src/app/[locale]/something/page.tsx` and the unit tests fail until the page is in `PUBLIC_PAGES`. From then on it is opened in every language on every device.
+
+Commented-out tests don't count. The test strips comments before it looks for titles, so nobody can keep a spec "covered" by a test that never runs.
+
+```ts
+export function testedIds(source: string): string[] {
+  const code = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/[^\n]*/g, "$1");
+  return [...code.matchAll(/\btest\(\s*["'`]([A-Z]+-\d{2}) /g)].map((match) => match[1]);
+}
+```
+
+<Aside type="caution" title="What the test can't know">
+It checks that a test *exists* for each rule, not that the test really checks the rule. A test titled `RS-04` that asserts nothing would pass. That part stays a matter of reading the test in review. The coverage test removes the easy failure: forgetting.
+</Aside>
+
+## Adding a feature
+
+The owner's rule since October 2026: every new feature or page comes with its spec rows and tests, the same way it comes with a guided tour.
+
+<Steps>
+
+1. **Write the rows first.** A new ID and what must hold, in the table of the feature's area.
+
+2. **Write the tests.** A browser test's title starts with the ID. A rule about pure logic becomes `Unit:` with its file.
+
+3. **Add a new public page to `PUBLIC_PAGES`.** The coverage test insists.
+
+4. **Put what no machine can check on the manual list**, with an ID like the rest.
+
+</Steps>
+
+When a feature changes, its spec changes in the same pull request. The spec is edited first, then the code, then the test that now fails. That order keeps the document the place where the decision is recorded.
+
+## Known issues
+
+Sometimes the suite finds a real bug that needs a decision before a fix. Hiding it would be dishonest and a red suite would block all other work. So `docs/QA.md` has a "Known issues" section: what happens, where it was seen, and how the tests wait it out.
+
+There is one entry at the time of writing. In Safari's engine, a tap on a form's button in the first moment after the page appears, before React has taken over the page, can send nothing. A second tap works. The tests wait for the page to be ready with a helper called `hydrated()` before tapping, the way a player's thumb usually does. The entry says it is still to be confirmed on a real iPhone on a slow connection.
+
+A known issue is not a retry or a skipped test. The rule is still checked; the test only avoids the one moment that is under discussion, and the document says so in the open.
+
+## Where to look in the code
+
+- <CodeLink path="docs/QA.md" />: the layers, how to run the suite, the known issues, and every spec.
+- <CodeLink path="tests/architecture/qa-coverage.test.ts" />: the five checks.
+- <CodeLink path="e2e/support/pages.ts" />: `PUBLIC_PAGES`, one entry per public route.
+- <CodeLink path="e2e/" />: the browser tests. Read a few titles next to their spec rows.
+- <CodeLink path=".github/workflows/ci.yml" />: the steps that turn the test results into the table on a run's summary.
+
+<TryIt>
+1. Open <CodeLink path="docs/QA.md" /> and pick any `Browser` row under Rally Sync. Search `e2e/` for its ID and read the test. Does it check everything the row promises?
+2. Run `npx vitest run tests/architecture/qa-coverage.test.ts --reporter=verbose` from the repository root and match each of the six test titles to the checks above. Which one is the test of the test?
+3. In <CodeLink path="e2e/support/pages.ts" />, find the entry for a guide page. Where does it get a real guide's address from, when the test server has no database?
+</TryIt>
+
+## Interview questions
+
+<QA q="How do you know what your tests actually cover?">
+By rule, not by line. I keep a document with every rule the site must keep, each with an ID and how it's checked. A browser test's title starts with the ID. An architecture test parses both and fails the build if a rule has no test, a test names an unknown ID, or a page is missing from the suite. So I can answer "is the two-tap Re-sync tested?" by searching for RS-04, and the CI report lists results per ID and device. Line coverage tells you which code ran; this tells you which promises were checked.
+</QA>
+
+<QA q="What do you do when a test finds a bug you can't fix right away?">
+I write it down where everyone looks. The QA document has a known-issues section: what happens, where it was seen, what decision is pending, and how the tests work around it. For example, a tap in the first instant after a page appears can be lost in Safari's engine, so the tests wait until React has attached its handlers. I don't skip the test and I don't add a retry, because both would hide it. The rule keeps being checked, and the gap is documented.
+</QA>
+
+<QA q="Isn't keeping a spec document in step with the code a lot of work?">
+It would be, if it could drift. Here it can't drift far: the build fails when the document and the tests disagree, so the update happens in the same pull request as the change, while I still remember why. The rows are one sentence each. And writing the sentence first is useful in itself: if I can't say in one line what must hold, I don't understand the feature yet.
+</QA>

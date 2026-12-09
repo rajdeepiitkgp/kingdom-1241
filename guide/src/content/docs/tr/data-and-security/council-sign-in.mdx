@@ -1,0 +1,151 @@
+---
+title: Konseyin girişi
+description: Supabase Auth üzerinden Discord ile giriş, oturumun nerede yaşadığı, bir rolün nereden geldiği ve her admin sayfasının neden layout'una güvenmek yerine erişimi kendisi kontrol ettiği.
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard, Steps } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: 9c16c5ea459a */}
+
+<OneMinute>
+Yalnızca konseyin hesapları var. Discord ile giriş yaparlar: site ziyaretçiyi Supabase Auth'a devreder, o da Discord ile konuşur ve onu tek kullanımlık bir kodla geri gönderir; site bu kodu bir oturumla değiştirir. Oturum, hiçbir script'in okuyamadığı HttpOnly cookie'lerde durur. Kişinin kim olduğu Discord'un onayladığı kimlikten gelir, asla bir kullanıcının düzenleyebildiği alanlardan değil. Ne yapabileceği `profiles.role`'den gelir; istisnası, hosting ayarlarında adı geçen ve hiçbir yerde saklanmayan site sahibidir. Erişim dört yerde kontrol edilir: proxy, sayfa, veri loader'ı ve action. Next.js'te tek başına bir layout bir sayfayı koruyamaz, çünkü sayfalar ve layout'lar paralel render edilir.
+</OneMinute>
+
+## Giriş gidiş-dönüşü
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor C as Konsey<br/>üyesi
+  participant S as Site
+  participant A as Supabase<br/>Auth
+  participant D as Discord
+  C->>S: Sign in<br/>with Discord
+  S->>A: OAuth başlat
+  A->>D: bu kim?
+  D-->>A: onaylı<br/>kimlik
+  A-->>C: kodla /auth/callback<br/>adresine dön
+  C->>S: kod
+  S->>A: kodu oturumla<br/>değiştir
+  S->>S: profil ve rol<br/>eşitle
+  S-->>C: oturum cookie,<br/>sonra<br/>admin sayfası
+```
+
+**OAuth**, başka bir servis üzerinden giriş yapmanın standart yoludur. Site hiçbir zaman bir Discord şifresi görmez. Discord, Supabase Auth'a kişinin kim olduğunu söyler, Supabase de siteye bir **oturum** (session) verir: kısa ömürlü bir access token ve bir sonrakini almak için bir refresh token.
+
+Neden Discord: krallığın konseyi zaten orada yaşıyor, bu yüzden kimsenin yeni bir hesaba ya da şifreye ihtiyacı yok ve site kendine ait hiçbir şifre saklamıyor.
+
+## Oturum nerede yaşar
+
+| Cookie | Script'ler okuyabilir mi? | Ne için |
+| --- | --- | --- |
+| Supabase oturum cookie'leri | Hayır: `HttpOnly`, production'da `Secure`, `SameSite=Lax` | Gerçek oturum. Yalnızca server kodu okur |
+| `kd1241_admin` (değer `1`) | Evet, bilerek | Header için bir ipucu: anahtar simgesini ya da "Admin panel" İngiliz anahtarını göster |
+
+İki cookie var, çünkü önbellek (cache) var. Header, her ziyaretçinin paylaştığı önbellekli sayfa iskeletinin parçasıdır, bu yüzden server onu her kişi için farklı çizemez. Bunun yerine küçük bir client bileşeni zararsız işaretçiyi okur. İşaretçi **asla bir erişim kontrolü değildir**: onu elle ayarlamak bir giriş sayfasına giden bir bağlantı gösterir, fazlasını değil.
+
+Access token'ların süresi dolar ve bir Server Component cookie yazamaz. Bu yüzden `proxy.ts`, `/admin` altındaki istekler için (ve yalnızca onlar için: herkese açık sayfalar admin alanının bedelini ödemez) oturumu yeniler.
+
+## Bu gerçekte kim
+
+Supabase'in kullanıcı nesnesinde profil verisi olan iki yer var. `user_metadata`, giriş yapmış kullanıcı tarafından Auth API üzerinden yeniden yazılabilir. `identities[].identity_data`'yı ise Supabase, Discord'un cevabından yazar. `identityFromUser`, Discord id'sini, kullanıcı adını ve ismi yalnızca ikincisinden alır.
+
+<Aside type="danger" title="Kullanıcının düzenleyebildiği bir alana asla güvenme">
+Kullanıcı adı `user_metadata`'dan gelseydi, giriş yapmış herhangi bir üye kendini önceden yetkilendirilmiş bir moderatörün kullanıcı adıyla yeniden adlandırabilir ve bir sonraki girişte o rolü alabilirdi. Bir birim testi bunu sabitler: "ignores user_metadata for Discord accounts".
+</Aside>
+
+## Rol nereden gelir
+
+Roller tablosu ve kimin neyi yapabileceği [Siteyi kimler kullanıyor](/kingdom-1241/tr/big-picture/who-uses-it/) bölümünde. Arkasındaki mekanizma:
+
+- **İlk giriş, `member` rolüyle bir `profiles` satırı oluşturur**; bu rol hiçbir şeyi açmaz.
+- **Ön yetkilendirmeler** (`role_grants`), önceden bir Discord kullanıcı adı ve bir rol belirler. `syncProfile` girişte bunlara bakar. Bir yetki yalnızca bir rolü yükseltebilir (`storedRole`), elle ayarlanmış bir rolü asla düşüremez; değiştirdiği bir rol değişiklik günlüğüne `role.granted` olarak yazılır.
+- **Site sahibi yapılandırılır, saklanmaz.** Hosting ayarlarındaki `SITE_OWNER`, tek bir Discord kullanıcı id'si tutar. Bir kullanıcı adı yeniden adlandırılıp başkası tarafından tekrar kaydedilebilir; bir id edilemez. Bu yüzden değer tam olarak tek bir id değilse production build başarısız olur. Site sahibinin `profiles` içindeki satırı asla "admin" demez: yükseltme her istekte hesaplanır (`isOwner`), böylece hiçbir veritabanı yazması ikinci bir site sahibi yaratamaz.
+- **Rol kuralları saf fonksiyonlardır** (`roleChangeProblem`, `removeAccountProblem`, `grantProblem`): kimse kendi rolünü değiştiremez ve yöneticileri yalnızca site sahibi atar ya da kaldırır.
+
+## Bir layout neden bir sayfayı koruyamaz
+
+Akla gelen ilk fikir: admin sayfalarını oturumu kontrol eden bir layout'un içine koy ve reddetmeyi layout'a bırak. Next.js'te bu yetmez. **Bir sayfa, layout'larıyla paralel render edilir.** Layout hâlâ "bu kim?" diye sorarken sayfa verisini yüklemeye başlamıştır bile ve bu veri, layout karar vermeden tarayıcıya doğru yola çıkmış olabilir.
+
+Bu yüzden kontrol her seviyede tekrarlanır, her biri diğerlerinden bağımsızdır:
+
+<Steps>
+
+1. **Proxy**, herhangi bir şey render edilmeden önce: `/admin` altında oturumsuz bir istek giriş sayfasına yönlendirilir.
+
+2. **Sayfa**: her admin sayfası `requireEditor(locale)` ile başlar (site sahibinin ayar sayfaları bunu ortak `SettingsTabPage` üzerinden yapar); bu fonksiyon, sayfa herhangi bir veriye dokunmadan önce, çıkış yapılmışsa yönlendirir ve rolü olmayan bir üye için `null` döner.
+
+3. **Loader**: admin veri fonksiyonları `checkAccess(role)`'ü kendileri çağırır ve o olmadan hiçbir şey döndürmez.
+
+4. **Action**: her Server Action rolü yeniden kontrol eder, çünkü bir action sayfa olmadan çağrılabilen herkese açık bir endpoint'tir.
+
+</Steps>
+
+`(gated)` layout'u hâlâ var, ama işi güvenlik değil, admin çerçevesi ve "erişim yok" notudur. `getCurrentUser`, React'in `cache`'iyle sarılmıştır, böylece layout, sayfa ve loader'ları istek başına tek bir sorguyu paylaşır (proxy onlardan önce çalışır ve kendi başına sorar).
+
+```ts
+export async function requireEditor(locale: string, required: Role = "moderator"): Promise<CurrentUser | null> {
+  const [user, requestHeaders] = await Promise.all([getCurrentUser(), headers()]);
+  if (!user) redirect(loginPath(locale, requestHeaders.get("x-pathname") ?? adminPath(locale)));
+  return hasRole(user.role, required) ? user : null;
+}
+```
+
+## İki küçük koruma
+
+**Dönüş adresi kontrol edilir.** Giriş yaptıktan sonra ziyaretçi URL'deki `next` adresine devam eder. `safeNextPath` yalnızca bu sitedeki bir yolu kabul eder: `//` ile başlayan, satır sonu içeren ya da başka bir host'u gösteren her şey admin ana sayfasına geri düşer. Aksi halde özel hazırlanmış bir bağlantı, yeni giriş yapmış bir konsey üyesini birebir benzeyen bir siteye gönderebilirdi (bir **open redirect**, açık yönlendirme).
+
+**Geliştirme girişi production'da var olamaz.** Bir şifre formu, henüz bir Discord uygulaması yokken yerel çalışmaya yardım eder. `devLoginEnabled`, bir ortam anahtarının yanı sıra production olmayan bir build de ister, bu yüzden canlı sitede anahtarı açmak hiçbir şey yapmaz.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="src/lib/auth/actions.ts" />: `signInWithDiscord` ve `signOut`.
+- <CodeLink path="src/app/auth/callback/route.ts" />: kodu değiştirir, profili eşitler, işaretçiyi ayarlar.
+- <CodeLink path="src/lib/auth/server.ts" />: `getCurrentUser`, `syncProfile`, `checkAccess`, `checkOwner`, `requireEditor`.
+- <CodeLink path="src/lib/auth/identity.ts" />: `identityFromUser` ve güvenlik yorumu.
+- <CodeLink path="src/lib/auth/owner.ts" />: `SITE_OWNER`'ın nasıl okunduğu ve `productionOwnerProblem`.
+- <CodeLink path="src/lib/auth/cookies.ts" /> ve <CodeLink path="src/lib/auth/session-hint.ts" />: oturum cookie seçenekleri ve işaretçi.
+- <CodeLink path="src/lib/auth/paths.ts" />: `safeNextPath`.
+- <CodeLink path="src/proxy.ts" />: `withFreshSession`, yenileme ve erken yönlendirme.
+- <CodeLink path="src/app/[locale]/admin/(gated)/layout.tsx" />: her admin sayfasının etrafındaki çerçeve.
+
+<TryIt>
+1. Kimlik testlerini çalıştır ve `user_metadata` ile ilgili olanı bul:
+
+   ```sh
+   npx vitest run tests/lib/auth/identity.test.ts tests/lib/auth/paths.test.ts --reporter=verbose
+   ```
+
+2. `src/app/[locale]/admin/(gated)/` içindeki `page.tsx` dosyasını (Overview) aç ve `requireEditor` çağrısını bul. İlk veri loader'ından önce geldiğini kontrol et.
+3. <CodeLink path="src/lib/auth/server.ts" /> içinde `syncProfile`'ı oku ve profili okumak başarısız olduğunda ne yaptığını bul. Neden yazmıyor?
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Projende kimlik doğrulama nasıl çalışıyor?">
+Yalnızca admin alanının hesapları var. Konsey üyeleri Supabase Auth üzerinden, OAuth code flow ile Discord ile giriş yapıyor: Supabase tek kullanımlık bir kodla benim callback route'uma geri yönlendiriyor, server bu kodu bir oturumla değiştiriyor ve oturum HttpOnly, Secure cookie'lerde saklanıyor. Server'da her istekte kullanıcıyı Supabase Auth'a soruyorum, rolünü bir profiles tablosundan okuyorum ve bir proxy, süresi dolmak üzere olan token'ları yalnızca admin yolları için yeniliyor. Herkese açık sitenin hiç girişi yok.
+</QA>
+
+<QA q="Yetkilendirmeyi nerede kontrol ediyorsun?">
+Dört yerde, çünkü her biri tek başına atlatılabilir. Proxy, çıkış yapmış istekleri render'dan önce yönlendiriyor. Her admin sayfası önce bir kapı fonksiyonu çağırıyor. Her admin veri loader'ı rolü yeniden kontrol ediyor. Ve her Server Action yeniden kontrol ediyor, çünkü bir action herkesin POST atabileceği bir endpoint. Next.js'te bir layout'un sayfalarını koruyamayacağını öğrendim: paralel render ediliyorlar, yani sayfa verisi layout'un kontrolü bitmeden gönderilebilir.
+</QA>
+
+<QA q="Bir kullanıcı, auth provider'daki kendi profil metadata'sını düzenleyebiliyor. Bu seni nasıl etkiler?">
+Kimliğin user metadata'dan değil de provider'ın doğrulanmış kimlik kaydından gelmesinin sebebi bu. Supabase, giriş yapmış bir kullanıcının user_metadata'yı yeniden yazmasına izin veriyor; yani oradan okunan bir kullanıcı adı birinin ön yetkilendirmesine ya da site sahibine uyacak şekilde değiştirilebilirdi. Discord id'sini ve kullanıcı adını yalnızca Supabase'in Discord'un cevabından doldurduğu identities dizisinden okuyorum, site sahibi de yeniden adlandırılamayan sayısal Discord id'siyle eşleştiriliyor.
+</QA>
+
+<QA q="Site sahibi neden veritabanı yerine bir ortam değişkeninde?">
+Uygulamanın içindeki hiçbir şey site sahibinin kim olduğunu değiştiremesin diye. Bir hata, geri yüklenmiş bir yedek ya da çalınmış bir yönetici hesabı satırları değiştirebilir, ama hosting ayarlarını değil. Site sahibinin yükseltmesi her istekte bu ayardan hesaplanıyor ve rol sütununa asla yazılmıyor; ayar tam olarak tek bir Discord kullanıcı id'si değilse de production build başarısız oluyor.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="Server-side auth" description="Supabase belgeleri: cookie'lerde oturumlar, kod değişimi ve token'ların neden bir proxy ya da middleware içinde yenilendiği." href="https://supabase.com/docs/guides/auth/server-side" />
+<LinkCard title="Login with Discord" description="Supabase belgeleri: Discord provider'ı nasıl kurulur." href="https://supabase.com/docs/guides/auth/social-login/auth-discord" />
+<LinkCard title="Data security" description="Next.js belgeleri: Server Action'ların neden herkese açık endpoint olduğu ve erişim kontrollerinin nereye konacağı." href="https://nextjs.org/docs/app/guides/data-security" />

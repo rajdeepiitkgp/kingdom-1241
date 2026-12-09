@@ -1,0 +1,120 @@
+---
+title: Kontrol katmanları
+description: Lint, tip kontrolü, birim testleri, mimari testleri, tarayıcı testleri, canlı kontrol ve elle yapılan liste; her birinin neyi yakaladığı ve neden yedi tane olduğu.
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: 5d6cf5a0d68f */}
+
+<OneMinute>
+Siteyi yedi katman kontrol eder; ucuz ve hızlıdan yavaş ve gerçeğe doğru. Linter ve tip denetleyicisi kodu çalıştırmadan okur. Birim testleri, sayfaların altındaki mantığı birkaç saniyede çalıştırır. Mimari testleri, kodun kendisiyle ilgili kuralları kontrol eder. Tarayıcı testleri gerçek bir build'i üç cihazda kullanır. Günlük bir canlı kontrol, yayındaki siteyi salt okunur şekilde açar. Kısa bir elle kontrol listesi, yalnızca gerçek bir telefonun ya da gerçek bir hesabın gösterebileceği şeyleri kapsar. Bir pull request merge edilmeden önce bunlardan beşinin geçmesi gerekir.
+</OneMinute>
+
+## Ucuzdan gerçeğe
+
+```mermaid
+flowchart TB
+  L["Lint · kodun biçimi<br/><i>saniyeler, kod çalışmaz</i>"]
+  T["Tip kontrolü · değerler tiplerine uyar<br/><i>saniyeler, kod çalışmaz</i>"]
+  U["Birim testleri · sayfaların altındaki mantık<br/><i>saniyeler, Node'da</i>"]
+  A["Mimari testleri · kodun kendisiyle ilgili kurallar<br/><i>birim testleriyle çalışır</i>"]
+  B["Tarayıcı testleri · derlenmiş site, üç cihazda<br/><i>dakikalar, gerçek tarayıcılar</i>"]
+  V["Canlı kontrol · yayındaki site, salt okunur<br/><i>her gün 06:30 UTC</i>"]
+  M["Elle liste · ses, wake lock, Discord girişi<br/><i>telefonlu bir insan</i>"]
+  L --> T --> U --> A --> B --> V --> M
+```
+
+Sıra önemlidir. Her katman, üstündekinden daha yavaştır ve bir oyuncunun gördüğüne daha yakındır; bu yüzden bir hata, onu yakalayabilecek en üstteki katmanda yakalanmalıdır. Tip denetleyicisinin saniyeler içinde yakaladığı bir yazım hatası asla bir tarayıcıya ihtiyaç duymaz.
+
+## Her katman neyi yakalar
+
+| Katman | Komut | Yakaladığı bir hata |
+| --- | --- | --- |
+| **Lint** | `npm run lint` | Bir effect içinde `setState`, kullanılmayan bir değişken, var olmayan ya da standart biçiminde yazılmamış bir Tailwind sınıfı. |
+| **Tip kontrolü** | `npm run typecheck` | Sayı beklenen yere metin vermek, bir değerin `null` olabileceğini unutmak, var olmayan bir arayüz metni anahtarı. |
+| **Birim testleri** | `npm run test` | Bir saniye kaymış bir ralli başlangıç saati, yanlış saatte biten bir hazırlık günü, hatalı bir değeri kabul eden bir form ayrıştırıcısı. |
+| **Mimari testleri** | `npm run test`'in parçası | Tarayıcıdan erişilebilir hale gelmiş yalnızca server'a ait kod, boş bir etiket gösterecek bir sayfa, testi olmayan bir şartname. |
+| **Tarayıcı testleri** | `npm run e2e` | Arapçada çöken bir sayfa, telefonda taşan bir düğme, birincinin değişikliğini görmeyen ikinci bir oyuncu. |
+| **Canlı kontrol** | E2E live workflow'u | Ana Sayfa'yı bozan bir deploy, cevap vermeyi bırakmış bir veritabanı. |
+| **Elle liste** | bir insan | Oyun öndeyken duyulmayan sesler, başarısız olan bir Discord girişi. |
+
+## Kodunu çalıştırmayan iki katman
+
+**Lint**, bir programın kaynak kodu okuyup bilinen kötü kalıpları araması demektir. Bu proje, Next.js ile gelen kurallarla (React'in kuralları dahil) ve Tailwind sınıfları için ek bir eklentiyle ESLint kullanır. Betik `eslint --max-warnings 0`'dır: bir uyarı çalıştırmayı başarısız kılar, böylece hiçbir şey "sonra düzeltiriz" diye birikmez.
+
+**Tip kontrolü**, TypeScript'in değerlerin kodun söz verdiği biçimlere uyduğunu kanıtlaması demektir. Betik `next typegen && tsc --noEmit`'tir: Next.js önce route'ların tiplerini yazar, sonra TypeScript derleyicisi her şeyi kontrol eder ve hiçbir çıktı yazmaz. `tsconfig.json` içinde `strict` açıktır, bu yüzden `null` olabilecek bir değer ele alınmak zorundadır.
+
+İkisi de **static analysis**'tir (statik analiz): hiçbir şey çalıştırmadan hata bulurlar, ilk sırada olmalarının nedeni de budur.
+
+## Test piramidi
+
+Bunun ders kitabındaki resmi **test pyramid**'dir (test piramidi): altta çok sayıda küçük ve hızlı test, üstte az sayıda yavaş ve geniş test. Bu yazıldığında projede 138 dosyada birkaç saniyede çalışan 957 birim testi ve her biri üç cihazda çalışıp dakikalar süren 61 tarayıcı testi vardı.
+
+Bu biçimin nedeni maliyettir. Bir birim testi, tek bir fonksiyonun adıyla ve yanlış bulduğu sayıyla başarısız olur. Bir tarayıcı testi "düğme görünmüyordu" diye başarısız olur ve birinin nedenini bulması gerekir. Bu yüzden kural şudur: mantık saf fonksiyonlara girer ve orada test edilir; tarayıcı test takımı, parçaların birbirine bağlandığını kontrol eder.
+
+<Aside type="note" title="Tepe neden boş değil">
+Bazı hatalar yalnızca bir tarayıcıda var olur: server'da UTC'de, tarayıcıda başka bir saat diliminde çizilen bir tarih, 390 px'te taşan bir yerleşim, kaybolan bir dokunuş. Bunları hiçbir birim testi bulamaz, bu yüzden piramidin tepesine ihtiyaç vardır.
+</Aside>
+
+## Ne zaman ne çalışır
+
+```mermaid
+flowchart TB
+  PR["Pull request ya da main'e push"] --> J1["Linux'ta job<br/>lint → tip kontrolü →<br/>birim testleri → build<br/>→ tarayıcı testleri:<br/>laptop + Android"]
+  PR --> J2["macOS'ta job<br/>build → tarayıcı testleri:<br/>iPhone"]
+  J1 --> OK["İkisi de yeşil: merge serbest"]
+  J2 --> OK
+  CL["Her gün 06:30 UTC"] --> LV["Yayındaki sitede canlı kontrol"]
+  BD["Bir savaş gününden önce"] --> MN["Elle liste"]
+  OK ~~~ CL
+  LV ~~~ BD
+```
+
+Push etmeden önce aynı beş komut yerelde çalışır: `npm run lint`, `npm run typecheck`, `npm run test`, `npm run build`, `npm run e2e`. Ardından GitHub Actions her pull request'te onları yeniden çalıştırır ve `main` yalnızca çalıştırması yeşil olan bir pull request'i kabul eder. Build de bir kontroldür: hiçbir anahtar olmadan çalıştırılır; bu da sitenin hâlâ derlendiğini ve paketle gelen başlangıç içeriğine düştüğünü kanıtlar.
+
+Her çalıştırma ayrıca bir rapor bırakır: çalıştırmanın özet sayfasında her testin yer aldığı bir tablo, başarısız bir testin başarısız satırında bir not ve başarısız bir tarayıcı testi için bir ekran görüntüsüyle onu adım adım yeniden oynatan bir trace; bunlar 14 gün saklanır.
+
+## Neden bir elle liste var
+
+Burada üç şey otomatikleştirilemez. Bir test tarayıcısının dinlenecek bir hoparlörü yoktur, bu yüzden "oyun öndeyken zil sesi duyuluyor" kulak ister. Konseyin girişi Discord üzerinden yapılır ve test server'ı tasarım gereği hiçbir anahtar olmadan çalışır. Yönetici formları da testlerin asla dokunmadığı bir veritabanına yazar. Bu kurallar her kural gibi bir ID ile (`MAN-01` vb.) yazılıdır ve her savaş gününden önce bir insan tarafından çalıştırılır. Yazılmış olan, hatırlanandan iyidir.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="package.json" />: `lint`, `typecheck`, `test` ve `e2e` betikleri.
+- <CodeLink path="eslint.config.mjs" />: linter'ın kuralları; kapatılan her kuralın yanında neden kapatıldığını söyleyen bir yorum.
+- <CodeLink path="vitest.config.mts" />: birim testlerinin ayarları, yaklaşık yirmi satır.
+- <CodeLink path="playwright.config.ts" />: tarayıcı testlerinin ayarları: cihazlar, saat dilimleri, boşaltılmış anahtarlar.
+- <CodeLink path=".github/workflows/ci.yml" />: her pull request'te çalışan iki job.
+- <CodeLink path="docs/QA.md" />: aynı katmanlar bir tablo olarak ve testlerin söz verdiği her kural.
+
+<TryIt>
+1. <CodeLink path=".github/workflows/ci.yml" /> dosyasını aç ve ilk job'ın adımlarını sırayla listele. Bir değişken adını yanlış yazsaydın ilk hangi adım başarısız olurdu?
+2. Deponun kökünden `npx vitest run tests/lib/time.test.ts --reporter=verbose` komutunu çalıştır. Ne kadar sürdüğüne dikkat et. Bu hız, piramidin tabanının bütün gerekçesidir.
+3. <CodeLink path="eslint.config.mjs" /> içinde, "Too broad" ile başlayan bir yorumla `"off"` yapılmış kuralı bul. Neyi yeniden yazacaktı?
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Projen nasıl test ediliyor?">
+Katmanlar halinde, en ucuzu önce. ESLint ve TypeScript derleyicisi kodu çalıştırmadan kontrol eder. Vitest'teki yaklaşık 950 birim testi, saf fonksiyonlarda yaşayan mantığı kapsar: zamanlamalar, takvimler, form ayrıştırıcıları. Birkaç mimari testi, kodun kendisiyle ilgili kuralları kontrol eder; örneğin hiçbir server modülünün bir client component'ten erişilebilir olmaması. Playwright bir production build'ini üç cihazda kullanır: bir dizüstü bilgisayar, bir Android telefon ve bir iPhone. Günlük salt okunur bir kontrol canlı siteyi açar ve kısa, yazılı bir liste gerçek bir telefon gerektirenleri kapsar. Son ikisi dışında hepsi her pull request'te çalışır ve main branch'i yalnızca yeşil bir çalıştırmayı kabul eder.
+</QA>
+
+<QA q="Test piramidi nedir ve ona uydun mu?">
+Altta çok sayıda hızlı, dar test, üstte az sayıda yavaş, geniş test. Evet: birkaç saniyede çalışan yaklaşık 950 birim testine karşı 61 tarayıcı testi. Mantığı saf fonksiyonlara koyarak bu biçimi bilerek korudum; böylece tarayıcı test takımının yalnızca bağlantıları ve yalnızca bir tarayıcıda var olan şeyleri kanıtlaması gerekiyor: hydration hataları, telefonda taşma ve iki cihazın birbirinin değişikliklerini görmesi gibi.
+</QA>
+
+<QA q="Lint çalıştırman neden uyarılarda başarısız oluyor?">
+Çünkü kimsenin düzeltmek zorunda olmadığı bir uyarı gürültüdür ve gürültü önemli olan tek uyarıyı gizler. `--max-warnings 0` ile liste her zaman boştur, bu yüzden yeni bir kayıt her zaman bir haberdir. Katılmadığım kurallar, yapılandırmada nedenini söyleyen bir yorumla kapatılır; bu, çıktılarını görmezden gelmekten daha dürüsttür.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="The practical test pyramid" description="Martin Fowler'ın sitesi: katmanların arkasındaki fikir, örneklerle." href="https://martinfowler.com/articles/practical-test-pyramid.html" />
+<LinkCard title="ESLint: core concepts" description="ESLint belgeleri: kural, eklenti ve yapılandırma nedir." href="https://eslint.org/docs/latest/use/core-concepts/" />

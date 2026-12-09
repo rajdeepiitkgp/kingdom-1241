@@ -1,0 +1,140 @@
+---
+title: Mimari testleri
+description: Kodun kendisiyle ilgili kuralları kontrol eden on test, her birinin arkasındaki gerçek hata ve bir testin hâlâ başarısız olabildiğini nasıl kanıtladığı.
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: 74ea47d9a4e6 */}
+
+<OneMinute>
+Bir mimari testi bir fonksiyonu çağırıp cevabını kontrol etmez. Kaynak dosyaları okur ve kodun nasıl bir araya getirildiğiyle ilgili bir kuralı kontrol eder: tarayıcıdan erişilebilen yalnızca server'a ait bir modül yok, her sayfa kullandığı arayüz metinlerini gönderiyor, her tur adımı var olan bir şeyi gösteriyor, her şartnamenin bir testi var. `tests/architecture/` içindeki on dosya birim testleriyle birlikte saniyeler içinde çalışır. Birkaçı, bir belgede yazılı bir kural bir zamanlar kimse fark etmeden çiğnendiği için var.
+</OneMinute>
+
+## Belgedeki kurala karşı testteki kural
+
+```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 200}}}%%
+flowchart LR
+  R1["Belgede kural:<br/>sanitiser'ı client component'te asla import etme"] --> F1["Biri unutur.<br/>Hiçbir şey kırılmaz.<br/>Ziyaretçi 79 KB fazla indirir"]
+  R2["Aynı kural bir test olarak"] --> F2["Biri unutur.<br/>Pull request kırmızıya döner<br/>ve import zincirini söyler"]
+```
+
+Ders kitabındaki adı **fitness function**'dır (uygunluk fonksiyonu): sistemin, tasarımının dayandığı bir özelliği hâlâ taşıdığını kontrol eden otomatik bir kontrol. Buradaki özellikler bir sayfayı bir kez çalıştırarak görülemez. Paketinde sanitiser olan bir sayfa, olmayanla tıpatıp aynı görünür.
+
+## On test
+
+| Test dosyası | Kural | Önlediği hata |
+| --- | --- | --- |
+| `client-boundary` | Bir `"use client"` dosyasından yalnızca server'a ait hiçbir modüle, server paketine ya da Node yerleşik modülüne erişilemez. | Server kodunu ya da gizli veritabanı anahtarına giden bir yolu her tarayıcıya göndermek. |
+| `page-strings` | Her herkese açık sayfa, kodunun erişebildiği arayüz metinlerini bildirir, fazlasını değil. | Anahtarı sayfaya gönderilmediği için boş görünen bir etiket. |
+| `tour-targets` | Her rehberli tur adımı kodda var olan bir işaretçiyi gösterir. | Bir turu sessizce kısaltan bir yeniden tasarım. |
+| `form-reset` | Saklanan bir değeri açılır listede düzenleyen bir form, bir transition içinde gönderilir. | Ekranda eski değerine geri dönen kaydedilmiş bir rol. |
+| `native-dialogs` | `src/` içinde hiçbir yerde tarayıcının `confirm()`, `alert()` ya da `prompt()`'u yok. | Tarayıcı kutusunu geç gösterdiği ya da hiç göstermediği için ölü görünen bir Delete düğmesi. |
+| `qa-coverage` | `docs/QA.md` içindeki her şartnamenin testi var ve her herkese açık sayfa tarayıcı test takımında. | Kimsenin kontrol etmediği bir söz. |
+| `guide-code-links` | Bu rehberin gösterdiği her dosya var. | Seni taşınmış bir dosyaya gönderen bir bölüm. |
+| `guide-translations` | Çevrilmiş her bölümün bir İngilizce aslı, aynı yapısı ve çevrildiği İngilizce metnin damgası var. | İngilizce bölümün artık söylemediğini hâlâ söyleyen bir çeviri. |
+| `query-lookups` | Bir sorgu parametresiyle (`?error=…`) seçilen bir bildirim `ownValue` ile aranır. | `?error=__proto__` ile bir sayfanın hata sayfasına dönmesi. |
+| `select-chevron` | Her açılır listede sitenin kendi oku var. | Tarayıcının okunun yuvarlak bir alanın tam kenarında, bozuk görünerek durması. |
+
+## Client sınırı, adım adım
+
+Next.js'te `"use client"` ile başlayan bir dosya tarayıcıda çalışır; import ettiği her şey ve *o* dosyaların import ettiği her şey de öyle. Küçük bir yardımcıdaki tek bir dikkatsiz import, büyük bir server kütüphanesini indirilenlerin içine çekebilir. Bu oldu: kurallar sayfası bir zamanlar HTML sanitiser'ını ve Markdown ayrıştırıcısını her ziyaretçiye gönderiyordu, sıkıştırılmış haliyle yaklaşık 79 KB.
+
+Test bu tür zincirleri, hangi dosyanın hangisini import ettiğinin haritası olan **import graph**'ı (import grafiği) gezerek bulur:
+
+```mermaid
+flowchart TB
+  S["use client ile başlayan her dosyayı bul"] --> Q["Birini al, import'larını oku"]
+  Q --> T{"Ne import ediliyor?"}
+  T -->|"import<br/>type"| SK["Atla: tipler<br/>derlemede<br/>kaybolur"]
+  T -->|"bir use<br/>server<br/>dosyası"| ST["Not al, izleme:<br/>tarayıcı kodu değil<br/>referans alır"]
+  SK ~~~ ST
+  T -->|"bir paket<br/>ya da Node<br/>yerleşiği"| CK["Yasak<br/>listeyle<br/>karşılaştır"]
+  T -->|"başka bir<br/>kaynak<br/>dosya"| FW["Listeyle<br/>karşılaştır,<br/>sonra import'larını<br/>da izle"]
+  FW --> Q
+  CK --> R["Eşleşme: başarısız,<br/>bütün zinciri<br/>yazdır"]
+```
+
+Yasak listede projenin kendi modüllerinden yaklaşık elli tane (sanitiser, iki veritabanı client'ı, giriş kodu, veri loader'ları, çeviri pipeline'ı, store'lar) ve `sanitize-html`, `@supabase/supabase-js` ve `next/headers` gibi dokuz paket var; artı Node'a yerleşik her modül.
+
+Bir hata, yasak modüle ulaşan yolu oklarla birleştirilmiş olarak yazdırır; örneğin `components/x/Widget.tsx → lib/x/helper.ts → lib/html.ts`. Hangi import'u kesmen gerektiğini hemen görürsün.
+
+<Aside type="caution" title="Liste elle tutulur">
+Yeni bir yalnızca-server modülü, ancak `SERVER_ONLY`'ye eklendiğinde korunur. Test en azından ters yönü kontrol edebilir: listelenen her modül hâlâ var olmalıdır, böylece yeniden adlandırılmış bir dosya korumanın dışına sessizce düşemez.
+</Aside>
+
+## Sayfa metinleri
+
+Her herkese açık sayfa, `kvk` ya da `tour.kvk` gibi anahtar önekleri listeleyerek tarayıcıya arayüz metinlerinin yalnızca kullandığı dilimini gönderir. Bu sayfaları küçük tutar, ama bir tuzak yaratır: listesinde `sync` olmayan bir sayfaya `sync.*` anahtarı kullanan bir component eklersen etiket boş kalır. Hata yok, çökme yok.
+
+Test her sayfanın import'larını aynı şekilde gezer, erişilebilen kodun andığı her metin anahtarını toplar (düz anahtarlar, sabit önekleriyle şablon anahtarları, tur adımları ve alıntıladıkları düğme adları) ve sayfanın listesiyle karşılaştırır. Eksik bir anahtarda *ve* hiçbir şeyi kapsamayan bir önekte başarısız olur, böylece listeler ancak tam doğru olabilir. Hata mesajı yapıştırılacak listeyi yazdırır. Hikâyenin tamamı [arayüz metinleri bölümünde](/kingdom-1241/tr/languages/interface-strings/).
+
+## Tur hedefleri
+
+Bir tur adımı, sayfadaki bir `data-tour="…"` işaretçisinin adını verir. İşaretçi çizilmediğinde adım dışarıda bırakılır; bu bir özelliktir: tek bir tur birkaç role uyar. Bedeli, silinen bir işaretçinin de adımını sessizce yok etmesidir. Bu yüzden test, kaynaktaki her işaretçiyi bir düzenli ifadeyle (regular expression) toplar ve her adımın hedefinin bunların arasında olduğunu kontrol eder. Ayrıca tur id'lerinin benzersiz olduğunu ve oyunculara yönelik her adımın metninin elle yazılmış beş dilin hepsinde bulunduğunu kontrol eder.
+
+## Form sıfırlama
+
+Bir formun Server Action'ından sonra React formu sayfanın çizildiği değerlere sıfırlar ve Chromium bir açılır listeyi eski değerinde bırakır. Kullanıcılar sayfasında "Role updated." bir zamanlar yeniden yüklenene kadar eski rolün yanında duruyordu. Çözüm, bu tür formları bir transition içinde göndermektir ([bir form gönderimi](/kingdom-1241/tr/one-request/a-form-submit/) bunu açıklar).
+
+Test her `.tsx` dosyasını, `action`'ı olan, `defaultValue`'su veriden gelen bir açılır listesi bulunan ve ne `onSubmit`'i ne de `key`'i olan bir `<form>` için tarar. Bu tam bir ayrıştırıcı değil, bir metin taramasıdır: basit, hızlı ve tek bir kesin kalıp için yeterince iyi.
+
+## Bir test başarısız olabildiğini kanıtlamalıdır
+
+Düzenli ifadelerden kurulmuş bir tarama aracının tehlikeli bir başarısızlık biçimi vardır: hiçbir şey okumadığı için hiçbir şey bulmaz ve sonsuza dek yeşil raporlar. Bu dosyaların çoğu buna karşı testin testiyle korunur:
+
+```ts
+it("recognises the pattern (so a green run means something)", () => {
+  const broken = `<form action={action} className="x"><select name="role" defaultValue={role}></select></form>`;
+  expect(formsThatResetDropdowns(broken)).toHaveLength(1);
+  expect(formsThatResetDropdowns(broken.replace("<form action={action}", "<form action={action} key={version}"))).toEqual([]);
+});
+```
+
+Tarama aracına bilinen kötü bir form verir ve bir bulgu bekler, sonra düzeltilmiş bir form verir ve hiç bulgu beklemez. Client sınırı testi de her import biçimini içeren uydurma bir dosyayla aynısını yapar ve ayrıca ondan fazla client dosyası bulduğunu, bilinen birinin de aralarında olduğunu kontrol eder. Böylece boş bir sonuç asla "her şey temiz" diye geçemez.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="tests/architecture/" />: on dosya. Her biri kendi hikâyesini anlatan bir yorumla başlar.
+- <CodeLink path="tests/architecture/client-boundary.test.ts" />: import grafiğinin gezilmesi ve `SERVER_ONLY` listesi.
+- <CodeLink path="tests/architecture/page-strings.test.ts" />: bir sayfanın hangi anahtarlara erişebildiği, bildirdiği dilime karşı.
+- <CodeLink path="tests/architecture/tour-targets.test.ts" />: tur adımlarına karşı işaretçiler, yaklaşık kırk satır.
+- <CodeLink path="tests/architecture/form-reset.test.ts" />: form tarama aracı ve tarama aracının testi.
+- <CodeLink path="tests/architecture/qa-coverage.test.ts" />: testlere karşı şartnameler, bir sonraki bölümde açıklanıyor.
+- <CodeLink path="tests/architecture/guide-code-links.test.ts" />: bu rehberin kendi bağlantılarının kontrolü.
+
+<TryIt>
+1. Deponun kökünden `npx vitest run tests/architecture --reporter=verbose` komutunu çalıştır. Bir sayfanın yoluyla başlayan satırları say: bu, bir döngüde üretilmiş, herkese açık sayfa başına bir testtir.
+2. <CodeLink path="tests/architecture/client-boundary.test.ts" /> dosyasını aç ve başlığında "so a green run means something" geçen testi bul. Uydurma dosyasının hangi satırı sonuçta *görünmemelidir* ve neden?
+3. <CodeLink path="src/components/layout/NavLinks.tsx" /> dosyasını aç ve `site-nav` ara. İki öğe aynı işaretçiyi taşır: üst bilginin menüsü ve telefonun alt çubuğu. Bir anda yalnızca biri çizilir. Hangisi çizilirse çizilsin, işaretçinin kaynakta bir yerde var olması test için neden yeterlidir?
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Mimari testi nedir? Projenden bir örnek ver.">
+Bir fonksiyonun çıktısı yerine kod tabanının yapısal bir kuralını kontrol eden bir test. Benimki client component olarak işaretlenmiş her dosyadan başlar, import'ları breadth-first takip eder ve HTML sanitiser'ı ya da gizli anahtarı tutan veritabanı client'ı gibi yalnızca-server listesindeki bir modüle ulaşırsa başarısız olur. Başarısızlıkta import zincirini yazdırır. Var olmasının nedeni, kuralın bir zamanlar kazara çiğnenmiş olması: bir sayfa her ziyaretçiye yaklaşık 79 KB sanitiser ve Markdown ayrıştırıcısı gönderiyordu ve ekranda hiçbir şey yanlış görünmüyordu.
+</QA>
+
+<QA q="Bu tür kurallar için neden code review'a güvenmiyorsun?">
+Review, inceleyenin o an hatırladığını, diff'in gösterdiği satırlarda yakalar. Üç dosya derinliğindeki bir import zinciri diff'te yoktur. Bir test her pull request'te her dosyayı kontrol eder, asla yorulmaz ve hata mesajında bir sonraki kişiye kuralın neden var olduğunu söyler. Kuralı yine de yazarım, ama belge açıklar, test uygular.
+</QA>
+
+<QA q="Böyle bir tarama aracının bozuk olduğu için geçmediğini nereden biliyorsun?">
+Tarama aracının kendisini test ederim. Dosyaların çoğunda, ona kötü kalıbı içeren küçük, uydurma bir girdi veren ve tam olarak bir bulgu bekleyen, sonra düzeltilmiş girdiyi verip hiç bulgu beklemeyen bir durum var. Ayrıca makul sayıda gerçek dosya bulduğunu ve bilinen birinin aralarında olduğunu da doğrularım. Bu olmasa, bir refactor'dan sonra eşleşmeyi bırakan bir düzenli ifade sonsuza dek sıfır sorun raporlardı.
+</QA>
+
+<QA q="Bu yaklaşımın sınırları neler?">
+Tarama araçları metni gerçek bir ayrıştırıcıyla değil, düzenli ifadelerle okur; bu yüzden bir import'u ya da formu alışılmadık biçimde yazmak gözden kaçabilir. Yasak modül listesi de elle tutulur. İkisini de kabul ettim: kontrollerin her biri yaklaşık elli ile iki yüz satır arasında, ek bağımlılık gerektirmiyor ve birim testleriyle saniyeler içinde çalışıyor. Bilinen alternatif `server-only` paketidir; onu import eden bir modül client'a düştüğünde build'i başarısız kılar. Bu her modülde bir işaret gerektirir; benim testim tek bir yerde tek bir liste tutar ve ayrıca üçüncü taraf paketleri ve Node yerleşik modüllerini de kapsar.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="Server and Client Components" description="Next.js belgeleri. “Preventing environment poisoning” kısmını oku: aynı problem ve server-only paketi." href="https://nextjs.org/docs/app/getting-started/server-and-client-components" />
+<LinkCard title="Fitness functions" description="Thoughtworks'ün mimari fitness function'larına dair kısa tanımı." href="https://www.thoughtworks.com/radar/techniques/architectural-fitness-function" />

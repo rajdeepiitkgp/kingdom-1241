@@ -1,0 +1,139 @@
+---
+title: Text nobody should trust
+description: What cross-site scripting is, how formatted text is cleaned with an allow-list on the way in and again on the way out, and why images may only come from the site's own storage.
+sidebar:
+  order: 5
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+<OneMinute>
+Announcements, rules, guides and the battle-page intros are formatted text. Moderators write Markdown; the site turns it into HTML and stores both. HTML that reaches a browser can carry a script, which is the attack called cross-site scripting (XSS). So every piece of rich text passes a sanitiser with an allow-list: a fixed set of tags, attributes and link types, one single CSS class, and images only from the site's own storage. It runs when the text is written and again each time it is rendered, because the database is not trusted either. The sanitiser stays on the server; browser components receive the cleaned string.
+</OneMinute>
+
+## The path of a text
+
+```mermaid
+flowchart TB
+  M["Moderator types Markdown"]
+  MH["markdownToHtml<br/>Markdown → HTML → sanitise"]
+  DB[("Database<br/>Markdown source + HTML")]
+  TR["Translation pipeline<br/>sanitises each translation"]
+  PR["prepareRichText<br/>sanitise again · wrap tables · link images"]
+  SH["SanitizedHtml<br/>puts the string in the page"]
+  M --> MH --> DB
+  DB --> TR --> DB
+  DB --> PR --> SH
+```
+
+## What XSS is
+
+**Cross-site scripting (XSS)** means getting a website to run script that an attacker wrote. If a page inserts stored text as HTML and the text contains `<script>`, or an image with an `onerror` attribute, or a link whose address starts with `javascript:`, the visitor's browser runs it as if the site had written it. That script can read whatever the page can read and act as the visitor.
+
+React protects against this by default: text placed in a component is **escaped**, so `<b>` shows as the characters `<b>`. That is how player-written text is shown everywhere on the site (feedback answers, chat messages, names). Formatted text is the exception. It has to be inserted as real HTML, through React's deliberately scary-sounding `dangerouslySetInnerHTML`, and that is where cleaning is needed.
+
+<Aside type="note" title="But only moderators write it?">
+Mostly. The same columns are also written by an AI model (the translations), by the seed script and by a restore from backup, and a moderator can paste anything from Discord or a web page. "Who wrote it" is not a property the page can check when it renders. So the rule in the code is: never trust what is in the database.
+</Aside>
+
+## Allow-list, not block-list
+
+There are two ways to clean HTML. A **block-list** removes what is known to be dangerous, and fails on the trick nobody thought of. An **allow-list** keeps only what is known to be harmless and drops everything else. `sanitizeRichText` in `src/lib/html.ts` is an allow-list, built on the `sanitize-html` package:
+
+| What | Allowed |
+| --- | --- |
+| Tags | Paragraphs, headings `h2` to `h4`, bold, italic and similar, quotes, lists, links, images, tables, `span`, `div` |
+| Attributes | A short list per tag: `href` on links, `src` and `alt` on images, `colspan` on cells, `dir` and `lang` anywhere. No `style`, no `onclick` |
+| Link types | `http`, `https`, `mailto`. A `javascript:` link loses its address |
+| Classes | Exactly one: `danger` on a quote |
+| Images | `https` only, and only from the site's own storage or the site itself |
+
+A few tags are rewritten instead of dropped. `h1` becomes `h2`, because the page title is the only top heading and a "# Heading" pasted from Discord shouldn't compete with it. Every link gets `rel="noopener noreferrer"`, and outside links open in a new tab.
+
+## The one allowed class
+
+A class name is a hook into the site's stylesheet. If texts could carry any class, a text could dress itself up as a button or hide parts of the page. So classes are stripped, with one exception: the red danger box. A moderator writes a quote that starts with `> [!DANGER]`; `markDangerBoxes` turns it into a quote with the class `danger`; the sanitiser's list says a `blockquote` may carry `danger` and nothing else. A test checks that the class survives there and nowhere else.
+
+## Images: our own storage only
+
+An image address in a text is a request every reader's browser makes. An image hosted elsewhere tells that host who reads the page and when, and the code's comment names a second, practical reason: Discord's attachment links expire after a day. So `allowedImage` accepts two kinds of address: a path on the site itself, and a file in the site's own Supabase Storage bucket, recognised by `imagePathFromUrl`:
+
+```ts
+function allowedImage(src: string | undefined): boolean {
+  if (!src) return false;
+  // Our own path. `//host/…` and `/\host/…` both resolve to another host in a browser, and a browser drops tabs and line
+  // breaks from an address before it reads it (`/<tab>/host/…` is `//host/…`), so a path holds no backslash, space or
+  // control character at all.
+  if (/^\/(?!\/)[^\\\u0000-\u0020\u007F]*$/.test(src)) return true;
+  return imagePathFromUrl(src, supabaseUrl()) !== null;
+}
+```
+
+The comment in the middle is the kind of detail that makes sanitising hard: `//example.com/x.png` looks like a local path and isn't, and neither does a path with a tab in it, because browsers remove tabs and line breaks from an address before they resolve it. A review found that second case in November 2026; the pattern now refuses any backslash, space or control character. The editor's form refuses foreign images up front (`foreignImages`) with a message, so a moderator isn't surprised by a picture that silently vanishes. How images get into the storage is in [The Markdown editor and images](/kingdom-1241/en/admin/the-markdown-editor-and-images/).
+
+## Twice: on write and on render
+
+**On write**, `markdownToHtml` converts the Markdown and sanitises the result before it is stored. The translation pipeline sanitises every translated HTML field before writing it back.
+
+**On render**, `prepareRichText` sanitises again, then wraps tables so they scroll sideways on a phone and links each image to its full size.
+
+Cleaning twice is **defence in depth**. The write-time pass keeps the database clean. The render-time pass covers every way a row could have changed without passing through the editor, and it means a sanitiser rule tightened today protects texts stored last year.
+
+## Markdown next to HTML
+
+Each text is stored twice: the Markdown the moderator typed (`body_source`) and the HTML players see (`body`). The Markdown is what the editor opens again, so a moderator edits what they wrote, not generated HTML. The HTML is what the pipeline translates and the page shows. For a row that has only HTML (the starter content, a machine translation), `htmlToMarkdown` converts it back; a test runs every starter text Markdown → HTML → Markdown → HTML and expects the same HTML.
+
+## The sanitiser never goes to the browser
+
+Sanitising needs an HTML parser, and the Markdown step a Markdown parser. Together they are a large download. So there are two components with a strict split:
+
+- **`RichText`** is for Server Components. It calls `prepareRichText` and renders the result.
+- **`SanitizedHtml`** is the only piece a Client Component may use. It imports no sanitiser. It takes a string that the server already cleaned and inserts it.
+
+A Client Component that shows rich text gets the prepared string as a prop from its server parent. The rules page does this, and sends only the visitor's language. The boundary test from [Row Level Security and the two keys](/kingdom-1241/en/data-and-security/rls-and-keys/) lists `lib/html.ts`, `sanitize-html` and `marked` as server-only, so importing `RichText` into a client file fails the test run.
+
+## Where to look in the code
+
+- <CodeLink path="src/lib/html.ts" />: `sanitizeRichText`, `markdownToHtml`, `markDangerBoxes`, `linkImages`.
+- <CodeLink path="src/components/content/RichText.tsx" />: `RichText` and `prepareRichText`.
+- <CodeLink path="src/components/content/SanitizedHtml.tsx" />: where prepared rich text is inserted as HTML.
+- <CodeLink path="src/lib/content/images.ts" />: `imagePathFromUrl` and `foreignImages`.
+- <CodeLink path="src/lib/content/html-to-markdown.ts" />: stored HTML back to Markdown for the editor.
+- <CodeLink path="tests/lib/html.test.ts" />: attacks and what is left of them.
+
+<TryIt>
+Run the sanitiser's tests, then open the file and read the first one: it feeds in a script tag, an event handler and a `javascript:` link.
+
+```sh
+npx vitest run tests/lib/html.test.ts --reporter=verbose
+```
+
+Then, in <CodeLink path="src/lib/html.ts" />, look at `ALLOWED_TAGS`. Is `iframe` on it? `button`? `style`? What would happen to a text that contained one?
+</TryIt>
+
+## Interview questions
+
+<QA q="What is XSS and how does your site prevent it?">
+Cross-site scripting is when an attacker gets a site to run their script in another visitor's browser, usually by storing HTML that the site later inserts into a page. Plain text is safe in React because it's escaped. For formatted text I use an allow-list sanitiser: a fixed set of tags and attributes, only http, https and mailto links, one permitted class, and images only from our own storage. It runs when the text is saved and again every time it's rendered.
+</QA>
+
+<QA q="Why sanitise on render if you already sanitise on write?">
+Because the write path isn't the only way data gets into a database. Translations come from an AI model, there's a seed script, a restore from backup, and someone could edit a row by hand. The render-time pass doesn't care how the row got there. It also means that if I tighten the rules later, old content is covered immediately without a migration.
+</QA>
+
+<QA q="Why an allow-list rather than removing dangerous tags?">
+A block-list has to anticipate every attack: script tags, event handler attributes, javascript: and data: addresses, and whatever browsers add next. An allow-list only has to describe what a guide legitimately needs, and everything else is dropped by default. It fails safe: a new kind of attack is, by default, not on the list.
+</QA>
+
+<QA q="Why can't editors embed images from other sites?">
+Two reasons. Privacy: an image on another host is a request from every reader to that host, which reveals who reads the page. And reliability: links from chat apps expire. So images are uploaded into the site's own storage, and the sanitiser drops any image whose address isn't our bucket or a path on the site. It even handles addresses like two slashes followed by a host, which look local but aren't.
+</QA>
+
+## Read more
+
+<LinkCard title="Cross-site scripting (XSS)" description="MDN: how the attack works and the standard defences, including sanitising and output encoding." href="https://developer.mozilla.org/en-US/docs/Web/Security/Attacks/XSS" />
+<LinkCard title="dangerouslySetInnerHTML" description="React docs, section “Dangerously setting the inner HTML”: why the name is a warning." href="https://react.dev/reference/react-dom/components/common#dangerously-setting-the-inner-html" />

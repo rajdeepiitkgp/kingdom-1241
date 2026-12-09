@@ -1,0 +1,144 @@
+---
+title: "Rally Sync: odalar ve kimin neyi yapabileceği"
+description: Oda kodları, hash'lenmiş şifreler, şifreyle birlikte ölen davet bağlantıları, her tarayıcıya bir cookie ve süren bir ralliyi değişmeden tutan kurallar.
+sidebar:
+  order: 13
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: 5f18b4651edd */}
+
+<OneMinute>
+Bir moderatör oda açar; herkes onu 6 karakterlik koduyla ve şifresiyle ya da bir davet bağlantısıyla açar. Şifre yalnızca bir scrypt hash'i olarak saklanır. Davet anahtarı, odanın ve o hash'in bir HMAC'idir; yani yeni bir şifre bütün eski bağlantıları öldürür. İçeri giren her tarayıcı, kendi imzalı cookie'si olan bir "instance" olur; böylece koordinatör bir tarayıcıyı diğerlerine dokunmadan çıkarabilir. Koordinatör ve her lider, tarayıcısında rastgele bir token tutar; veritabanında yalnızca onun sha256'sı vardır. Ve süren bir rallinin altında hiçbir şey değişmez: geri sayımın ortasında katılan, geri dönen ya da yürüyüşünü düzenleyen bir lider bir sonrakini bekler, Re-sync de ikinci bir dokunuş ister.
+</OneMinute>
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor P as Oyuncu
+  participant S as Site
+  participant DB as Veritabanı
+  P->>S: kod + şifre
+  S->>DB: odayı oku
+  S->>DB: bu denemeyi say
+  S->>S: scrypt, karşılaştır
+  S->>DB: instance ekle
+  S-->>P: instance'ı adlandıran cookie
+  P->>S: lider olarak katıl
+  S-->>P: lider token'ı, tarayıcıda
+```
+
+## Yüksek sesle okunabilen bir kod
+
+Oda kodları 31 karakterlik bir alfabeden altı karakterdir: büyük harfler ve rakamlar, **0, O, 1, I ve L olmadan**, çünkü kodlar sesli sohbette okunur. Bu da 31⁶, yani yaklaşık 887 milyon kod eder.
+
+`randomRoomCode` her karakteri rastgele bir bayttan seçer. Bir baytın 256 değeri vardır ve 256, 31'in katı değildir; bu yüzden `byte % 31` ilk 8 harfi biraz daha olası kılardı. Kod bu nedenle 248 ve üzerindeki baytları atar ve yeniden çeker. Bu, **rejection sampling** (reddetme örneklemesi), "modulo bias"ın standart çaresidir.
+
+## Dört gizli bilgi, dört teknik
+
+| Gizli bilgi | Nerede durur | Nasıl saklanır ya da üretilir | Fikir |
+| --- | --- | --- | --- |
+| Oda şifresi | Oyuncuların kafası, oyun sohbeti | Rastgele 16 baytlık salt ile scrypt hash'i | Yavaş bir fonksiyonla şifre hash'leme |
+| Davet anahtarı (bağlantıdaki `#k=`) | Bağlantı | HMAC(oda id'si + şifre hash'i) değerinin ilk 16 baytı | HMAC: yalnızca server üretebilir |
+| Oda cookie'si | Tarayıcı, HttpOnly | `<instance id>.<HMAC of room + instance>` | İmzalı bir oturum |
+| Koordinatör ve lider token'ları | Tarayıcının localStorage'ı | 24 rastgele bayt; veritabanında sha256'sı | Capability token'ları |
+
+**Şifre** scrypt'ten geçer; bu, bilerek yavaş ve çok bellek tüketen bir hash fonksiyonudur (`N: 16384, r: 8, p: 1`). sha256 gibi normal bir hash mikrosaniyeler sürer, yani çalınmış bir tablo saniyede milyarlarca denemeyle tahmin edilebilirdi; yavaş bir fonksiyon her tahmini pahalı kılar. Salt, aynı şifreye sahip iki odanın farklı hash'ler saklamasını sağlar. Karşılaştırma `timingSafeEqual` ile yapılır; ilk bayt da farklı olsa son bayt da, aynı süreyi alır.
+
+**Davet anahtarı** hiç saklanmaz. Server onu oda id'sinden ve güncel şifre hash'inden yeniden hesaplar:
+
+```ts
+export function inviteKey(roomId: string, passwordHash: string, secret = kvkSessionSecret()): string {
+  return sign("rally-sync-invite", roomId, passwordHash, secret).subarray(0, 16).toString("base64url");
+}
+```
+
+Şifreyi değiştir, hash değişir, böylece bütün eski bağlantılar artık eşleşmez. İptal edilecek bir bağlantı listesi yok. Anahtar, URL'nin `#fragment` kısmında durur; tarayıcılar bu kısmı server'a asla göndermez, yani istek log'larına girmez.
+
+**Token'lar** rastgeledir, yani tahmin edilecek bir şey ve yavaş bir hash için bir neden yoktur: sha256 yeterlidir. Token'ı elinde tutmak iznin *kendisidir* (bir "capability"): koordinatör bağlantısına sahip olan, koordinatördür. Bir veritabanı sızıntısı yalnızca hash'leri gösterir.
+
+<Aside type="note" title="Bu neye karşı korur">
+`access.ts` içindeki yorum bunu açıkça söyler: savaş planı kilitleri gibi bu da diğer krallıkları dışarıda tutar; hesap güvenliği değildir. Yanlış şifreler ve yanlış kodlar, [kilitli sayfalardaki](/kingdom-1241/tr/data-and-security/locked-pages/) gibi adres başına aynı şekilde kısılır ve her deneme kontrol edilmeden *önce* sayılır; böylece paralel istekler kilitlemenin önüne geçemez.
+</Aside>
+
+## Her tarayıcı bir instance'tır
+
+İlk başta cookie, odanın ve şifre hash'inin bir HMAC'iydi. Bunun bir kusuru vardı: şifreyi değiştirmek, savaşın ortasında herkesi dışarı atıyordu. Migration 0014'ten beri doğru bir şifre `rally_sync_instances` tablosuna bir satır ekler ve cookie o satırı adlandırır. Satır var olduğu sürece cookie geçerlidir.
+
+- Şifre değişikliği içerideki herkesi tutar. Yeni gelenler ve eski bağlantılar yenisine ihtiyaç duyar.
+- Koordinatör bir tarayıcıyı ya da kendisi dışındaki herkesi, satırları silerek çıkarır. Çıkarılan bir tarayıcı şifreye yeniden ihtiyaç duyar; bu yüzden çıkarmak genellikle yeni bir şifreyle birlikte gelir.
+- Bir oyuncu iki tarayıcı çalıştırabilir, her birinin kendi lideri olur.
+
+Her Server Action odayı yeniden açar, cookie'yi ve gerektiği yerde token'ı kontrol eder. Server Action'lar herkes tarafından doğrudan çağrılabilir, bu yüzden kontrol asla sayfanın düğmeleri değildir.
+
+## Süren bir rallinin altında hiçbir şey değişmez
+
+Vuruş saati ayarlıyken ve hâlâ ilerideyken bir ralli **sürüyordur**. Bu süre boyunca her lider bir geri sayımı izler ve kayan bir başlangıç vuruşu mahveder. Bu yüzden her liderin bir durumu vardır:
+
+```mermaid
+stateDiagram-v2
+  [*] --> active: katılır, ralli yok
+  [*] --> next: ralli sırasında katılır
+  next --> active: sonraki ralli başlar
+  active --> inactive: ara verir, hemen
+  next --> inactive: ara verir, hemen
+  inactive --> active: döner, ralli yok
+  inactive --> next: ralli sırasında döner
+```
+
+Yalnızca `active` liderlerin başlangıç saati vardır. Aynı fikirden üç kural çıkar:
+
+- **Ara vermek hemen uygulanır**, çünkü kimsenin saatini kaydırmaz.
+- **Bir liderin kendi yeni yürüyüş süresi**, süren bir rallideyken `next_march_seconds` içinde **bekler**. Koordinatörün düzenlemesi hemen uygulanır: o sorumludur ve Re-sync yapabilir.
+- **Ralli sayacı**, bir ralli sürerken **değişemez** (hata `running`): her başlangıç vuruş − sayaç − yürüyüştür, yani hepsi kayardı.
+
+"Sonraki ralli başlar" koordinatör bir vuruş saati ayarladığında ya da temizlediğinde olur, ayrıca vuruş geçtikten sonra odanın her okunuşunda. Bu ikinci durum önemlidir: sonraki ralliyi hiçbir şeye basmadan sohbette duyuran bir koordinatör, kimseyi `next` üzerinde takılı bırakmaz.
+
+## İki dokunuşlu Re-sync
+
+Re-sync, her liderin altındaki vuruş saatini değiştirir. Bir ralli sürerken ilk dokunuş yalnızca düğmeyi kurar ve yeni saati gösterir; 4 saniye içindeki ikinci bir dokunuş (`RESYNC_CONFIRM_MS`) onu gönderir. Telefonda kaçan bir başparmak geri sayımı mahvedemez. Süren bir ralli yokken tek dokunuş yeterlidir.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="src/lib/rally-sync/room.ts" />: kod alfabesi, `joinStatus`, `statusAfter`, `leaderEdit`, `nextRallyPatch`. Saf (pure).
+- <CodeLink path="src/lib/rally-sync/access.ts" />: scrypt, HMAC'ler, token'lar. En üstteki yorum bu bölümün özetidir.
+- <CodeLink path="src/lib/rally-sync/session.ts" />: `findOpenRoom`, `roomAccess` (cookie'den instance'a), `roomState`.
+- <CodeLink path="src/lib/rally-sync/actions.ts" />: bir odanın bütün Server Action'ları; `coordinate`, koordinatörün işlemleri üzerinde tek büyük bir switch'tir.
+- <CodeLink path="src/lib/admin/rally-sync-actions.ts" />: moderatörler için `createRallyRoom`.
+- <CodeLink path="src/lib/rally-sync/device.ts" />: tarayıcının hatırladıkları (token'lar, ad, yürüyüş süresi), tek bir localStorage girdisinde.
+- <CodeLink path="supabase/migrations/0014_rally_sync_instances.sql" />: instance tablosu.
+- <CodeLink path="src/lib/rally-sync/memory-store.ts" />: yerel inceleme için bellek içi yedek, demo odalarıyla.
+
+<TryIt>
+1. `npx vitest run tests/lib/rally-sync/access.test.ts --reporter=verbose` komutunu çalıştır. "makes an invite key that differs from the cookie and dies with the password" testini bul ve iddiayı nasıl kanıtladığını oku.
+2. <CodeLink path="src/lib/rally-sync/room.ts" /> dosyasını aç ve `leaderEdit` fonksiyonunu oku. Sonra `tests/lib/rally-sync/room.test.ts` dosyasını aç ve yenisi beklerken bir liderin mevcut yürüyüş süresini yeniden yazdığı durumu bul. Bekleyen değere ne olur?
+3. <CodeLink path="src/lib/rally-sync/memory-store.ts" /> dosyasını aç ve en üstteki yorumu oku: demo oda `TEST23`'ü, şifresini ve koordinatör bağlantısını adlandırır. O bağlantının hangi kısmı seni koordinatör yapar?
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Ortak bir oda şifresini nasıl saklarsın?">
+Rastgele 16 baytlık salt ile bir scrypt hash'i olarak, şifrenin kendisini asla. scrypt bilerek yavaş ve bellek açısından zordur (memory-hard); böylece sızan bir tablo, düz bir sha256'nın hızında kaba kuvvetle kırılamaz. Parametreler hash dizgesinin kendisinde saklanır, yani eski odaları bozmadan onları ileride yükseltebilirim; karşılaştırma da sabit sürelidir.
+</QA>
+
+<QA q="Şifre değiştiğinde davet bağlantıları nasıl iptal edilir?">
+Kendi kendilerini iptal ederler. Bağlantıdaki anahtar, oda id'si ve güncel şifre hash'i üzerinden, server'ın bir gizli anahtarıyla hesaplanan ve asla saklanmayan bir HMAC'tir. Yeni şifre yeni hash demektir, yani eski anahtar artık eşleşmez. Anahtarı ayrıca URL fragment'ına koydum; tarayıcı bunu server'a göndermez, böylece hiçbir log'a düşmez.
+</QA>
+
+<QA q="Şifreler neden scrypt ile, token'lar ise sha256 ile hash'leniyor?">
+Bir saldırganın neyi tahmin edebileceğinden dolayı. Şifre kısa ve insan yapımıdır, bu yüzden hash yavaş olmalıdır. Token 24 rastgele bayttır: tahmin edilecek bir şey yoktur, hızlı bir hash yeterlidir ve her eylemde kontrol edildiği için hız önemlidir. Yalnızca hash'i saklamak, bir veritabanı sızıntısının koordinatör yetkisi dağıtmaması demektir.
+</QA>
+
+<QA q="Bir lider geri sayımın ortasında yürüyüş süresini değiştirirse ne olur?">
+Görünürde hiçbir şey, bilerek. Bir ralli sürerken yeni değeri ayrı bir sütunda bekler ve sonraki ralli başladığında devreye girer. Katılmak ya da geri dönmek için de aynısı geçerli: bir sonraki vuruş saatinden itibaren içeridesin. Hemen uygulanan tek değişiklik ara vermektir, çünkü kimseyi kaydırmaz. Kurallar tek bir saf fonksiyondur, `leaderEdit`, her durum için bir testle.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="crypto.scrypt" description="Node.js belgeleri: burada kullanılan fonksiyon; N, r ve p'nin ne anlama geldiğiyle birlikte." href="https://nodejs.org/api/crypto.html#cryptoscryptpassword-salt-keylen-options-callback" />
+<LinkCard title="Password Storage Cheat Sheet" description="OWASP: şifrelerin neden yavaş, salt'lı bir hash'e ihtiyaç duyduğu." href="https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html" />

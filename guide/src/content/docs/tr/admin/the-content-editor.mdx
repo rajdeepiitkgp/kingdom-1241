@@ -1,0 +1,154 @@
+---
+title: İçerik editörü
+description: Moderatörler duyuruları, etkinlikleri, kuralları, rehberleri ve ittifak bölümlerini nasıl yazar, her metin neden iki kez saklanır ve oklar bir listeyi nasıl yeniden sıralar.
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: ba4ead11e358 */}
+
+<OneMinute>
+Moderatörler doğrudan yayınlar: onay adımı yoktur, yalnızca metin başına bir "gösteriliyor" anahtarı ve kayıt başına bir audit girdisi vardır. Bir metin Markdown ile yazılır ve iki kez saklanır: moderatörün yazdığı Markdown olarak ve oyuncuların gördüğü, pipeline'ın çevirdiği temizlenmiş HTML olarak. İngilizceyi değiştirmeden yeniden kaydetmek her çeviriyi korur; değiştirmek çevirileri düşürür ve pipeline kısa süre sonra onları yeniden doldurur. Listeler numara yazarak değil, iki komşuyu yer değiştiren ve listeyi yeniden numaralayan ▲ ▼ oklarıyla sıralanır.
+</OneMinute>
+
+## Bir kayıt
+
+```mermaid
+flowchart TB
+  F["Form: başlık + Markdown"] --> C{"checkAccess<br/>moderatör mü?"}
+  C -->|"evet"| P["Saf parser:<br/>uzunluk, görsel, adres"]
+  P --> Q{"İngilizce Markdown, editörün<br/>gösterdiğiyle aynı mı?"}
+  Q -->|"evet"| K["body'yi ve<br/>tüm çevirileri tut"]
+  Q -->|"hayır"| H["Markdown → HTML → sanitiser<br/>body = yalnızca İngilizce"]
+  K --> W["Satırı yaz"]
+  H --> W
+  W --> A["Audit kaydı"]
+  A --> X["Sayfa cache tag'ini expire et"]
+  W -.->|"veritabanı trigger'ı"| T["Pipeline diğer<br/>dilleri doldurur"]
+```
+
+## Neler düzenlenebilir
+
+| Sayfa | Tablo | Kim | Ekstralar |
+| --- | --- | --- | --- |
+| Announcements | `announcements` | Moderatörler | Sabitleme, isteğe bağlı bir bitiş tarihi, en fazla 3 görsel |
+| Events | `events` | Moderatörler | Metin yerine bir takvim; bkz. [Home ve etkinlikler](/kingdom-1241/tr/features/home-and-events/) |
+| Rules | `rule_topics`, `rules` | Moderatörler | Konular kurallar sayfasının sekmeleridir; bir kural tek bir konuya aittir |
+| Guides | `guides`, `guide_sections` | Moderatörler | Ortak bir metin, artı ittifak başına bir bölüm; en fazla 10 görsel |
+| Alliance pages | `alliances` | Moderatörler | Açıklama, koşullar, Discord daveti |
+| Discord & transfers | `site_settings` | Yöneticiler | Krallığın daveti ve transfer metinleri |
+
+Sınırlar parser'ların yanında sabitler olarak durur: başlık en fazla 120 karakter, metin en fazla 20.000, bir rehberin özeti en fazla 300. Tarayıcının `maxlength`'i bir kolaylıktır; saf parser (`parseAnnouncementForm` ve kardeşleri) server'da yeniden kontrol eder, çünkü tarayıcının kontrolleri atlanabilir.
+
+## Bir metin neden iki kez saklanır
+
+Her metnin iki sütunu vardır, ikisi de dil başına bir değer tutar:
+
+- `body_source`: moderatörün yazdığı **Markdown**. Editörün açtığı budur.
+- `body`: ondan üretilip sanitiser'dan geçirilen **HTML**. Oyuncuların gördüğü ve çeviri pipeline'ının üzerinde çalıştığı budur.
+
+Yalnızca HTML saklamak, editörü her ziyarette HTML'i Markdown'a geri çevirmeye zorlardı ve metin her seferinde biraz kayardı. Yalnızca Markdown saklamak ise her sayfa görüntülemesinde render ve sanitize etmek demek olurdu. İkisini birden tutmak her iki tarafı ucuzlatır: kayıt başına bir render. Sanitiser'ı [Güvenilmeyen metin](/kingdom-1241/tr/data-and-security/untrusted-text/) bölümü açıklar.
+
+Eski satırlarda (başlangıç içeriği ya da bir makine çevirisi) yalnızca HTML vardır. `bodySourceFor` bunu halleder: saklanan Markdown'ı döndürür, yoksa HTML'i `htmlToMarkdown` ile dönüştürür.
+
+## Hiçbir şey değişmediyse çevirileri korumak
+
+Bir moderatör çoğu zaman bir duyuruyu yalnızca sabitlemek için açar ve Save'e basar. Bu dokuz çeviriyi çöpe atsaydı, böyle her kayıt bir model çağrısına mal olur ve pipeline işini bitirene kadar herkese İngilizce gösterirdi.
+
+Kararı `bodyColumns` verir. Gönderilen Markdown'ı editörün gösterdiği Markdown'la karşılaştırır (satır sonları ve baştaki, sondaki boşluklar yok sayılır):
+
+```ts
+const shown = existing ? bodySourceFor({ body: existing.body, bodySource: existing.body_source ?? null }, "en") : "";
+const body = existing && introSourceUnchanged(markdown, shown) ? existing.body : localizedUpdate(existing?.body, markdownToHtml(markdown));
+```
+
+Aynı metin: bütün `body` her dil dahil olduğu gibi kalır. Farklı metin: `body` yalnızca İngilizce olur ve veritabanı trigger'ı pipeline'ı başlatır.
+
+<Aside type="note" title="Neden HTML'i değil de Markdown'ı karşılaştırıyoruz">
+Akla gelen kontrol "Markdown'ı render et ve HTML'i saklananla karşılaştır" olurdu. Ama saklanan HTML başlangıç içeriğinden ya da render edicinin eski bir sürümünden gelmiş olabilir; yani kimse tek kelime değiştirmemişken bile farklı olabilir. Editörün gösterdiğini geri gelenle karşılaştırmak doğru soruyu sorar: kişi onu düzenledi mi?
+</Aside>
+
+Başlıklar ve özetler daha basit olan `localizedUpdate`'i kullanır: aynı İngilizce metin çevirileri korur, yeni bir metin yalnızca İngilizceyi tutar. Başka bir dile yapılan düzeltmeler ayrı bir yoldan gider ve İngilizceye asla dokunmaz; bkz. [İnceleme ve düzeltmeler](/kingdom-1241/tr/languages/review-and-corrections/).
+
+## Gösteriliyor, taslak, gizli
+
+Her içerik tablosunda bir `published` sütunu vardır. Formlar yayınlanmamış bir duyuruya **taslak** (draft), yayınlanmamış bir kurala, rehbere ya da etkinliğe **gizli** (hidden) der; veritabanında bu aynı anahtardır.
+
+Anahtar en alt seviyede çalışır: veritabanının satır düzeyi güvenliği (row-level security) public anahtarın yalnızca `published` değeri true olan satırları okumasına izin verir. Bir taslak koddaki unutulmuş bir filtre yüzünden sızamaz, çünkü veritabanının kendisi onu vermez. Admin sayfaları gizli anahtarla okur ve her şeyi görür.
+
+İki küçük dokunuş: taslaktan gösterilene geçen bir duyuru yeni bir `published_at` alır, böylece Home'da yeni olarak görünür. Ve bir satır eklendikten sonra action, `?created=live` ya da `?created=draft` ile onun düzenleme sayfasına yönlendirir; böylece sayfa hangisi olduğunu söyleyebilir.
+
+## Sıralama: yer değiştir ve yeniden numarala
+
+Kural konularının, bir konunun içindeki kuralların ve rehberlerin bir sırası vardır. Kimse pozisyon numarası yazmaz. Yeni bir satır en sona gider (`nextSortOrder`: en yüksek `sort_order` artı bir) ve her satırda ▲ ile ▼ vardır.
+
+Bir ok iki şey yapar. Önce saf `moveInList` satırı komşusuyla yer değiştirir:
+
+```ts
+const next = [...ids];
+[next[index], next[target]] = [next[target], next[index]];
+return next;
+```
+
+Sonra action bütün listeyi 0, 1, 2, … diye **yeniden numaralar** ve yalnızca numarası değişen satırları yazar.
+
+Çözümlü bir örnek. Pozisyonları A=0, B=1, C=2, D=3 olan dört rehber var ve bir moderatör C'de ▲'ya basıyor:
+
+| Adım | Sonuç |
+| --- | --- |
+| C'yi üstündeki satırla yer değiştir | A, C, B, D |
+| Yere göre yeniden numarala | A=0, C=1, B=2, D=3 |
+| Saklananla karşılaştır | A ve D değişmedi |
+| Yaz | İki güncelleme: C → 1, B → 2 |
+
+Neden iki numarayı yer değiştirmek yerine yeniden numaralıyoruz? Çünkü numaralar yanlış olabilir: eski satırlar aynı pozisyonu paylaşıyor olabilir (0, 0, 5, 9). Eşit numaraları yer değiştirmek hiçbir şey yapmazdı. Yeniden numaralamak böyle her listeyi ilk basışta onarır. Bedeli, n satırlık bir listedeki bir taşımanın n satıra kadar yazabilmesidir; bu, bir düzine satırlık listeler için sorun değildir.
+
+Kurallar için liste "bu kuralın konusunun kuralları"dır. Action konuyu formdan değil, veritabanındaki satırdan okur; böylece özel hazırlanmış bir istek başka bir konuyu karıştıramaz. Aynı fikir, `moveRow`, [Savaş planı editörü](/kingdom-1241/tr/admin/the-battle-plan-editor/) bölümünde savaş planının satırlarını sıralar.
+
+## Rehberler: adresler ve ittifak bölümleri
+
+Bir rehberin adresi (`slug`) boş bırakılırsa başlığından üretilir ve benzersiz olmalıdır: veritabanının unique index'i bir kopyayı reddeder ve action bu hatayı (Postgres kodu `23505`) ilgili alanda "Another guide already uses this address" cümlesine çevirir. Etkinlikler bir rehbere adresiyle bağlanır, bu yüzden bir adres değiştiğinde `saveGuide` bu bağlantıları da taşır, `deleteGuide` ise onları temizler.
+
+Ortak metnin altında her ittifakın kendi bölümü olabilir: bu etkinliği *onların* nasıl yürüttüğü. Tablo rehber ve ittifak etiketi başına bir bölüme izin verir (benzersiz bir çift) ve her moderatör herhangi bir ittifakın bölümünü yazabilir.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="src/lib/admin/content-actions.ts" />: duyurular, dil başına düzeltmeler, `moveContentRow`.
+- <CodeLink path="src/lib/admin/rules-actions.ts" /> ve <CodeLink path="src/lib/admin/guides-actions.ts" />: konular, kurallar, rehberler, ittifak bölümleri.
+- <CodeLink path="src/lib/admin/content-forms.ts" />: saf parser'lar ve sınırlar.
+- <CodeLink path="src/lib/admin/content-write.ts" />: `bodyColumns` ve `nextSortOrder`.
+- <CodeLink path="src/lib/admin/forms.ts" />: `localizedUpdate`, `introSourceUnchanged`, `slugify`.
+- <CodeLink path="src/lib/admin/site-forms.ts" />: etkinlikler, ittifak sayfaları ve transferler.
+- <CodeLink path="src/components/admin/MoveButtons.tsx" />: oklar.
+- <CodeLink path="src/lib/content/html-to-markdown.ts" />: kaynağı olmayan satırlar için HTML'den Markdown'a dönüş.
+
+<TryIt>
+1. `npx vitest run tests/lib/admin/kvk-forms.test.ts -t moveInList --reporter=verbose` komutunu çalıştır. Yukarı taşınan ilk satır için fonksiyon ne döndürüyor?
+2. <CodeLink path="src/lib/admin/content-actions.ts" /> dosyasını aç, `moveContentRow`'u ve `if (current.get(rowId) === index) continue;` satırını bul. Bu satır "yalnızca değişeni yaz" demektir.
+3. `npx vitest run tests/lib/content/html-to-markdown.test.ts --reporter=verbose` komutunu çalıştır ve her başlangıç metnini Markdown'a çevirip geri getiren testi bul.
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Kullanıcıların bir listeyi yeniden sıralamasını nasıl sağlıyorsun?">
+"Yazılan numaralarla değil, yukarı ve aşağı oklarla. Saf bir fonksiyon satırı komşusuyla yer değiştirir ve yeni sırayı döndürür, iki uçtan birindeyse null döndürür. Sonra server bütün listeyi sıfırdan yeniden numaralar ve yalnızca pozisyonu değişen satırları yazar, genelde iki tane. İki değeri yer değiştirmek yerine yeniden numaralamak, eski satırların aynı pozisyonu paylaştığı listeleri de onarır. Yeni satırlar en yüksek pozisyon artı bir ile sona eklenir. Sürükle bırak yerine okları seçtim, çünkü telefonda da aynı çalışırlar ve hiçbir kütüphane gerektirmezler."
+</QA>
+
+<QA q="Neden hem Markdown hem HTML saklıyorsun?">
+Markdown, editörün yeniden açtığı kaynaktır; HTML ise sunulan ve çevrilen şeydir. Kayıt başına bir kez render ve sanitize etmek, her sayfa görüntülemesinde yapmaktan ucuzdur; kaynağı tutmak da HTML'i Markdown'a geri çevirmekten kaçınır, ki bu her turda küçük şeyler kaybettirir. Ayrıca "İngilizce değişti mi" için temiz bir test sağlar: Markdown'ı karşılaştır ve çevirileri ancak o zaman düşür.
+</QA>
+
+<QA q="Taslaklar nasıl gizli kalıyor?">
+Her satırda bir published bayrağı vardır ve veritabanının satır düzeyi güvenliği, public anahtarın yalnızca yayınlanmış satırları okumasına izin verir. Yani bir taslağı kodumdaki bir filtre değil, veritabanı korur. Admin sayfaları, rol kontrolünden sonra server'da gizli anahtarı kullanır.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="Row Level Security" description="Supabase belgeleri: taslakları gizleyen kural olan “using (published)” gibi policy'ler." href="https://supabase.com/docs/guides/database/postgres/row-level-security" />
+<LinkCard title="Unique indexes" description="Postgres belgeleri: “another guide already uses this address” cümlesinin arkasındaki kısıt." href="https://www.postgresql.org/docs/current/indexes-unique.html" />

@@ -1,0 +1,147 @@
+---
+title: The parts made per request
+description: What can't be cached (cookie-gated pages, admin and settings reads, anything about the current time), where each of those lives, and the rules that keep them out of the static shell.
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+<OneMinute>
+Some answers differ per visitor or per moment: does this browser hold the battle plan's cookie, who is signed in, what time is it. Those can't be in a shared cache. Next.js calls the functions that read them request-time APIs (`cookies()`, `headers()`), and a component that uses one must sit inside `<Suspense>`, so the static shell is sent first and the personal part streams in. The site keeps such parts small and few: the gates of the locked pages, the admin area, the owner's settings, and a handful of `new Date()` calls behind `connection()`. Everything about the visitor's clock happens in the browser, after hydration.
+</OneMinute>
+
+## Shared or personal
+
+```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 200}}}%%
+flowchart LR
+  subgraph Q["A piece of the page needs…"]
+    direction TB
+    A["only content from<br/>the database"]
+    B["a cookie or<br/>the session"]
+    C["the server's time<br/>right now"]
+    D["the visitor's clock<br/>or time zone"]
+  end
+  A --> A1["Cached loader<br/>part of the static shell"]
+  B --> B1["Server Component inside Suspense<br/>reads cookies at request time"]
+  C --> C1["await connection first,<br/>inside Suspense"]
+  D --> D1["Client Component with useNow<br/>draws after hydration"]
+```
+
+## Why a boundary is needed
+
+Prerendering runs with no visitor. If a component asks for `cookies()` there, there is nothing to give it. With Cache Components the framework handles this by stopping the prerender at that component and requiring a `<Suspense>` boundary around it. The boundary's fallback goes into the static shell; the real content is rendered on the server when a request arrives and streamed into the same response.
+
+So the rule in this codebase: never call `cookies()`, `headers()`, `searchParams`, `Date.now()` or `new Date()` in a Server Component outside a cache or a Suspense boundary.
+
+## The gate pattern
+
+The battle plan page shows it in twenty lines. The page itself is static:
+
+```tsx
+<PageHeader icon="⚔️" title={dict["kvk.title"]} … />
+<Suspense fallback={<KvkGateSkeleton />}>
+  <KvkGate dict={dict} locale={locale} />
+</Suspense>
+```
+
+The gate inside is where the request is read:
+
+```tsx
+const [plan, cookieStore] = await Promise.all([getActiveKvkPlan(), cookies()]);
+if (!plan) return /* "no plan" card */;
+if (!isValidKvkToken(cookieStore.get(KVK_COOKIE)?.value, plan.id, plan.password)) {
+  return <UnlockCard dict={dict} />;
+}
+const { password: _password, ...safePlan } = plan;
+```
+
+Three things to notice:
+
+- **The plan itself is still cached.** `getActiveKvkPlan` is a `"use cache"` loader. Only the decision "may this browser see it" is made per request. The expensive part is shared, the cheap part is personal.
+- **The password never leaves the gate.** It is needed to check the cookie, then stripped before any component receives the plan.
+- **The visitor sees the header at once.** The skeleton card is replaced when the gate has decided.
+
+Every locked area has a gate built this way: `KvkGate`, `LeaderGate`, `ChecklistGate`, `PrepGate`, the ministry and feedback gates, and Rally Sync's `RoomGate`. How the cookie is made and checked is the subject of [Locked pages](/kingdom-1241/en/data-and-security/locked-pages/).
+
+<Aside type="note" title="A public page with one personal part">
+The prep days page is public and almost fully static. `PrepGate` only decides whether to add the council's buff days, which ride on the battle plan's cookie. Without the cookie the same board renders with the public table.
+</Aside>
+
+## Asking for the time on the server
+
+`new Date()` in a Server Component is a trap: during prerendering it would bake the build's time into the shell. Where the server does need "now", the code first calls `connection()`, which tells Next.js to wait for a real request:
+
+```tsx
+await connection();
+const feedbackHref = retro && isOpenNow(retro, new Date()) ? … : null;
+```
+
+`KvkGate` uses it to decide whether the feedback form is still open, `PrepGate` to pick the current prep round for the first paint.
+
+## Time in the browser
+
+Countdowns, "starts in 3 hours" and local times depend on the visitor's clock and zone, which the server doesn't know. Those live in Client Components that call `useNow()`. It returns `null` on the server and during hydration, and a real `Date` afterwards, so the server and the browser draw the same first HTML.
+
+Dates that are part of the server's HTML are formatted with `timeZone: "UTC"`. The reason is an error that showed only in production: Vercel renders in UTC, the visitor's browser in its own zone, and near midnight the two disagree about the day. React then reports hydration error #418. Part 5 follows this through in [Server and client](/kingdom-1241/en/one-request/server-and-client/).
+
+## Reads that are never cached
+
+| What | How it reads | Why not cached |
+| --- | --- | --- |
+| Admin pages | Loaders in `src/lib/admin/*-data.ts`, service role, straight from the database | An editor must show what is stored now, and what it shows depends on the signed-in role. |
+| The session | `getCurrentUser` in `src/lib/auth/server.ts`, behind Suspense or in an action | Personal by definition. |
+| The owner's settings | `src/lib/config/settings.ts`, one small query where it matters | A paused translation or a new password rule must apply to the next request. |
+| The Usage tab | `usage_snapshot()` when the owner looks | A measurement, pointless if old. |
+| Rally Sync limits before a write | `roomCapacity` in `session.ts` | A limit check against a cached number could let one room too many through. |
+
+The settings reader is worth a look for a second pattern: it **never throws**. Without a database, before its migration, or when the read fails, every setting is its default. A settings problem can't take a page or a form down.
+
+<Aside type="caution" title="A layout is not a guard">
+Next.js renders a page in parallel with its layouts. The admin layout's Suspense gate shows the "no access" note, but it cannot stop the page below from fetching data. So every admin page checks access itself before it reads anything, and the loaders return nothing without access. [Council sign-in](/kingdom-1241/en/data-and-security/council-sign-in/) explains the three layers.
+</Aside>
+
+## Client hooks that read the URL
+
+One more request-time source hides in the browser's direction: `usePathname`, `useParams` and `useSearchParams`. The address isn't known while the shell is built, so these hooks sit in a small leaf component wrapped in `<Suspense>`. `NavLink` is the model: only the "is this the current page" highlight waits, not the whole navigation.
+
+## Where to look in the code
+
+- <CodeLink path="src/app/[locale]/kvk/page.tsx" />: the static header and the Suspense boundary.
+- <CodeLink path="src/components/kvk/KvkGate.tsx" />: cookie check, password stripped, `connection()` before `new Date()`.
+- <CodeLink path="src/components/kvk/PrepGate.tsx" />: a public page with one gated extra.
+- <CodeLink path="src/lib/config/settings.ts" />: uncached settings that fall back to defaults.
+- <CodeLink path="src/components/time/useNow.ts" />: `null` until hydrated, built on `useSyncExternalStore`.
+- <CodeLink path="src/components/layout/NavLink.tsx" />: a URL hook in a Suspense leaf.
+- <CodeLink path="src/app/[locale]/admin/(gated)/layout.tsx" />: the admin gate, also a Suspense boundary.
+
+<TryIt>
+1. Search the code for `await connection()`. For each hit, find the `new Date()` or the request-time read that follows it.
+2. Open <CodeLink path="src/components/time/useNow.ts" /> and find `getServerSnapshot`. That one line is why countdowns never cause a hydration error.
+3. Open <CodeLink path="src/components/kvk/KvkGate.tsx" /> and trace the variable `plan`. At which line does the password stop travelling?
+</TryIt>
+
+## Interview questions
+
+<QA q="How do you mix static and personalised content on one page?">
+The page is prerendered as a static shell, and the personal part is a Server Component inside a Suspense boundary. On my battle plan page the header is static; a gate component reads the visitor's cookie at request time and streams in either the password form or the plan. The plan's data still comes from a cached loader, so the per-request work is one cookie check, not a database query.
+</QA>
+
+<QA q="Why can't you call new Date() in a Server Component?">
+You can, but not during prerendering, because the build's time would be frozen into the cached HTML. In Next.js 16 with Cache Components you make the intent explicit: either the component is cached and the time is 'when the entry was built', or you call `connection()` inside a Suspense boundary to say 'wait for a real request'. For anything about the visitor's own clock I don't use the server at all: a client hook returns null until hydration and the real time after, so server and browser HTML match.
+</QA>
+
+<QA q="Which data do you deliberately not cache?">
+Anything whose staleness would be a bug, not a delay. Admin editors read the database directly, because a moderator must edit the current text. The owner's settings are read uncached where they apply, so pausing translation takes effect on the next request. Limit checks before a write read the live numbers. In each case the read is one small query on a path with few visitors, so the cost is low and the correctness matters.
+</QA>
+
+## Read more
+
+<LinkCard title="Suspense" description="React reference: what a boundary and its fallback are. Read “Usage” first." href="https://react.dev/reference/react/Suspense" />
+<LinkCard title="connection" description="Next.js API reference: telling the framework to wait for a request before continuing." href="https://nextjs.org/docs/app/api-reference/functions/connection" />
+<LinkCard title="cookies" description="Next.js API reference: the request-time API the gates use." href="https://nextjs.org/docs/app/api-reference/functions/cookies" />

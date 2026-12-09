@@ -1,0 +1,177 @@
+---
+title: Markdown editörü ve görseller
+description: Her Markdown metni için tek bir metin alanı; undo'yu bozmayan düğmeler, server'ın render ettiği bir önizleme ve tarayıcıda küçültüp server'da yeniden kontrol eden bir görsel hattı.
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard, Steps } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: 96078d930732 */}
+
+<OneMinute>
+`MarkdownEditor`, araç çubuğu olan sade bir textarea'dır. Her düğme "metin ve seçim"den "tek bir düzenleme"ye giden saf bir fonksiyondur ve yazılmış gibi uygulanır; böylece tarayıcının kendi undo'su onu geri alabilir. Preview sekmesi, metni canlı sayfadakiyle aynı Markdown render edicisi ve sanitiser'dan geçirmesi için server'a sorar. Görseller tarayıcıda en fazla 1600 × 2560 piksele ve yaklaşık 600 KB'a küçültülür, sonra server'da dosyanın kendi ilk byte'ları okunarak yeniden kontrol edilir: yalnızca WebP ya da JPEG, en fazla 900 KB, animasyon yok, kamera verisi yok ve 500 MB'lık bir bütçenin içinde. Hiçbir metnin kullanmadığı görseller bir gün sonra silinir.
+</OneMinute>
+
+## Bir görsel, telefondan sayfaya
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor M as Moderatör
+  participant B as Tarayıcı
+  participant V as Server Action
+  participant S as Storage
+  M->>B: seç, yapıştır, bırak
+  B->>B: canvas'ta küçült
+  B->>V: dosya, 900 KB altı
+  V->>V: rol, boyut, header sniff
+  V->>V: bütçe kaldı mı?
+  V->>S: dosyayı sakla
+  V->>V: content_images satırı
+  V-->>B: görselin adresi
+  B->>B: metne yaz
+```
+
+## Saf fonksiyon olan düğmeler
+
+Editörde zengin metin (rich-text) kütüphanesi yok. Alan sıradan bir `<textarea>`'dır, uncontrolled'dır (değerini React tutmaz) ve form onu diğer her alan gibi `FormData` üzerinden okur.
+
+Araç çubuğundaki her düğme, `markdown-edit.ts` içinden metni ve seçimi alıp bir `TextEdit` döndüren bir fonksiyonu çağırır: hangi aralığın, neyle değiştirileceği ve ardından neyin seçileceği. Başka hiçbir şey. `toggleWrap` ile küçük bir örnek:
+
+| | Değer |
+| --- | --- |
+| Metin | `Bring shields` |
+| Seçim | 6'dan 13'e kadar karakterler (`shields`) |
+| Düğme | Bold |
+| Dönen düzenleme | 6–13'ü `**shields**` ile değiştir, sonra 8–15'i seç |
+
+Aynı kelime seçiliyken Bold'a yeniden bas; fonksiyon bu sefer işaretleri kaldıran düzenlemeyi döndürür. Bu fonksiyonlar sayfaya hiç dokunmadığı için her biri düz string'lerle test edilir.
+
+### Undo neden hâlâ çalışıyor
+
+`textarea.value`'yu koddan ayarlamak tarayıcının undo geçmişini siler: <kbd>Ctrl</kbd>+<kbd>Z</kbd> o zaman ya hiçbir şey yapmaz ya da çok geriye atlar. Bu yüzden bileşen bir düzenlemeyi yazma işleminin yapacağı şekilde uygular:
+
+```ts
+field.setSelectionRange(edit.from, edit.to);
+let typed = false;
+try {
+  typed = document.execCommand("insertText", false, edit.insert);
+} catch {
+  typed = false;
+}
+if (!typed) field.setRangeText(edit.insert, edit.from, edit.to, "end");
+```
+
+`execCommand("insertText")`, metni bir kullanıcı eylemi olarak ekleyen eski bir tarayıcı komutudur, bu yüzden undo geçmişine tek bir adım olarak düşer. Bir tarayıcı onu reddederse `setRangeText` aynı düzenlemeyi undo olmadan yapar. Bu **feature detection with a fallback** (yedekli özellik algılama) yaklaşımıdır: daha iyi yolu dene, o olmadan da çalışmaya devam et.
+
+### Önizleme gerçeğin kendisidir
+
+Preview sekmesi Markdown'ı tarayıcıda render etmez. `previewMarkdown` Server Action'ını çağırır; o da `markdownToHtml` ve `prepareRichText`'i çalıştırır: herkese açık sayfadakiyle aynı render edici ve sanitiser. İki nedeni var: önizleme oyuncuların göreceğiyle çelişemez ve tarayıcı bir Markdown kütüphanesi ile bir sanitiser indirmez. Action, her action gibi önce moderatör rolünü kontrol eder.
+
+İki blok stili var. Bir alıntı (`>`) altın rengi bir kutu olur; `> [!DANGER]` ile başlayan bir alıntı ise kırmızı bir kutu. Kırmızı kutu, sanitiser'ın izin verdiği tek CSS sınıfıdır; bkz. [Güvenilmeyen metin](/kingdom-1241/tr/data-and-security/untrusted-text/).
+
+## Görseller: sınırlar
+
+Sayılar `images.ts` içinde, tarayıcı ve server'ın paylaştığı sabitlerdir ve editörün son satırı onları aynı sabitlerden yazdırır.
+
+| Sabit | Değer | Neden |
+| --- | --- | --- |
+| `IMAGE_MAX_WIDTH` × `IMAGE_MAX_HEIGHT` | 1600 × 2560 px | Tam bir telefon ekran görüntüsü netliğini korur |
+| `IMAGE_TARGET_BYTES` | 600 KB | Tarayıcının hedeflediği |
+| `IMAGE_MAX_BYTES` | 900 KB | Server'ın kabul ettiği en fazla; bir Server Action'ın kabul ettiği 1 MB'ın altında |
+| `IMAGE_BUDGET_BYTES` | 500 MB | Tüm görseller birlikte: ücretsiz planın 1 GB'lık Storage'ının yarısı |
+| `IMAGES_PER_TEXT` | 3 duyuru, 3 kural, 10 rehber | Az ve küçük |
+| `ORPHAN_GRACE_MS` | 24 saat | Kullanılmayan bir görsel silinmeden önce yazmayı bitirme süresi |
+
+### Tarayıcıda küçültme
+
+`shrinkImage` dosyayı çözer, bir `<canvas>` üzerine çizer ve WebP olarak yeniden kodlar (tarayıcı WebP yazamıyorsa JPEG). Yeniden çizmenin işe yarar bir yan etkisi var: fotoğrafın, çekildiği yerin GPS konumunu da içerebilen metadata'sı geride kalır.
+
+Önce `fitWithin` resmi kutuya sığacak şekilde küçültür (asla büyütmez). Sonra en iyiden en küçüğe yedi deneme olan `SHRINK_STEPS`'i dolaşır ve 600 KB'ta ya da altında kalan ilk sonucu tutar: önce kalite (0,85, 0,75, 0,65), çünkü bu netlikten az şey götürür, sonra daha küçük boyutlar.
+
+Çözümlü bir örnek: 3024 × 4032 piksellik bir telefon fotoğrafı. Ölçek; 1, 1600 / 3024 ve 2560 / 4032 değerlerinin en küçüğüdür, yani 0,529; bu da 1600 × 2133 verir. Kodlanmış boyutların şöyle çıktığını varsayalım:
+
+| Adım | Ölçek | Kalite | Çizim boyutu | Boyut (uydurma) | Tutuldu mu? |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 1 | 0,85 | 1600 × 2133 | 1.100 KB | hayır |
+| 2 | 1 | 0,75 | 1600 × 2133 | 820 KB | hayır |
+| 3 | 1 | 0,65 | 1600 × 2133 | 640 KB | hayır |
+| 4 | 0,8 | 0,7 | 1280 × 1706 | 470 KB | **evet** |
+
+5'ten 7'ye kadar olan adımlar (0,64, 0,5 ve 0,4 ölçekleri) hiç denenmez. Hiçbir adım 600 KB'a inemezse, 900 KB'ın altında olduğu sürece en küçük sonuç kullanılır; yoksa moderatörden görseli kırpması istenir. 1170 × 2532'lik bir ekran görüntüsü zaten kutuya sığar ve yalnızca yeniden kodlanır.
+
+Tarayıcıda küçültmek siteye hiçbir şeye mal olmaz: server zamanı yok, görsel servisi yok ve telefon bağlantısında küçük bir yükleme. Bir tarayıcıda canvas özellikleri eksikse `canShrinkImages` false olur ve görsel düğmesi hiç çizilmez.
+
+### Server'da yeniden kontrol
+
+İşi tarayıcı yaptı ama server bunu varsayamaz: yükleme action'ı bir endpoint'tir ve ona gelen bir istek herhangi bir dosya taşıyabilir. **Tarayıcı ne yapmış olursa olsun server'da doğrula.** `uploadContentImage` şunları sırayla çalıştırır:
+
+<Steps>
+
+1. **Rol**: moderatör ya da üstü.
+2. **Boyut**: 900 KB'ın üzerindeki dosya, hiçbir şey okunmadan reddedilir.
+3. **Temizleme**: `stripJpegMetadata`, Safari'nin her JPEG'e yazdığı küçük metadata bloğunu kaldırır.
+4. **Sniff**: `sniffImage` dosyanın kendi header'ını okur. Bir WebP `RIFF` harfleriyle, dört byte'lık uzunlukla ve ardından `WEBP` ile başlar; bir JPEG `FF D8` byte'larıyla başlar. Adı ya da bildirilen türü ne derse desin, başka her şey görsel değildir. Aynı geçiş genişliği ve yüksekliği okur, animasyonu ve kalan metadata'yı fark eder.
+5. **Kurallar**: `imageProblem` animasyonlu bir dosyayı, kamera verisi taşıyanı ya da 1600 × 2560'tan büyük olanı reddeder.
+6. **Bütçe**: `content_images` içindeki boyutlar toplanır; 500 MB'ı aşacak bir yükleme reddedilir.
+7. **Saklama**: dosya Storage'a `content/<uuid>-<width>x<height>.webp` (ya da `.jpg`) olarak gider, sonra satırı yazılır. Satır yazılamazsa dosya yeniden kaldırılır.
+
+</Steps>
+
+4. adıma **magic-byte sniffing** denir: dosyanın uzantısına ya da gönderenin iddia ettiği `Content-Type`'a değil, ilk byte'larına güvenmek; bu ikisini bir saldırgan serbestçe seçer.
+
+Dosya adının iki görevi var. Rastgele bir id, yeni bir yüklemenin her zaman yeni bir adres olması demektir; böylece dosya bir yıl önbellekte tutulabilir. Addaki boyut, sayfanın görsel yüklenmeden önce yerini ayırmasını sağlar; böylece metin zıplamaz.
+
+<Aside type="note" title="Önce kontrol, sonra eylem">
+Bütçe kontrolü toplamı okur ve sonra kilit olmadan yükler. Aynı saniyedeki iki yükleme ikisi birden geçip sınırı bir dosya aşabilir. Bu **optimistic** (iyimser) bir kontroldür ve burada kabul edilebilir, çünkü bütçe gerçek sınırın yarısıdır. Aşmanın önemli olacağı yerde, örneğin bir geri bildirim formundaki son yerde, sınırı veritabanının kendisi uygular: **pessimistic** (kötümser) bir kontrol.
+</Aside>
+
+### Yalnızca kendi görsellerimiz ve yalnızca herkese açık metinlerde
+
+Bir metin kaydedildiğinde `bodyImageProblem` görsellerini sayar ve sitenin kendi bucket'ında olmayan her adresi reddeder (`foreignImages`). Bu bir **allow-list**'tir (izin listesi): kötülerin bir listesi yerine tek bir bilinen host. Sanitiser başka bir host'tan gelen görseli zaten düşürür, bu yüzden form resmi hiç görünmeyecek bir metni kaydetmek yerine bunu hemen söyler.
+
+Savaş sayfaları şifrelerin arkasındadır ama görsel bucket'ı herkese açıktır: bir görselin bağlantısına sahip olan herkes onu açabilir. (Herkese açık olan yalnızca bağlantıyla açmaktır: migration 0035'ten beri public anahtar bucket'ın dosyalarını listeleyemiyor, bu yüzden taslaktaki bir görsel adresi olmadan bulunamaz.) Bu yüzden kilitli sayfaların editörleri görsel kabul etmez (`lockedPageImageProblem`) ve nedenini söyler.
+
+### Temizlik
+
+Bir görsel, metin kaydedilmeden önce, eklendiği anda yüklenir. Moderatör onu kaldırırsa ya da hiç kaydetmezse görsel öksüz kalır. Günlük prune (`pruneUnusedImages`) görsel tutabilecek her metni her dilde okur ve hiçbirinin başvurmadığı, bir günden eski görselleri siler. İçindeki iki kuralı bilmeye değer: herhangi bir tablo okunamadıysa hatayla durur (eksik bir resme bakarak asla silme) ve dosyayı satırdan önce siler (dosyasız bir satır yalnızca alanı yanlış sayar; satırsız bir dosya ise bir daha asla bulunamazdı). Gerisi [Temizlik](/kingdom-1241/tr/jobs/cleaning-up/) bölümünde.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="src/components/admin/MarkdownEditor.tsx" />: bileşen.
+- <CodeLink path="src/lib/content/markdown-edit.ts" />: saf fonksiyonlar olarak düğmeler.
+- <CodeLink path="src/lib/content/images.ts" />: sınırlar, `fitWithin`, `SHRINK_STEPS`, `sniffImage`, `imageProblem`.
+- <CodeLink path="src/lib/content/shrink.ts" />: tarayıcı tarafı.
+- <CodeLink path="src/lib/admin/content-actions.ts" />: `previewMarkdown` ve `uploadContentImage`.
+- <CodeLink path="src/lib/content/image-store.ts" />: bütçenin toplamı ve prune.
+- <CodeLink path="src/lib/html.ts" />: `markdownToHtml` ve sanitiser.
+
+<TryIt>
+1. `npx vitest run tests/lib/content/images.test.ts --reporter=verbose` komutunu çalıştır. "refuses everything else" testini bul ve `sniffImage`'ın hangi dosyaları geri çevirdiğini oku.
+2. `npx vitest run tests/lib/content/markdown-edit.test.ts --reporter=verbose` komutunu çalıştır ve üç test adını araç çubuğundaki düğmelerle eşleştir.
+3. <CodeLink path="src/lib/content/images.ts" /> içinde `fitWithin(4000, 3000)`'ın ne döndürdüğünü elle hesapla. (Cevap: 1600 × 1200.)
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Görsel yüklemelerini güvenli şekilde nasıl yönetiyorsun?">
+"İki kez. Tarayıcı her görseli bir canvas üzerinde en fazla 1600'e 2560 piksele ve yaklaşık 600 KB'a küçültüyor; bu, fotoğrafın metadata'sını da düşürüyor. Sonra server dosyaya yine de güvenilmeyen gözüyle bakıyor: rolü kontrol ediyor, 900 KB'ın üzerindeki her şeyi reddediyor, gerçekten WebP ya da JPEG olduğunu doğrulamak için dosyanın ilk byte'larını okuyor, animasyonu, kalan kamera verisini ve aşırı büyük boyutları reddediyor ve rastgele bir adla saklamadan önce 500 MB'lık bir bütçeyi kontrol ediyor. Metinler yalnızca kendi bucket'ımızdaki görsellere başvurabiliyor."
+</QA>
+
+<QA q="Neden dosyanın türünü değil de byte'larını kontrol ediyorsun?">
+Dosya adını da content type'ı da client gönderir, yani bunları bir saldırgan seçer. İlk byte'lar ise dosyanın kendisinin parçasıdır: bir WebP RIFF ve WEBP ile, bir JPEG FF D8 ile başlar. Header'ı okumak bana gerçek genişliği ve yüksekliği de verir, böylece onlar için de client'a güvenmem.
+</QA>
+
+<QA q="Neden server'da değil de tarayıcıda küçültüyorsun?">
+Maliyet ve hız. Site ücretsiz planlarda çalışıyor, bu yüzden server tarafında görsel işlemek fonksiyon süresi harcar ve bir görsel kütüphanesi gerektirirdi. Tarayıcıda zaten bir decoder ve bir encoder var. Bir telefon birkaç megabayt yerine birkaç yüz kilobayt yükler. Server sonucu yine de doğrular, bu yüzden tarayıcı adımı bir güvenlik önlemi değil, bir optimizasyondur.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="HTMLCanvasElement: toBlob()" description="MDN: bir canvas'ın seçilen kalitede WebP ya da JPEG olarak nasıl kodlandığı." href="https://developer.mozilla.org/en-US/docs/Web/API/HTMLCanvasElement/toBlob" />
+<LinkCard title="Storage" description="Supabase belgeleri: bucket'lar, herkese açık dosyalar ve nasıl sunuldukları." href="https://supabase.com/docs/guides/storage" />

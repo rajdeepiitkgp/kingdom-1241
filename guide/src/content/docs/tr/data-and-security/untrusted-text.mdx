@@ -1,0 +1,141 @@
+---
+title: Kimsenin güvenmemesi gereken metin
+description: Cross-site scripting nedir, biçimli metin girişte ve çıkışta yeniden bir allow-list ile nasıl temizlenir ve görseller neden yalnızca sitenin kendi depolamasından gelebilir.
+sidebar:
+  order: 5
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: 3c78c4d457ce */}
+
+<OneMinute>
+Duyurular, kurallar, rehberler ve savaş sayfalarının girişleri biçimli metindir. Moderatörler Markdown yazar; site onu HTML'e çevirir ve ikisini de saklar. Bir tarayıcıya ulaşan HTML bir script taşıyabilir; bu, cross-site scripting (XSS) denen saldırıdır. Bu yüzden her zengin metin parçası bir allow-list'e sahip bir sanitiser'dan geçer: sabit bir etiket, nitelik ve bağlantı türü kümesi, tek bir CSS sınıfı ve yalnızca sitenin kendi depolamasından görseller. Metin yazıldığında ve render edildiği her seferde yeniden çalışır, çünkü veritabanına da güvenilmez. Sanitiser server'da kalır; tarayıcı bileşenleri temizlenmiş string'i alır.
+</OneMinute>
+
+## Bir metnin yolu
+
+```mermaid
+flowchart TB
+  M["Moderatör Markdown yazar"]
+  MH["markdownToHtml<br/>Markdown → HTML → temizle"]
+  DB[("Veritabanı<br/>Markdown kaynak + HTML")]
+  TR["Çeviri pipeline'ı<br/>her çeviriyi temizler"]
+  PR["prepareRichText<br/>yine temizle · tablo sar · görsel bağla"]
+  SH["SanitizedHtml<br/>string'i sayfaya koyar"]
+  M --> MH --> DB
+  DB --> TR --> DB
+  DB --> PR --> SH
+```
+
+## XSS nedir
+
+**Cross-site scripting (XSS)**, bir web sitesine bir saldırganın yazdığı script'i çalıştırtmak demektir. Bir sayfa saklanmış metni HTML olarak yerleştirirse ve metin `<script>`, `onerror` niteliği olan bir görsel ya da adresi `javascript:` ile başlayan bir bağlantı içeriyorsa, ziyaretçinin tarayıcısı onu site yazmış gibi çalıştırır. O script, sayfanın okuyabildiği her şeyi okuyabilir ve ziyaretçi gibi davranabilir.
+
+React varsayılan olarak buna karşı korur: bir bileşene konan metin **escape** edilir, böylece `<b>`, `<b>` karakterleri olarak görünür. Oyuncuların yazdığı metin sitenin her yerinde böyle gösterilir (geri bildirim cevapları, sohbet mesajları, isimler). Biçimli metin istisnadır. Gerçek HTML olarak, React'in bilerek korkutucu adlandırılmış `dangerouslySetInnerHTML`'i üzerinden yerleştirilmesi gerekir ve temizlemenin gerektiği yer de orasıdır.
+
+<Aside type="note" title="Ama onu yalnızca moderatörler yazmıyor mu?">
+Çoğunlukla. Aynı sütunları bir yapay zekâ modeli (çeviriler), seed script'i ve yedekten geri yükleme de yazar; bir moderatör de Discord'dan ya da bir web sayfasından herhangi bir şey yapıştırabilir. "Kim yazdı" sayfanın render sırasında kontrol edebileceği bir özellik değildir. Bu yüzden koddaki kural şudur: veritabanındakine asla güvenme.
+</Aside>
+
+## Block-list değil, allow-list
+
+HTML'i temizlemenin iki yolu var. Bir **block-list** (engelleme listesi) tehlikeli olduğu bilineni çıkarır ve kimsenin aklına gelmeyen numarada başarısız olur. Bir **allow-list** (izin listesi) yalnızca zararsız olduğu bileneni tutar ve geri kalan her şeyi atar. `src/lib/html.ts` içindeki `sanitizeRichText`, `sanitize-html` paketi üzerine kurulu bir allow-list'tir:
+
+| Ne | İzin verilen |
+| --- | --- |
+| Etiketler | Paragraflar, `h2`'den `h4`'e başlıklar, kalın, italik ve benzerleri, alıntılar, listeler, bağlantılar, görseller, tablolar, `span`, `div` |
+| Nitelikler | Etiket başına kısa bir liste: bağlantılarda `href`, görsellerde `src` ve `alt`, hücrelerde `colspan`, her yerde `dir` ve `lang`. `style` yok, `onclick` yok |
+| Bağlantı türleri | `http`, `https`, `mailto`. Bir `javascript:` bağlantısı adresini kaybeder |
+| Sınıflar | Tam olarak bir tane: bir alıntıda `danger` |
+| Görseller | Yalnızca `https` ve yalnızca sitenin kendi depolamasından ya da sitenin kendisinden |
+
+Birkaç etiket atılmak yerine yeniden yazılır. `h1`, `h2` olur, çünkü sayfa başlığı tek en üst başlıktır ve Discord'dan yapıştırılmış bir "# Başlık" onunla yarışmamalıdır. Her bağlantı `rel="noopener noreferrer"` alır ve dış bağlantılar yeni bir sekmede açılır.
+
+## İzin verilen tek sınıf
+
+Bir sınıf adı, sitenin stil dosyasına bir kancadır. Metinler herhangi bir sınıf taşıyabilseydi, bir metin kendini bir düğme gibi giydirebilir ya da sayfanın parçalarını gizleyebilirdi. Bu yüzden sınıflar silinir, tek bir istisnayla: kırmızı tehlike kutusu. Bir moderatör `> [!DANGER]` ile başlayan bir alıntı yazar; `markDangerBoxes` onu `danger` sınıfına sahip bir alıntıya çevirir; sanitiser'ın listesi bir `blockquote`'un `danger` taşıyabileceğini ve başka hiçbir şey taşıyamayacağını söyler. Bir test, sınıfın orada hayatta kaldığını ve başka hiçbir yerde kalmadığını kontrol eder.
+
+## Görseller: yalnızca kendi depolamamız
+
+Bir metindeki bir görsel adresi, her okuyucunun tarayıcısının yaptığı bir istektir. Başka bir yerde barındırılan bir görsel, o host'a sayfayı kimin ne zaman okuduğunu söyler; kodun yorumu da ikinci, pratik bir sebep söyler: Discord'un ek bağlantılarının süresi bir gün sonra dolar. Bu yüzden `allowedImage` iki tür adresi kabul eder: sitenin kendisi üzerindeki bir yol ve sitenin kendi Supabase Storage bucket'ındaki, `imagePathFromUrl` tarafından tanınan bir dosya:
+
+```ts
+function allowedImage(src: string | undefined): boolean {
+  if (!src) return false;
+  // Our own path. `//host/…` and `/\host/…` both resolve to another host in a browser, and a browser drops tabs and line
+  // breaks from an address before it reads it (`/<tab>/host/…` is `//host/…`), so a path holds no backslash, space or
+  // control character at all.
+  if (/^\/(?!\/)[^\\\u0000- \u007F]*$/.test(src)) return true;
+  return imagePathFromUrl(src, supabaseUrl()) !== null;
+}
+```
+
+Ortadaki yorum, temizlemeyi zorlaştıran türden bir ayrıntıdır: `//example.com/x.png` yerel bir yol gibi görünür ama değildir; içinde sekme olan bir yol da öyle, çünkü tarayıcılar bir adresi çözümlemeden önce sekmeleri ve satır sonlarını çıkarır. Bir inceleme bu ikinci durumu Kasım 2026'da buldu; desen artık her ters eğik çizgiyi, boşluğu ve kontrol karakterini reddediyor. Editörün formu yabancı görselleri baştan bir mesajla reddeder (`foreignImages`), böylece bir moderatör sessizce kaybolan bir resimle şaşırmaz. Görsellerin depolamaya nasıl girdiği [Markdown editörü ve görseller](/kingdom-1241/tr/admin/the-markdown-editor-and-images/) bölümünde.
+
+## İki kez: yazarken ve render ederken
+
+**Yazarken**, `markdownToHtml` Markdown'ı çevirir ve sonucu saklanmadan önce temizler. Çeviri pipeline'ı da her çevrilmiş HTML alanını geri yazmadan önce temizler.
+
+**Render ederken**, `prepareRichText` yeniden temizler, sonra tabloları telefonda yana kaysınlar diye sarar ve her görseli tam boyutuna bağlar.
+
+İki kez temizlemek **defence in depth**'tir (katmanlı savunma). Yazma anındaki geçiş veritabanını temiz tutar. Render anındaki geçiş, bir satırın editörden geçmeden değişebileceği her yolu kapsar ve bugün sıkılaştırılan bir sanitiser kuralının geçen yıl saklanmış metinleri de koruması anlamına gelir.
+
+## HTML'in yanında Markdown
+
+Her metin iki kez saklanır: moderatörün yazdığı Markdown (`body_source`) ve oyuncuların gördüğü HTML (`body`). Editörün yeniden açtığı Markdown'dır, böylece bir moderatör üretilmiş HTML'i değil, kendi yazdığını düzenler. HTML ise pipeline'ın çevirdiği ve sayfanın gösterdiğidir. Yalnızca HTML'i olan bir satır için (başlangıç içeriği, bir makine çevirisi) `htmlToMarkdown` onu geri çevirir; bir test her başlangıç metnini Markdown → HTML → Markdown → HTML çalıştırır ve aynı HTML'i bekler.
+
+## Sanitiser asla tarayıcıya gitmez
+
+Temizlemek bir HTML ayrıştırıcısı, Markdown adımı da bir Markdown ayrıştırıcısı gerektirir. İkisi birlikte büyük bir indirmedir. Bu yüzden katı bir ayrımla iki bileşen var:
+
+- **`RichText`** Server Component'ler içindir. `prepareRichText`'i çağırır ve sonucu render eder.
+- **`SanitizedHtml`**, bir Client Component'in kullanabileceği tek parçadır. Hiçbir sanitiser import etmez. Server'ın zaten temizlediği bir string'i alır ve yerleştirir.
+
+Zengin metin gösteren bir Client Component, hazırlanmış string'i server'daki üst bileşeninden bir prop olarak alır. Kurallar sayfası bunu yapar ve yalnızca ziyaretçinin dilini gönderir. [Row Level Security ve iki anahtar](/kingdom-1241/tr/data-and-security/rls-and-keys/) bölümündeki sınır testi `lib/html.ts`, `sanitize-html` ve `marked`'ı server-only olarak listeler, bu yüzden `RichText`'i bir client dosyasına import etmek test çalıştırmasını başarısız kılar.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="src/lib/html.ts" />: `sanitizeRichText`, `markdownToHtml`, `markDangerBoxes`, `linkImages`.
+- <CodeLink path="src/components/content/RichText.tsx" />: `RichText` ve `prepareRichText`.
+- <CodeLink path="src/components/content/SanitizedHtml.tsx" />: hazırlanmış zengin metnin HTML olarak yerleştirildiği yer.
+- <CodeLink path="src/lib/content/images.ts" />: `imagePathFromUrl` ve `foreignImages`.
+- <CodeLink path="src/lib/content/html-to-markdown.ts" />: editör için saklanmış HTML'den Markdown'a geri dönüş.
+- <CodeLink path="tests/lib/html.test.ts" />: saldırılar ve onlardan geriye kalanlar.
+
+<TryIt>
+Sanitiser'ın testlerini çalıştır, sonra dosyayı aç ve ilkini oku: bir script etiketi, bir event handler ve bir `javascript:` bağlantısı besler.
+
+```sh
+npx vitest run tests/lib/html.test.ts --reporter=verbose
+```
+
+Sonra <CodeLink path="src/lib/html.ts" /> içinde `ALLOWED_TAGS`'e bak. `iframe` listede mi? `button`? `style`? Bunlardan birini içeren bir metne ne olurdu?
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="XSS nedir ve siten onu nasıl önlüyor?">
+Cross-site scripting, bir saldırganın bir siteye kendi script'ini başka bir ziyaretçinin tarayıcısında çalıştırtmasıdır; genellikle sitenin daha sonra bir sayfaya yerleştirdiği HTML'i saklayarak. Düz metin React'te güvenlidir, çünkü escape edilir. Biçimli metin için bir allow-list sanitiser kullanıyorum: sabit bir etiket ve nitelik kümesi, yalnızca http, https ve mailto bağlantıları, izin verilen tek bir sınıf ve yalnızca kendi depolamamızdan görseller. Metin kaydedildiğinde ve render edildiği her seferde yeniden çalışır.
+</QA>
+
+<QA q="Yazarken zaten temizliyorsan neden render ederken de temizliyorsun?">
+Çünkü yazma yolu, verinin bir veritabanına girmesinin tek yolu değil. Çeviriler bir yapay zekâ modelinden geliyor, bir seed script'i var, yedekten geri yükleme var ve biri bir satırı elle düzenleyebilir. Render anındaki geçiş satırın oraya nasıl geldiğini umursamaz. Ayrıca kuralları sonra sıkılaştırırsam eski içeriğin bir migration olmadan hemen kapsanması anlamına gelir.
+</QA>
+
+<QA q="Neden tehlikeli etiketleri çıkarmak yerine bir allow-list?">
+Bir block-list her saldırıyı önceden tahmin etmek zorundadır: script etiketleri, event handler nitelikleri, javascript: ve data: adresleri ve tarayıcılar sıradaki neyi eklerse. Bir allow-list yalnızca bir rehberin meşru olarak neye ihtiyaç duyduğunu tarif etmek zorundadır ve geri kalan her şey varsayılan olarak atılır. Güvenli tarafta başarısız olur: yeni türden bir saldırı varsayılan olarak listede değildir.
+</QA>
+
+<QA q="Editörler neden başka sitelerden görsel gömemiyor?">
+İki sebep. Kişisel gizlilik: başka bir host'taki bir görsel, her okuyucudan o host'a giden bir istektir ve sayfayı kimin okuduğunu açığa çıkarır. Ve güvenilirlik: sohbet uygulamalarından gelen bağlantıların süresi dolar. Bu yüzden görseller sitenin kendi depolamasına yüklenir ve sanitiser, adresi bizim bucket'ımız ya da sitedeki bir yol olmayan her görseli atar. Hatta iki eğik çizgi ve ardından bir host gelen, yerel görünen ama olmayan adresleri bile ele alır.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="Cross-site scripting (XSS)" description="MDN: saldırının nasıl çalıştığı ve temizleme ile çıktı kodlaması dahil standart savunmalar." href="https://developer.mozilla.org/en-US/docs/Web/Security/Attacks/XSS" />
+<LinkCard title="dangerouslySetInnerHTML" description="React belgeleri, “Dangerously setting the inner HTML” kısmı: adın neden bir uyarı olduğu." href="https://react.dev/reference/react-dom/components/common#dangerously-setting-the-inner-html" />

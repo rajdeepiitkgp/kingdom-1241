@@ -1,0 +1,141 @@
+---
+title: Önbellekte ne var
+description: Önbellek nedir, onu dolduran "use cache" loader'ları, sitenin kullandığı tek önbellek profili ve her sayfanın başladığı static shell.
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: 93f4d337456c */}
+
+<OneMinute>
+Önbellek (cache), bitmiş bir işin saklanan kopyasıdır. Site, içerik loader'larının cevaplarını önbelleğe alır: `src/lib/data/index.ts` içindeki her fonksiyon `"use cache"` ile başlar, cevabının ne kadar yaşayacağını söyler (`cacheLife("content")`: günde bir kez yenilenir) ve onu tag'lerle etiketler (`cacheTag`), böylece bir düzenleme kopyayı anında atabilir. Loader'lar önbelleğe alındığı için Next.js her sayfanın büyük kısmını önceden oluşturabilir. Önceden oluşturulan bu kısım static shell'dir; yalnızca ziyaretçiye bağlı olan birkaç kısım istek başına üretilir.
+</OneMinute>
+
+## Veritabanından ekrana
+
+```mermaid
+flowchart TB
+  DB[("Veritabanı")]
+  L["Loader, örneğin getEvents<br/>use cache · content profili · tag"]
+  C["Önbellek girdisi<br/>loader'ın cevabı"]
+  S["Static shell<br/>sayfanın hazır HTML'i"]
+  CDN["Vercel'in CDN'i"]
+  B["📱 Tarayıcı"]
+  DB -->|"tek sorgu, bir kez"| L
+  L --> C
+  C -->|"render sırasında"| S
+  S --> CDN
+  CDN -->|"veritabanı çağrısı yok"| B
+```
+
+Etkinlikler sayfasını açan bir oyuncu, daha önce üretilmiş HTML'i alır. Onun için hiçbir veritabanı sorgusu çalışmaz. Bütün mesele budur: ücretsiz plandaki veritabanı boşta kalır, sayfa her yerde hızlıdır ve veritabanı çöktüğünde site çalışmaya devam eder.
+
+## Önbellek nedir ve onun tek zor problemi
+
+Etkinlikleri veritabanından okumak, biri bir etkinliği düzenleyene kadar her ziyaretçi için aynı cevabı verir. Bu işi bir kez yapıp cevabı saklamak **caching**'dir (önbellekleme).
+
+Zor kısım, kopyanın ne zaman yanlış olduğunu bilmektir. Eski bir kopyayı göstermeye **stale** (bayat) veri sunmak denir, bir kopyayı atmaya ise **invalidation** (geçersiz kılma). Bu bölüm kopyaların nasıl yapıldığını anlatır; [sonraki bölüm](/kingdom-1241/tr/caching/expiring-the-cache/) nasıl atıldıklarını.
+
+## Önbelleğe alınan bir loader
+
+**Cache Components** açıkken (`next.config.ts` içinde `cacheComponents: true`) Next.js 16 kendiliğinden hiçbir şeyi önbelleğe almaz. Bir fonksiyon buna bir direktifle, gövdesinin en üstündeki bir string ile katılır:
+
+```ts
+export async function getEvents(): Promise<GameEvent[]> {
+  "use cache";
+  cacheLife("content");
+  cacheTag(CACHE_TAGS.all, CACHE_TAGS.events);
+
+  if (!isSupabaseConfigured()) return buildSeedContent().events;
+  // … one query for the published events, mapped to plain objects
+}
+```
+
+İşi üç satır yapar:
+
+| Satır | Ne söyler |
+| --- | --- |
+| `"use cache"` | Bu fonksiyonun dönüş değerini sakla. Aynı argümanlarla yapılan çağrılar saklanan değeri alır. |
+| `cacheLife("content")` | Değerin ne kadar yaşadığı: bir kez tanımlanmış bir profil, aşağıda. |
+| `cacheTag(...)` | Değer üzerindeki etiketler. Her loader `content` (her şey) artı kendi tag'ini taşır, örneğin `content:events`. |
+
+Her loader bu biçimi izler. Her birinde aynı güvenlik ağı da vardır: veritabanı yapılandırılmamışsa ya da sorgu başarısız olursa, paketle gelen seed içeriğini döndürür ve bir uyarı log'lar. Sayfa yine render edilir. Başarısız bir okumadan gelen bir cevap, gerçek içerik gibi bir gün kalmamalıdır; bu yüzden loader o durumda ayrıca `cacheLife("fallback")` çağırır (`retrySoon`): `next.config.ts` içinde on dakika sonra yenilenen ikinci bir profil. Next, bir önbellek kapsamının adını verdiği ömürlerin en kısasını tutar, böylece veritabanına bir sonraki bakış dakikalar içinde gelir.
+
+<Aside type="caution" title="Kilitli sayfalar seed fallback'inin istisnasıdır">
+`getActiveKvkPlan` ve diğer savaş sayfası loader'ları herhangi bir sorunda seed planını değil, `null` döndürür. Bozuk bir deploy, varsayılan bir şifreyle yer tutucu içeriğin kilidini açmamalıdır. Onların cevapları da şifre dahil önbelleğe alınır; bu yalnızca önbellek server'da yaşadığı için güvenlidir. Onu okuyan kapıyı 8. Kısım anlatır.
+</Aside>
+
+## Content profili
+
+`next.config.ts`, düzenlenebilir bütün içerik için tek bir profil tanımlar (bir de yukarıdaki, başarısız bir okumadan sonraki cevap için kısa `fallback` profili):
+
+```ts
+cacheLife: {
+  content: {
+    stale: 60 * 5,
+    revalidate: 60 * 60 * 24,
+    expire: 60 * 60 * 24 * 7,
+  },
+},
+```
+
+| Ayar | Değer | Anlamı |
+| --- | --- | --- |
+| `stale` | 5 dakika | Tarayıcının kendi router'ının, zaten çektiği bir sayfayı server'a sormadan ne kadar süre yeniden kullanabileceği. |
+| `revalidate` | 1 gün | Bundan sonra bir sonraki istek yine eski kopyayı hemen alır ve arka planda taze bir kopya oluşturulur. |
+| `expire` | 7 gün | Bu süre ziyaretsiz geçtikten sonra bir sonraki istek taze bir kopyayı bekler. |
+
+Ortadaki satır, adı olan bir kalıptır: **stale-while-revalidate**. Kimse yeniden oluşturmayı beklemez; yeniden oluşturmadan sonraki ziyaretçi yeni kopyayı görür.
+
+Duyuruları dakikalar içinde önem kazanan bir site için bir gün uzun gelir. İşe yarıyor çünkü zamanlayıcı yalnızca bir güvenlik ağı: her düzenleme kendi tag'inin süresini anında doldurur. Zamanlayıcının neden beş dakika değil de bir gün olduğu bir para hikâyesidir ve [ISR yazımları](/kingdom-1241/tr/caching/isr-writes/) bölümünde anlatılıyor.
+
+## Static shell
+
+Next.js bir sayfayı oluştururken, bir ziyaretçi olmadan gidebildiği yere kadar render eder. Yalnızca önbelleğe alınmış loader'lara ihtiyaç duyan her şey **static shell**'e (statik kabuk) girer: header, navigasyon, etkinlikler, kurallar. Buna prerendering denir ve her sayfa için her dilde olur.
+
+Ziyaretçiye ihtiyaç duyan bir kısım (bir cookie, şimdiki zaman) shell'de olamaz. Bir `<Suspense>` sınırının içinde durur: shell bir yer tutucu tutar ve gerçek kısım istek başına akarak gelir. Onları [bu kısmın son bölümü](/kingdom-1241/tr/caching/request-time-parts/) anlatır.
+
+## Önbellekte gibi görünüp olmayanlar
+
+- **Önbelleğe alınan bir loader'ın içindeki zaman, girdinin oluşturulduğu zamandır.** `getAnnouncements` süresi dolmuş duyuruları `Date.now()` ile eler, ama bu kopya yapılırken bir kez çalışır. Bir saat sonra süresi dolan bir duyuru, bir şey onun süresini doldurana kadar kopyada kalır. Sitenin tam bunun için bir işi var.
+- **Admin sayfaları bunların hepsini atlar.** Editörler veritabanını her ziyarette doğrudan okur, böylece bir moderatör asla eski bir kopya üzerinde düzenleme yapmaz.
+- **Bir loader veri klasörünün dışında yaşar.** Rally Sync'in `src/lib/rally-sync/session.ts` içindeki `shownCapacity`'si, site sahibinin oda sınırlarını `config:app_config` tag'i altında önbelleğe alır, çünkü açık her oda sayfası her değişiklikten sonra onları ister.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="src/lib/data/index.ts" />: her içerik loader'ı, hepsi aynı üç açılış satırıyla.
+- <CodeLink path="src/lib/data/cache-tags.ts" />: tag adları, küçük ve saf tek bir dosyada.
+- <CodeLink path="next.config.ts" />: `cacheComponents: true` ve yorumuyla birlikte `content` profili.
+- <CodeLink path="src/app/[locale]/kvk/page.tsx" />: header'ı shell'de olan ve içeriği akarak gelen bir sayfa.
+- <CodeLink path="src/content/seed/" />: loader'ların geri düştüğü, paketle gelen içerik.
+
+<TryIt>
+1. <CodeLink path="src/lib/data/index.ts" /> dosyasını aç ve `"use cache"` ara. Her sonuç için `cacheTag` satırını oku: hangi iki loader `content:guides` tag'ini paylaşıyor ve bu neden mantıklı?
+2. Aynı dosyada `dropExpired`'ı bul. Yorumunu oku ve "şimdi"nin ne zaman olduğunu kendi cümlelerinle söyle.
+3. <CodeLink path="next.config.ts" /> dosyasını aç ve `content` profilinin üç sayısını dakika, saat ve gün olarak hesapla.
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Next.js uygulamanda önbellekleme nasıl çalışıyor?">
+Next.js 16'nın Cache Components'ini kullanıyorum. Bir fonksiyon `"use cache"` demedikçe hiçbir şey önbelleğe alınmaz ve bütün içerik loader'larım bunu söyler: her biri bir önbellek profilinin adını verir ve sonucunu her şey için bir tag artı kendi tablosu için bir tag ile etiketler. Profil bir kopyayı bir güne kadar sunar ve ondan sonra arka planda yeniden oluşturur; ama zamanlayıcı yalnızca bir güvenlik ağıdır, çünkü her düzenleme tag'in süresini anında doldurur. Loader'lar önbelleğe alındığı için Next.js her sayfanın büyük kısmını bir static shell olarak önceden render eder ve yalnızca ziyaretçiye özgü kısımlar, Suspense sınırlarının içinde istek başına render edilir.
+</QA>
+
+<QA q="Stale-while-revalidate nedir?">
+İki yaşı olan bir önbellek politikası. İlk yaşa kadar kopya taze sayılır. Birinci ile ikinci arasında bir isteğe hemen eski kopyadan cevap verilir, bu sırada arka planda yeni bir kopya oluşturulur, böylece kimse beklemez. İkinci yaştan sonra kopya gösterilemeyecek kadar eskidir ve istek taze bir kopyayı bekler. Benim sitemde bu yaşlar bir gün ve yedi gün.
+</QA>
+
+<QA q="Veritabanı çöktüğünde sayfalarına ne olur?">
+Ziyaretçiler çoğunlukla fark etmez. Herkese açık sayfalar veritabanına ihtiyaç duymayan önbellekten sunulur. Bir loader çalışmak zorunda kalır ve sorgu başarısız olursa bir uyarı log'lar ve kodla birlikte gelen başlangıç içeriğini döndürür, böylece sayfa hata göstermek yerine render edilir. Kilitli savaş sayfaları bilinçli istisnadır: hiçbir şey döndürmezler ve sayfa plan olmadığını söyler, çünkü varsayılan bir şifrenin arkasında yer tutucu içerik göstermek hiçbir şey göstermemekten daha kötü olurdu.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="Caching" description="Next.js dokümanları, Getting Started: Cache Components ile önbellekleme sayfası. “Usage” ve “Streaming uncached data” kısımlarını oku." href="https://nextjs.org/docs/app/getting-started/caching" />
+<LinkCard title="cacheLife" description="Next.js API referansı. “Cache profile properties” kısmını oku: stale, revalidate ve expire, framework'ün kendi sözleriyle." href="https://nextjs.org/docs/app/api-reference/functions/cacheLife" />

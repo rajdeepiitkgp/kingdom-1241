@@ -1,0 +1,150 @@
+---
+title: Arayüz metinleri
+description: Düğmelerdeki ve başlıklardaki kelimeler nerede durur, bir sayfa yalnızca kullandıklarını nasıl alır ve değişen bir kelime canlı siteye nasıl ulaşır.
+sidebar:
+  order: 2
+---
+
+import { Aside, Steps } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: b5d2b8d42e4e */}
+
+<OneMinute>
+Arayüz metinleri sitenin kendi kelimeleridir: menü girdileri, düğmeler, başlıklar, tur adımları. Hepsi tek bir dosyada, `ui-strings.ts` içinde yazılır; her birinin tipli bir anahtarı ve elle yazılmış beş dili vardır. Canlı site onları, çeviri pipeline'ının diğer dilleri eklediği `ui_strings` tablosundan okur ve tabloda olmayan her şey için dosyaya geri düşer. Her sayfa sözlükten anahtar önekine göre bir dilim ister ve bir test, dilimin sayfanın ulaşabileceği her anahtarı içerdiğini kanıtlar. Değişen bir İngilizce metin tabloya tek bir görevle, `sync-ui` ile ulaşır.
+</OneMinute>
+
+## Bir metin için iki ev
+
+```mermaid
+flowchart TB
+  F["ui-strings.ts<br/>en + de, ko, pl, ar<br/>elle"]
+  R["ui-reviewed.ts<br/>incelenmiş düzeltme"]
+  T[("ui_strings tablosu<br/>gösterilen her dil")]
+  F -->|"sync-ui,<br/>merge'den sonra"| T
+  R -->|"sync-ui ile<br/>üste konur"| T
+  PL["Çeviri<br/>pipeline'ı"] -->|"diğer dilleri<br/>doldurur"| T
+  T -->|"ilk tercih"| G["getDictionary(locale, prefixes)"]
+  F -.->|"anahtar başına<br/>fallback"| G
+  G --> PG["Sayfanın dilimi,<br/>prop olarak iner"]
+```
+
+İçerik (duyurular, kurallar, rehberler) moderatörler tarafından yazılır ve yalnızca veritabanında yaşar. Arayüz metinlerini geliştirici yazar, bu yüzden bir pull request'in gözden geçirebileceği yerde, kodda başlarlar.
+
+## Dosya
+
+```ts
+export const UI_STRINGS = {
+  "nav.home": { en: "Home", de: "Start", ko: "홈", pl: "Start", ar: "الرئيسية" },
+  "nav.events": { en: "Events", de: "Events", ko: "이벤트", pl: "Wydarzenia", ar: "الفعاليات" },
+  // …
+};
+```
+
+Her değer, [önceki bölümdeki](/kingdom-1241/tr/languages/localized-text/) gibi bir `Localized` nesnesidir. Anahtarlar bir TypeScript tipi oluşturur, `UiKey`; bu yüzden `dict["nav.hme"]` production'da boş bir düğme değil, bir derleme hatasıdır.
+
+Anahtarlar noktalı adlardır. İlk parça bir isim alanıdır (`nav`, `kvk`, `prep`) ve aşağıdaki dilimler için önemlidir. Bazı metinler süslü parantez içinde bir yer tutucu taşır, örneğin `{n}`; küçük `format` fonksiyonu onu doldurur ve bilinmeyen adlara dokunmaz.
+
+## Okuma: önce tablo, arkasında dosya
+
+`getDictionary(locale)` server'da çalışır. Her anahtar için tablonun metnini alır (ziyaretçinin dili, yoksa tablonun İngilizcesi); tabloda o anahtar için hiçbir şey yoksa paketle gelen metni:
+
+```ts
+const texts = await getUiTexts(locale);
+for (const key of UI_KEYS) {
+  dictionary[key] = texts[key] || pick(withReviewed(key, UI_STRINGS[key]), locale);
+}
+```
+
+`getUiTexts(locale)` önbelleğe alınan loader'dır. Tabloyu okur (bir seferde bin satır, veritabanının tek seferde verdiği en fazla miktar) ve onun yalnızca bir dilini tutar; tablonun İngilizcesine geri düşüş de buna önceden katılmıştır. Tek bir dil tutmak, sitenin sayfa yeniden oluşturma payı açısından önemlidir: [ISR yazımları](/kingdom-1241/tr/caching/isr-writes/) bölümündeki "Kimsenin istemediği kopya" kısmına bak.
+
+O tek satırdan iki sonuç çıkar:
+
+- **Yeni bir anahtar hemen çalışır.** Tabloda henüz yoktur, bu yüzden dosyanın metni görünür. Deploy günü hiçbir şey boş render edilmez.
+- **Değişen bir anahtar çalışmaz.** Tablo hâlâ eski İngilizceyi tutar ve tablo kazanır. Yeni metin ancak `sync-ui` çalıştıktan sonra görünür.
+
+Veritabanına ulaşılamazsa loader paketle gelen metinleri döndürür, böylece menüde yine kelimeler olur.
+
+## Sayfa başına bir dilim
+
+Sözlük düz bir nesnedir ve Server Component'lerden Client Component'lere prop olarak aktarılır. Bir Client Component'e aktarılan her şey sayfanın payload'unda yol alır. Her metni her sayfaya her dilde göndermek, önbelleğe alınan her sayfayı gerektiğinden ağır yapıyordu; sitenin sayfa yeniden oluşturma payının hikâyesi [ISR yazımları](/kingdom-1241/tr/caching/isr-writes/) bölümünde.
+
+Bu yüzden her sayfa dosyası bir önek listesiyle başlar ve yalnızca onları ister:
+
+```ts
+const PAGE_STRINGS = ["notFound"];
+const dict = await getDictionary(locale, PAGE_STRINGS);
+```
+
+Bir önekin neyi kapsadığına `coversKey` karar verir:
+
+| Önek | Kapsar | Kapsamaz |
+| --- | --- | --- |
+| `kvk` | `kvk.title`, `kvk.role.lead` | `kvkx.title` |
+| `tour.*` | `tour.next`, `tour.close` (bir seviye aşağı) | `tour.kvk.lock.body` |
+| `tour.kvk` | o tek turun adımları | diğer turlar |
+
+İstisna admin sayfalarıdır: yalnızca İngilizcedirler, nadiren ziyaret edilirler ve sözlüğün tamamını alırlar.
+
+### Dilimleri dürüst tutan test
+
+Bir dilimin bariz bir hata biçimi vardır: bir bileşen, sayfanın listesi dışındaki bir anahtarı kullanır ve hiçbir şey render etmez. TypeScript bunu yakalayamaz, çünkü dilim hâlâ sözlüğün tamamı olarak tiplenmiştir.
+
+Bunu onun yerine `tests/architecture/page-strings.test.ts` yakalar. Her sayfa için import'ları, server ve client dosyalarını ayırt etmeden takip eder ve sayfanın ulaşabileceği her anahtarı toplar: anahtar literal'leri, sabit öneklerine göre şablon anahtarları (`` `kvk.role.${role}` ``), tur adımları ve onların adını verdiği etiketler. Ulaşılabilen bir anahtar kapsanmıyorsa başarısız olur; bir önek sayfanın ulaştığı hiçbir şeyi kapsamıyorsa da. Hata, yapıştırılacak listeyi yazdırır.
+
+Bu bir **static analysis**'tir (statik analiz): bir özelliği sayfayı çalıştırmadan, kodu okuyarak kontrol etmek.
+
+## Yazma: `sync-ui`
+
+<Steps>
+
+1. Bir pull request `ui-strings.ts` içindeki bir metni değiştirir ve merge edilir.
+
+2. Site sahibi o commit'in deploy'u canlıya çıkana kadar bekler, sonra Maintenance workflow'unun `sync-ui` görevini çalıştırır.
+
+3. Her anahtar için `mergeUiRow` saklanacak satırı kurar: dosyanın dilleri, artı pipeline'ın eklediği diller; bunlar yalnızca İngilizce değişmediği sürece tutulur.
+
+4. `uiRowsToWrite` her satırı saklı olanla karşılaştırır ve yalnızca farklı olan satırları yazar.
+
+5. Yazılan her satır çeviri webhook'unu tetikler ve pipeline artık eksik olan dilleri doldurur.
+
+</Steps>
+
+Dördüncü adım, beşinci adım yüzünden vardır. Yazılan her satır siteye bir çağrıdır. Her senkronizasyonda her metni yeniden yazmak, hiçbir şeyi değiştirmeyen yüzlerce çağrı yapıyordu.
+
+Üçüncü adım, bütün pipeline'ın uyduğu kuralın aynısıdır: **bir çeviri yalnızca kendisinden üretildiği İngilizce için geçerlidir.** İngilizceyi değiştir, makinenin ürettiği diller düşer; pipeline onları yeniden yazar.
+
+<Aside type="caution" title="Neden deploy'u beklemeli">
+Veritabanının webhook'una o anda hangi deploy canlıysa o cevap verir. `sync-ui`'yi önce çalıştırırsan yeni metinleri eski kod çevirir.
+</Aside>
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="src/content/seed/ui-strings.ts" />: her metin, yorumlarla alanlara göre gruplanmış.
+- <CodeLink path="src/lib/i18n/get-dictionary.ts" />: önce tablo, sonra dosya okuması.
+- <CodeLink path="src/lib/i18n/dictionary.ts" />: `Dictionary`, `coversKey`, `pickDictionary`, `format`.
+- <CodeLink path="src/lib/i18n/sync-ui.ts" />: `mergeUiRow` ve `uiRowsToWrite`, saf.
+- <CodeLink path="tests/architecture/page-strings.test.ts" />: import yürüyüşü.
+- <CodeLink path="src/app/[locale]/page.tsx" />: Ana sayfanın `PAGE_STRINGS`'i, uzun listelerden biri.
+
+<TryIt>
+1. `npx vitest run tests/lib/i18n/sync-ui.test.ts tests/lib/i18n/dictionary.test.ts --reporter=verbose` komutunu çalıştır.
+2. <CodeLink path="src/app/[locale]/not-found.tsx" /> dosyasını aç ve `PAGE_STRINGS` içinden `"notFound"`'u çıkar. `npx vitest run tests/architecture/page-strings.test.ts` komutunu çalıştır ve hatayı oku. Sonra değişikliği geri al.
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Bir düğmenin hiçbir dilde boş kalmamasını nasıl sağlarsın?">
+Üç katman. Anahtarlar bir TypeScript tipidir, bu yüzden yanlış yazılmış bir anahtar derlenmez. Okuma anahtar başına geri düşer: veritabanının ziyaretçinin dilindeki metni, sonra onun İngilizcesi, sonra kodla birlikte gelen metin. Ve sayfalar metinlerin yalnızca bir dilimini aldığı için, bir mimari testi her sayfanın import'larını gezer ve sayfanın ulaşabileceği bir anahtar diliminin dışındaysa başarısız olur.
+</QA>
+
+<QA q="Metinler neden hem kodda hem veritabanında duruyor?">
+Kod, onları yazıp gözden geçirdiğim yerdir ve veritabanı boş ya da çalışmıyorken fallback'tir. Veritabanı ise çeviri pipeline'ının kimsenin elle yazmadığı dilleri eklediği yerdir, içerik için yaptığı gibi. Bir senkronizasyon görevi değişen metinleri koddan tabloya kopyalar ve yalnızca farklı olan satırları yazar, çünkü yazılan her satır bir çeviri çağrısını tetikler.
+</QA>
+
+<QA q="Neden sözlüğün tamamını her sayfaya göndermiyorsun?">
+Sözlük her sayfanın payload'una, her dil için bir kez serileştirilir. Çoğu sayfa birkaç düzine anahtar kullanır; hepsini göndermek, ücretsiz planlarda çalışan ve telefonlarda okunan bir sitede önbelleğe alınan her sayfayı boşuna büyütüyordu. Sayfa başına bir anahtar önekleri listesi bunu çözdü ve test de bu listelerin bakımını güvenli hale getiriyor.
+</QA>

@@ -1,0 +1,166 @@
+---
+title: Bir form gönderimi, baştan sona
+description: Save düğmesinden veritabanına ve geri takip edilen bir Server Action ve kaydettikten sonra eski değerine geri dönen açılır listenin hikâyesi.
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard, Steps } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: af2efc3edb43 */}
+
+<OneMinute>
+Bir ziyaretin öteki yönü: server'a geri giden veri. Bir formun alanları, FormData olarak bir Server Action'a, yani formun doğrudan çağırdığı bir server fonksiyonuna gider. Bu sitedeki her admin action'ı aynı beş adıma sahiptir: rolü yeniden kontrol et, alanları saf bir fonksiyonla ayrıştır, veritabanına yaz, bunu kimin yaptığını kaydet ve önbellekteki sayfaların süresini doldur. Cevap olarak küçük bir nesne, bir ActionState döner; form onu yeşil ya da kırmızı bir satır ve alanların altında hatalar olarak çizer. Bir tarayıcı tuhaflığı küçük bir hook gerektirdi: kaydetmeden sonra React formu sıfırlıyor, Chrome da bir açılır listeyi eski değerinde bırakıyordu.
+</OneMinute>
+
+## Örnek: bir moderatör bir hediye kodu ekliyor
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor M as Moderatör
+  participant F as Form (tarayıcı)
+  participant A as Server Action
+  participant DB as Veritabanı
+  M->>F: Add to Home
+  F->>A: POST FormData
+  A->>A: checkAccess, moderatör
+  A->>A: parseGiftCodeForm
+  A->>DB: satır ekle
+  A->>DB: audit kaydı
+  A->>A: updateTag, revalidatePath
+  A-->>F: ActionState saved
+  F-->>M: yeşil satır, taze liste
+```
+
+## Tarayıcıda: bir form ve state'i
+
+**FormData**, tarayıcının bir formun alanları için kendi biçimidir: adlar ve metin değerlerinden oluşan bir liste. Form bunları toplamak için JavaScript'e ihtiyaç duymaz; her input'un yalnızca bir `name` değerine ihtiyacı vardır.
+
+```tsx
+const [state, formAction, pending] = useActionState(addGiftCode, IDLE_STATE);
+// …
+<form action={formAction}>
+  <input type="hidden" name="locale" value={locale} />
+  <input name="code" required />
+  <button type="submit" disabled={pending}>Add to Home</button>
+  <Notice state={state} />
+</form>
+```
+
+Bunun için React'in hook'u `useActionState`'tir. Action'ın son cevabını (`state`, "idle" ile başlar), formun `action` değerine konacak bir fonksiyonu ve istek sürerken true olan `pending` değerini geri verir. Gizli `locale` alanı orada çünkü bir Server Action root param'ı okuyamaz; action ona yalnızca hangi admin sayfasını yenileyeceğini bilmek için ihtiyaç duyar.
+
+## Server'da: beş adım
+
+Bir **Server Action**, `"use server"` ile başlayan bir dosyadaki `async` bir fonksiyondur. Next.js tarayıcıya ona bir referans verir ve onu çağırmak bir POST isteğine dönüşür. `addGiftCode` fonksiyonunun tamamı, kısaltılmış haliyle:
+
+```ts
+export async function addGiftCode(_previous: ActionState, formData: FormData): Promise<ActionState> {
+  const access = await checkAccess("moderator");
+  if ("denied" in access) return denied(access.denied);
+  const parsed = parseGiftCodeForm(formData, { adding: true, now: Date.now() });
+  if (!parsed.ok) return invalid(parsed.errors);
+  const { data, error } = await createAdminClient().from("gift_codes").insert({ … }).select("id").single();
+  if (error) return error.code === "23505" ? invalid({ code: CODE_TAKEN }) : failed(log, "Adding the gift code", error);
+  await audit(access.user, "gift_code.add", "gift_codes", data.id, { code, expiresAt });
+  changed(formData); // updateTag + revalidatePath
+  return { status: "saved", message: `${code} is on Home. …` };
+}
+```
+
+<Steps>
+
+1. **Rolü yeniden kontrol et.** Sayfa, çizildiğinde rolü zaten kontrol etti. Bu yeterli değil: bir Server Action'a, sayfayla ya da sayfasız, doğrudan bir POST isteğiyle ulaşılabilir. Bu yüzden her action, oturumu okuyan ve kullanıcıyla ya da bir gerekçeyle (`signed_out` ya da `forbidden`) cevap veren `checkAccess` ile başlar.
+
+2. **Saf bir fonksiyonla ayrıştır.** `parseGiftCodeForm`, FormData'yı alır ve ya `{ ok: true, value }` ya da `{ ok: false, errors }` döndürür; burada `errors` bir alan adını bir mesajla eşler. Ne veritabanına ne de saate dokunur: o anki zaman `now` olarak dışarıdan verilir. Bu da onu bir milisaniyede test edilebilir yapar. Aynı ayrım, ince bir server kabuğunun içinde saf bir çekirdek, projenin her yerinde tekrar eder ([Kalıplar](/kingdom-1241/tr/folders/patterns/)).
+
+3. **Yaz.** Yalnızca server kodunun import edebildiği service-role client ile. Postgres, ayrıştırıcının yapamayacağı bir kontrol yapar: code sütunu benzersizdir (unique) ve bir kopya `23505` hatası olarak geri gelir. Action bunu bir alan hatasına çevirir: "That code is on the list already." [Bu kod zaten listede.]
+
+4. **Denetim kaydı (audit).** `audit_log` içinde bir satır: kim, hangi action, hangi satır.
+
+5. **Önbelleğin süresini doldur.** `updateTag(CACHE_TAGS.giftCodes)` hediye kodlarını gösteren önbellekteki her sayfayı atar; böylece Home bir sonraki ziyarette doğrudur. `revalidatePath`, moderatörün baktığı admin sayfasını yeniler. `updateTag` yalnızca Server Action'larda çalışır ve süreyi anında doldurur, böylece kaydeden kişi kendi değişikliğini görür; route handler'lar `revalidateTag` kullanır ([Önbelleği geçersiz kılmak](/kingdom-1241/tr/caching/expiring-the-cache/)).
+
+</Steps>
+
+## Cevap: ActionState
+
+Bir `ActionState`, bir `status` (`idle`, `saved` ya da `error`), isteğe bağlı bir `message` ve alan başına isteğe bağlı `errors` değerinden oluşur.
+
+Her admin action'ı bu biçimi döndürür ve `action-helpers.ts` içindeki üç yardımcı, olumsuz cevapları kurar; böylece ifadeler her yerde aynı olur:
+
+| Yardımcı | Ne zaman | Formun gösterdiği |
+| --- | --- | --- |
+| `denied(reason)` | Rol kontrolü başarısız oldu | "Your session has ended. Sign in again." ya da "You don't have permission for this." |
+| `invalid(errors)` | Ayrıştırıcı bir alanı reddetti | "Please fix the highlighted fields." ve her alanın altında bir mesaj |
+| `failed(log, what, error)` | Veritabanına yazma başarısız oldu | "Saving failed. Try again in a moment." Neden log'a gider, asla ekrana değil |
+
+Bir action beklenen bir sorun için asla hata fırlatmaz. Fırlatılan bir hata bütün sayfayı hata ekranıyla değiştirir ve yazılanı kaybettirirdi.
+
+## Geri dönen açılır liste
+
+React, action'ı bittikten sonra bir formu sıfırlar. Satır *ekleyen* bir form için bu doğrudur: alanlar bir sonraki için boşalır.
+
+Bir satırı *düzenleyen* bir form içinse işler ters gitti. Sıfırlama, sayfanın ilk çizildiği değerlere geri döner ve Chromium tarayıcıları (Android'de ve masaüstünde Chrome, Edge), sayfa yeni değerle yeniden çizildikten sonra bile bir açılır listeyi o eski değerde bıraktı. Users sayfasında bir yönetici bir rolü değiştirdi, "Role updated." yazısını okudu ve sayfayı yenileyene kadar eski rolü hâlâ seçili gördü. Kaydetme işe yaramıştı; ekran başka bir şey söylüyordu.
+
+Çözüm küçük bir hook:
+
+```ts
+export function useSubmitInTransition(action: (formData: FormData) => void) {
+  const [, startSubmit] = useTransition();
+  return (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    startSubmit(() => action(data));
+  };
+}
+```
+
+Gönderimi devralır: tarayıcının kendi gönderimini durdurur, FormData'yı kendisi toplar ve action'ı bir **transition** içinde çağırır (React'in bir güncellemeyi arka planda çalıştırma yolu). React bir formu yalnızca action'ı formun kendisi gönderdiyse sıfırlar; bu yüzden hiçbir şey sıfırlanmaz ve yazılanlar reddedilen bir kaydetmeden de sağ çıkar. Hediye kodu formu bunu yalnızca düzenleme için kullanır:
+
+```tsx
+<form action={formAction} onSubmit={code ? submit : undefined}>
+```
+
+<Aside type="tip" title="Düzeltilmiş kalsın diye bir test">
+`tests/architecture/form-reset.test.ts` her bileşenin kaynak kodunu okur. Bir formun bir action'ı, `defaultValue` değeri veriden gelen bir açılır listesi varsa ve ne bir `onSubmit` ne de bir `key` taşıyorsa başarısız olur. İkinci testi, denetleyiciye bilerek hatalı bir form verir; böylece yeşil bir çalıştırma bir şey ifade eder.
+</Aside>
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="src/lib/admin/gift-codes-actions.ts" />: aynı iskelet üzerinde beş kısa action; `addGiftCode` ve `saveGiftCode` beş adımın hepsini gösterir.
+- <CodeLink path="src/lib/gift-codes/forms.ts" />: `parseGiftCodeForm`, saf ayrıştırıcı.
+- <CodeLink path="src/lib/admin/forms.ts" />: her ayrıştırıcının kullandığı alan okuyucuları (`textField`, `uuidField`, `utcDateTimeField`).
+- <CodeLink path="src/lib/admin/action-helpers.ts" /> ve <CodeLink path="src/lib/admin/action-state.ts" />: cevaplar ve biçimleri.
+- <CodeLink path="src/components/admin/GiftCodesAdmin.tsx" />: formlar; `CodeForm` yukarıdaki formdur.
+- <CodeLink path="src/components/ui/useSubmitInTransition.ts" />: hook, hikâyesi yorumunda.
+- <CodeLink path="tests/architecture/form-reset.test.ts" />: onu koruyan test.
+
+<TryIt>
+1. `npx vitest run tests/lib/gift-codes/forms.test.ts --reporter=verbose` komutunu çalıştır. Üç test ayrıştırıcıyı veritabanı ve tarayıcı olmadan kapsar.
+2. <CodeLink path="src/lib/admin/forms.ts" /> içinde `uuidField` fonksiyonunu oku. Birinin geliştirici araçlarında değiştirdiği gizli bir `id` alanı için ne döndürür ve action o zaman ne yapar?
+3. <CodeLink path="src/lib/admin/gift-codes-actions.ts" /> içinde beş action'ın hepsinin ilk iki satırını karşılaştır. Sonra moderatörün silme yetkisi olduğu halde bir kodu silmeyi reddeden action'ı bul ve nedenini oku.
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Bir kullanıcı sitende bir form gönderdiğinde neler olduğunu adım adım anlat.">
+"Form alanlarını FormData olarak bir Server Action'a gönderir. Action önce kullanıcının rolünü oturumdan yeniden kontrol eder, çünkü bir action herkese açık bir endpoint'tir. Sonra saf bir fonksiyon alanları ayrıştırır ve doğrular; ya tiplenmiş değerler ya da alan hatalarından oluşan bir eşleme döndürür. Başarılı olursa action service-role client ile yazar, bir denetim kaydı ekler ve o içeriğin cache tag'inin süresini doldurur, böylece herkese açık sayfa tazelenir. Küçük bir state nesnesi döndürür, bir mesajla birlikte saved ya da error; form onu useActionState üzerinden çizer."
+</QA>
+
+<QA q="Sayfa yalnızca moderatörlere gösteriliyor. Action'da rolü neden yeniden kontrol ediyorsun?">
+Çünkü bir düğmeyi gizlemek erişim kontrolü değildir. Bir Server Action, sayfayı hiç yüklemeden herkesin doğrudan POST edebileceği bir endpoint'e derlenir. Yetkilendirme, yazmanın olduğu yerde yapılmalıdır. Bu kod tabanında her admin action'ı aynı iki satırla başlar ve oturumu kapanmış biri, rolü eksik olandan farklı bir mesaj alır.
+</QA>
+
+<QA q="Görmesi zor bir hatayı anlat.">
+Users sayfasında bir rolü kaydettikten sonra açılır liste, başarı mesajının yanında eski rolü gösteriyordu; ama yalnızca Chromium'da. React, action'dan sonra bir formu render edildiği değerlere sıfırlıyor ve Chromium select'i yeni varsayılan değerine taşımıyordu. Düzenleme formlarını bir onSubmit handler'ından bir transition içinde göndererek düzelttim; bu sıfırlamayı atlıyor. Bir de her formu bu kalıp için tarayan bir mimari testi ekledim, böylece hata geri gelemez.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="useActionState" description="React belgeleri: state, action ve pending işareti." href="https://react.dev/reference/react/useActionState" />
+<LinkCard title="The form component" description="React belgeleri: action fonksiyonu olan bir form nasıl davranır, ardından gelen sıfırlama dahil." href="https://react.dev/reference/react-dom/components/form" />
+<LinkCard title="Data security" description="Next.js belgeleri: Server Action'lara doğrudan bir POST ile ulaşılabildiğini anlatan kısmı oku." href="https://nextjs.org/docs/app/guides/data-security" />

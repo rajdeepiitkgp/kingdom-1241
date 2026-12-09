@@ -1,0 +1,251 @@
+---
+title: Katılımcı anketi
+description: Konsey bir savaştan önce rallilere kimin, hangi saatlerde, hangi asker ve kahramanlarla katılabileceğini yeni bir şifre olmadan nasıl soruyor ve cevaplar nasıl sayımlara ve bir filtreye dönüşüyor.
+sidebar:
+  order: 10.5
+---
+
+import { Aside } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: d5fae2eb9d4c */}
+
+<OneMinute>
+Bir savaştan önce konseyin rallilere kimin katılabileceğini bilmesi gerekir: hangi saatlerde, hangi askerlerle ve hangi katılımcı kahramanlarla. Oyuncular `/kvk/joiners` sayfasında, savaş planının şifresinin arkasında cevap verir; böylece dağıtılacak yeni bir şifre olmaz. Her Governor ID ve savaş planı için bir cevap vardır ve bu cevap onu veren tarayıcıya aittir. Konsey anketi açar ve soracağı kahramanları `/admin/joiners` sayfasında seçer; cevaplar orada sayılır (kaç oyuncuda T11 var, kaçında TG8, her saatte kaç kişi) ve bir filtreyle daraltılır.
+</OneMinute>
+
+## Sorudan sayıma
+
+```mermaid
+flowchart TB
+  A["Konsey: anketi açar,<br/>kahramanları seçer"] --> S["app_config<br/>joiner_survey"]
+  S --> P["Oyuncu sayfası<br/>/kvk/joiners"]
+  K["Savaş planı cookie'si"] --> P
+  P --> F["parseJoinerForm"]
+  F --> T["kvk_joiner_responses<br/>Governor ID başına satır"]
+  T --> C["summarise: sayımlar"]
+  T --> M["matchesFilter: liste"]
+  C --> O["Yönetim sayfası<br/>/admin/joiners"]
+  M --> O
+```
+
+## Neden kendi şifresi yok
+
+İlk fikir herkese açık bir formdu. İki şey buna karşı çıktı. Governor ID kontrolü bilerek fail-open tasarlandı (MightPulse çöktüğünde oyuncu adını ve ittifakını kendisi yazar), yani herkese açık bir form herkesten her numarayı kabul ederdi. Üstelik her sorgu MightPulse anahtarının kotasından harcar.
+
+Kendi şifresi olsaydı, bir savaştan önce dağıtılacak dördüncü şifre olurdu. Hedef kitle savaş planınınkiyle aynı, bu yüzden sayfa, bakanlık kayıtları ve geri bildirim formu gibi planın cookie'sini okur (bkz. [Kilitli sayfalar](/kingdom-1241/tr/data-and-security/locked-pages/)). Planı kendi cihazında açmış bir oyuncu anketi de açık bulur.
+
+<Aside type="note" title="Şifre bir seli durdurmaz">
+Şifre, yabancıların satır yazmasını ve sorgu kotasını harcamasını engeller. Birinin sayfayı bir milyon kez istemesini engellemez: sayfa yine de sunulur. Bu zararı sınırlayan şey sitenin her yerinde olanla aynıdır: adres başına bir bütçe (saatte 12 başarısız deneme, saatte 30 sorgu), Governor ID başına bir satır, bir adresten günde en fazla 30 yeni cevap (`NEW_ENTRY_POLICY`; kaydedilen bir cevap bu sayacı sıfırlamaz) ve savaş başına en fazla 600 cevap.
+</Aside>
+
+## Her savaş için yeni bir anket
+
+Anket etkin savaş planına aittir: ayarlar plan id'sine göre saklanır ve her cevap satırı kendi `plan_id`'sini taşır. Başka bir plan etkin olduğunda, o planın anketi kapalı ve boş başlar. Oyuncular her seferinde yeniden cevap verir, bilerek: askerler iki savaş arasında büyür ve oyuncular krallıklar arasında yer değiştirir.
+
+Ayarlar `app_config` içinde tek bir değerdir, `joiner_survey`: `{ plans: { "<plan id>": { open, heroes, notice } } }`. `notice` konseyin notudur: duyurularla aynı editörde yazılmış Markdown (kalın yazı, listeler, altın ve kırmızı kutular; sayfa kilitli olduğu için resim yok), server'da temizlenmiş HTML'e çevrilir ve anketin üstünde gösterilir. Planın girişi gibi çevrilir: kaydetmek aynı zamanda `kvk_joiner_notices` tablosuna bir satır yazar (migration 0033; `intro` her dil için HTML'i, `intro_source` Markdown'ı tutar). Bu tabloyu çeviri pipeline'ı izler, böylece webhook'u diğer dilleri doldurur ve bir moderatör yönetim sayfasındaki dil seçiciyle tek bir dili düzeltebilir. İngilizce Markdown ayarda kalır; editörün açtığı odur. Sayfa, kayıtlı bir çeviriyi yalnızca satırın İngilizcesi hâlâ o metinken gösterir (<CodeLink path="src/lib/joiners/notice.ts" /> içinde `translatedNotice`), aksi halde Markdown'ın kendisini çizer; böylece migration'dan önce yapılmış bir deploy ya da başarısız bir yazma, notu hiç göstermemek yerine İngilizce gösterir. Not, savaş planının zaman değişkenlerini alır (`{{when}}`, `{{date}}`, `{{time}}`, `{{utc}}`): bunlardan birini içeren bir not, planın girişiyle aynı `LiveIntro` tarafından çizilir, böylece her oyuncu savaş saatini kendi saat diliminde okur. Yalnızca en yeni sekiz plan tutulur (`withPlanSettings`). Anket, anahtar açıkken ve savaş bitmemişken cevap alır (`takesAnswers`).
+
+## Bir oyuncu neyi cevaplar
+
+| Bölüm | Ne olduğu | Nasıl saklandığı |
+| --- | --- | --- |
+| Kim | Governor ID, oyun adı, ittifak | Sütunlar; Governor ID ve plan başına bir satır (bir unique kısıtı) |
+| Saatler | Savaşın oynayabileceği saatleri ya da "I can't play in this battle" [Bu savaşta oynayamam] | `hours`, `[720, 780]` gibi bir JSON listesi; boş liste oynayamaz demektir |
+| Askerler | Her asker türü için bir kademe (T10 altı, T10, T11) ve bir Truegold seviyesi (TG5 altı, TG5'ten TG8'e) | `troops`, JSON |
+| Kahramanlar | Listedeki katılımcı kahramanlardan 4 yıldız ya da üstünde olup sağ üst becerisi 5. seviyede olanlar, ya da "None of these" [Hiçbiri] | `heroes`, kahraman id'lerinden bir JSON listesi |
+| Alliance Auto-Help | Evet ya da hayır: oyunun Alliance Auto-Help özelliği var mı; bu özellik Ultra Value Monthly Card ile gelir ve oyuncu çevrimiçiyken müttefiklere kendiliğinden yardım eder | `auto_help`, true ya da false; sorudan önce verilmiş bir cevap hayır sayılır |
+| Ralli başına asker | Bir sayı: bir ralliye katıldığında kaç asker gönderebildiği (oyunun gösterdiği konuşlanma kapasitesi). Savaş grupları bir oyuncudan asla daha fazlasını istemez. | `march_capacity`, bir tam sayı; sorudan önce verilmiş bir cevap için null. `march_buff` (0 ya da 20), oyuncunun kullanmayı planladığı 12 saatlik kapasite buff'ıdır |
+| Not | En fazla 500 karakter | `note` |
+
+Kademe ve Truegold seviyesi iki ayrı seçimdir, çünkü oyunda iki ayrı şeydir: bir oyuncunun TG8'de T10 askerleri olabilir.
+
+### Bir saat, saat değeri olarak saklanır
+
+`battleHours` savaşı planın başlangıcından bitişine kadar birer saatlik adımlara böler (planın saati yokken krallığın alışılmış 12:00–17:00 UTC aralığı, en fazla on iki adım). Bir işareti saklamanın akla gelen yolu "savaşın 2 numaralı saati" olurdu. Ama konsey bazen oyuncular cevap verdikten sonra savaşın başlangıcını kaydırır ve o zaman "2. saat" sessizce günün başka bir saatini ifade ederdi.
+
+Bu yüzden bir saat, savaş gününün 00:00 UTC'sinden sonraki dakika cinsinden başlangıcı olarak saklanır: 12:00, 720'dir. Başlangıç 12:00'den 13:00'e kaydığında `[720, 780]` cevabı hâlâ 12:00 ve 13:00 demektir; ilki artık savaşın parçası değildir ve dışarıda kalır (`hoursIn`), ikincisi hâlâ sayılır.
+
+### Ralli liderleri aynı formda cevap verir
+
+Bir lider de diğerleri gibi bir oyuncudur: saatleri, askerleri ve bir konuşlanma kapasitesi vardır ve kendi rallileri arasında başka liderlerin rallilerine katılır. Bu yüzden ikinci bir form yoktur. Ankette bir kart daha vardır, "Rally leader" [Ralli lideri], bir işaret kutusuyla ("I can lead a rally" [Ralli yönetebilirim]); form ancak bu işaretle rallisinin savaşta kaç asker aldığını sorar. Oyun bu sayı için birçok buff'ı toplar, bu yüzden site onu hesaplamaya çalışmaz: oyuncu oyunun gösterdiği toplamı yazar (`rally_capacity`, 10.000 ile 9.999.999 arası; işaret yoksa ve "I can't play" için null; `survey.ts` içinde `parseRallyCapacity`).
+
+Ankette işaret bir karar değil, bir tekliftir: konseyin liderlik etmesini istemediği bazı katılımcılar da işaretler. Bu yüzden gruplar sayfası bu oyuncuları her biri için bir işaret kutusuyla listeler (*Rally leaders of the survey*, Leaders sekmesinde) ve konsey kimin gerçekten liderlik ettiğini kaydeder (`confirmLeaders`, saf). İşaretlenmeyenler gruplarla birlikte hatırlanır (`declined`) ve katılımcı olarak kalır; sonradan konan bir işaret yine onların rallisini oluşturur. Rallisi olmayan her işaretli oyuncu için `groupsFromSurvey` en büyükten başlayarak bir ralli oluşturur: kapasitesi yazılan ralli kapasitesidir ve konsey ralliye bir oran verdiğinde liderin kendi askerleri konuşlanma kapasitesinden ve buff'ından önerilir. Grup liderin cevabını hatırlar (`leaderId`); bir kişinin aynı rallinin hem lideri hem katılımcısı olmasını engelleyen budur: otomatik yerleştirme o grup için onu atlar ve onu oraya elle yerleştirmek ya da taşımak reddedilir (`LEADS_IT`). Diğer her grupta herkes gibi bir katılımcıdır. Id asla oyunculara gidenin parçası değildir (`publicGroups` yalnızca adı belli alanları kopyalar) ve cevap silindiğinde düşürülür.
+
+Konseyin elle eklediği bir lider de cevabına bağlanabilir. Grup formunda liderin Governor ID'si için isteğe bağlı bir alan vardır: alandan çıkılınca `lookupGroupLeader` MightPulse'a adı ve ittifakı sorar (bir moderatörün eklediği bakanlık kaydıyla aynı sorgu; onun gibi asla engellemez: cevap yoksa konsey adı yazar) ve o ID'ye sahip bir anket cevabı arar. Kaydederken `linkLeader` (saf) cevabın id'sini grupta saklar ve konseyin boş bıraktığı alanları cevaptan doldurur. Governor ID'nin kendisi yalnızca cevabı bulmak için kullanılır ve asla gruplarla birlikte saklanmaz.
+
+### Kahramanlar konseyin listesidir
+
+Hangi kahramanların iyi katılımcı olduğu konseyin stratejisidir ve savaştan savaşa değişir, bu yüzden liste kodda değildir. Yönetim sayfası kahraman kataloğunu (savaş planının formasyonlarının kullandığı katalogla aynı) her biri için bir işaret kutusuyla gösterir, en fazla on iki. Bir oyuncunun cevabı kahraman id'lerini tutar; sayfa yalnızca hâlâ listede olanları gösterir, böylece konsey anket açıkken listeyi değiştirebilir ve kalan kahramanların cevaplarını kaybetmez.
+
+### "Hayır" da bir cevaptır
+
+İki sorunun açık bir "hayır"ı vardır. Gelemeyecek bir oyuncu "I can't play in this battle" kutusunu işaretler: form o zaman saat, asker ya da kahraman sormaz ve cevap saatsiz saklanır (`cantPlay`). Konsey bu oyuncuları ayrı sayılmış görür, asker sayımlarının içinde asla. Kahraman sorusu da bir kahraman ya da "None of these" ister: o işaret olmasa, hiç kahramanı olmayan bir oyuncuyu soruyu atlamış olandan kimse ayıramazdı. Birini işaretlemek diğerini temizler.
+
+Bütün saatleri kaydırılmış bir savaşın dışına düşmüş bir cevabın saatleri yine de saklıdır, bu yüzden asla "oynayamaz" olarak okunmaz.
+
+## Gönderilen cevap kesindir
+
+Bakanlık sayfasında olduğu gibi hesap yoktur. Tarayıcı localStorage'da rastgele bir anahtar tutar (bakanlık kayıtlarıyla aynı anahtar) ve satır yalnızca onun sha256 hash'ini saklar. Bu anahtar yalnızca tarayıcının kendi cevaplarını yeniden göstermesini sağlar. Gönderilen bir cevap kesindir: form göndermeden önce bir açılır pencerede bir kez daha sorar (bir `<dialog>`; `showModal` olmayan yerlerde yedek olarak ikinci bir dokunuş), kartta Change [Değiştir] ya da Withdraw [Geri çek] yoktur ve action, herhangi bir tarayıcıdan aynı Governor ID için ikinci bir cevabı "ask a moderator" [bir moderatöre sor] ile reddeder. Konsey rallileri bu cevaplardan planlar, bu yüzden cevaplar onun altından kaymamalıdır. Bir oyuncunun müsaitliği değiştiğinde bir moderatör cevabı siler ve oyuncu yeniden verir.
+
+## Konseyin genel görünümü
+
+`summarise`, oynayabilecek oyuncuların cevaplarının üzerinden geçer (oynayamayanlar ayrı sayılır) ve şunları sayar:
+
+- her asker türü için, her kademede ve her Truegold seviyesinde kaç oyuncunun olduğu;
+- her oyuncuyu, herhangi bir türde sahip olduğu en iyiye göre bir kez ("Best of any type" [Herhangi bir türün en iyisi]);
+- her saatte ve bütün savaş boyunca kaç oyuncunun orada olduğu;
+- listedeki her kahramanı hazır olan kaç kişi olduğu;
+- her ittifaktan kaç kişinin cevap verdiği.
+
+Filtre (`matchesFilter`) listeyi ada, ittifaka, saate, askerlere ve kahramana göre daraltır. Bir ayrıntı önemlidir: kademe ve Truegold seviyesi aynı asker türü tarafından karşılanmalıdır. TG5'te T11 piyadesi ve TG8'de T10 okçusu olan bir oyuncu "TG8'de T11" ile eşleşmez, çünkü hiçbir askeri ikisini birden karşılamaz.
+
+Filtre, sayfada zaten bulunan satırların üzerinde tarayıcıda çalışır, bu yüzden bir açılır menüyü değiştirmek veritabanından hiçbir şey okumaz. CSV indirmesinde, bir elektronik tabloda planlama için her saat ve her kahraman için bir sütun vardır; adları ve Governor ID'leri taşır, çünkü konseyin kimi yerleştireceğini bilmesi gerekir.
+
+Auto-Help sorusu bir anket sürerken eklendi; bu, bir sorunun hiçbir şeyi bozmadan nasıl eklendiğini gösterir. Sütun yenidir ve ondan önce verilmiş her cevap için "hayır" olarak başlar. Bu site sahibinin kararıydı: üçüncü bir durum, "sorulmadı", her yerde gösterilmek, sayılmak ve filtrelenmek zorunda kalırdı; üstelik yalnızca tek bir savaşta var olan bir boşluk için. Bedeli şudur: Auto-Help'i olan erken bir oyuncu, bir moderatör cevabı silip oyuncu yeniden gönderene kadar "hayır" olarak okunur. Bir commit'in deploy'u ile migration'ı yan yana çalışır, bu yüzden bir an için yeni kod eski tabloyla karşılaşır. Bu nedenle store satırları yeni sütunu adıyla sayan bir liste yerine `*` ile okur ve bir ekleme eksik sütun yüzünden reddedildiğinde cevabı onsuz bir kez daha saklar.
+
+*Print or save as PDF* [Yazdır ya da PDF olarak kaydet] `/admin/joiners/print` sayfasını açar: aynı genel görünüm tabloları (her iki sayfada da onları tek bir bileşen, `JoinerOverview` çizer) ve altında, rallileri planlayan ama yönetim alanına giriş yapmayan kişiler için tek bir sayfada bütün oyuncular. `printOrder` oyuncuları ittifak ittifak, sonra ada göre sıralar; ittifakı olmayan oyuncular en sondadır. Oynayabilenler bir tablo olarak gelir (UTC'de aralıklar halinde saatler, her asker türü kademe ve Truegold seviyesi olarak, hazır kahramanlar, not), oynayamayanlar en sonda kısa bir liste olarak. Adlar sayfadadır; Governor ID'ler yalnızca *Show Governor IDs* [Governor ID'leri göster] sonrasında. Bu anahtar ve kâğıt (açık ya da koyu) URL'de taşınır (`parsePrintView`, `printViewQuery`) ve ID server'da dışarıda bırakılır, böylece ID'siz yazdırılmış bir sayfada hiç ID yoktur. Kâğıt sınıfları ve yazdırma düğmesi geri bildirim çıktısınınkilerdir; PDF'i tarayıcının yazdırma penceresi yapar.
+
+## Cevaplardan gruplara
+
+Cevaplar konseye kimin oynayabileceğini söyler; sıradaki soru kimin kimin rallisine ya da garnizonuna katılacağıdır. Bu, **savaş grupları** sayfasıdır (`/admin/joiners/groups`, anketin yönetim sayfasından bağlantılı) ve her şeyi şekillendiren tek bir gereksinimi vardı: her oyuncu sitede cevap vermez. Bazıları yalnızca oyun sohbetine yazar. Bu yüzden bir grup iki tür oyuncu tutar: bir anket cevabından gelen (cevabın id'sini hatırlar) ve bir moderatörün elle yazdığı (bir ad, isterse önünde `[TAG]` olarak ittifakla). Hiçbir grupta olmayan, günü geldiğinde yerleştirilir.
+
+Bir grubun bir türü (ralli ya da garnizon) ve bundan bağımsız iki ayarı daha vardır: nerede olduğu (kale ya da kule, çünkü hem ralliler hem garnizonlar ikisinde de olur) ve hangi savaş ittifakının oynadığı ([KvK] ya da [TMP]). İkisi de isteğe bağlıdır. Bir adı (genellikle liderin), isteğe bağlı tek satırlık bir notu ve oyuncuları da vardır. Yönetim sayfası savaş ittifakı başına yerleri toplar (`teamCounts`), çünkü 5 Aralık 2026 KvK'sından sonraki geri bildirim, oyuncuların ikisi arasında çekiştirildiği ve birinin eksik kaldığıydı. Moderatörler grupları tek tek ekler ya da planın ralli lideri sayfasındaki her ralli için bir grup oluşturan tek bir düğmeye basar (`groupsFromLeaders`: savunanlara garnizon, diğer herkese ralli; ikinci basış hiçbir şey eklemez). Anket oyuncularını işaretler ve adları tek bir forma yazarlar, bir oyuncunun yerini ikinci bir formla değiştirirler ve grupları oklarla yeniden sıralarlar. Her iş için bütün sayfada tek bir form vardır, asla oyuncu başına bir form değil; böylece sayfa kırk grupla da kısa kalır.
+
+### Tek küçük bir değer, compare-and-swap ile yazılır
+
+Bir savaşın bütün grupları tablolar değil, `app_config` içinde tek bir JSON değeridir (`joiner_groups`, plan id'sine göre anahtarlı). Birkaç yüz adla kırk grup birkaç kilobayttır, her zaman birlikte okunur ve gösterilir ve hiçbir migration gerektirmez. Tek değerin bedeli iki moderatörün birbirinin üzerine yazabilmesidir, bu yüzden her değişiklik aynı üç adımı izler (`groups-store.ts` içinde `changeGroups`): değeri `updated_at`'i ile oku, `groups.ts`'ten tek bir saf fonksiyon uygula (`addGroup`, `placeMembers`, `moveMember`, …) ve yalnızca `updated_at` hâlâ okunanken geri yaz (`writeConfigIf`). Yarışı kaybedene yeniden yüklemesi söylenir; hiçbir şey birleştirilmez ve hiçbir şey sessizce kaybolmaz. Bu, hazırlık günlerinin kaydetmesinin kullandığı compare-and-swap'ın aynısıdır.
+
+Her kural eski gruplardan yenilerine giden saf bir fonksiyon olduğu için testlerin veritabanına ihtiyacı yoktur: grupları kurar, değişiklikleri uygular ve karşılaştırırlar.
+
+### Bilmeye değer kurallar
+
+- **Bir oyuncu birkaç grupta olabilir, her birinde bir kez.** Erken bir ralli ve sonra garnizon olağandır. Bir cevabı zaten içinde olduğu bir gruba yerleştirmek yerini korur ve yalnızca gönderdiğini günceller; `moveMember`, oyuncunun zaten içinde olduğu bir gruba taşımayı reddeder. Yazılan adlar geldiği gibi alınır: iki oyuncu aynı adı paylaşabilir.
+- **Ad formdan değil, her zaman saklanan cevaptan gelir.** Form yalnızca işaretli cevapların id'lerini gönderir; action o satırları okur ve adı ve etiketi onlardan alır.
+- **Silinen bir cevap oyuncusunu korur.** Bir moderatör bir anket cevabını sildiğinde, oyuncu grubunda elle eklenmiş bir ad olarak kalır (`detachResponses`), böylece aynı oyuncunun yeni bir cevabı yeniden yerleştirilmek üzere görünür.
+- **Oyuncular Publish'e kadar hiçbir şey görmez.** Ondan sonra her değişiklik onlara hemen görünür: bakanlık randevu çizelgesinin aksine taslak kopya yoktur, çünkü gruplar savaşa kadar değişen bir çalışma listesidir.
+- **Yalnızca adlar ve etiketler.** Tarayıcıya gideni `publicGroups` kurar ve bir cevabın ya da oyuncunun hiçbir id'sini taşımaz (bir test JSON'da onları arar).
+
+### Doğru oyuncuları bulmak ve onlara ne göndereceklerini söylemek
+
+Bir ralli, her katılımcı en iyi askerlerini gönderdiğinde en güçlüdür. Bu yüzden yerleştirme formu ad işaretlemenin ötesinde iki şey yapar.
+
+**Listeyi** asker türüne, kademeye, Truegold seviyesine, saate ve ada göre **daraltır**. Bu, anketin kendi `matchesFilter`'ıdır ve zaten gönderilmiş satırların üzerinde tarayıcıda çalışır: Infantry, T11 ve TG8'i seç, yalnızca piyadesi TG8'de T11 olan oyuncular kalır. İşaretler bileşen state'inde bir `Set` içinde tutulur ve gizli input'lar olarak gönderilir, böylece bir işaret filtre değişince de kalır ve bir moderatör birkaç aramadan oyuncu toplayabilir. "Only players who are in no group yet" [Yalnızca henüz hiçbir grupta olmayan oyuncular] (`groupCounts`) varsayılan olarak açıktır.
+
+İsteğe bağlı bir **asker oranı** alır: piyade, süvari ve okçu için toplamı 100 eden üç tam yüzde (`TroopRatio`, `parseRatioFields`; bir sayının yanındaki boş alan 0 sayılır, bu yüzden "yalnızca okçu" tek bir sayıdır). Bir grubun bütün ralli ya da garnizon için bir oranı vardır; bir oyuncunun her yerinin kendi oranı olabilir ve tek seferde yerleştirilen herkese verilir. Oyuncular grubun oranını kartında, kendi oranlarını adlarının yanında görür.
+
+### Yüzdelerden sayılara
+
+Tek başına bir yüzde bir ralliyi belirlemez: her oyuncunun yürüyüşü farklı sayıda asker taşır, bu yüzden küçük bir yürüyüşten ve büyük bir yürüyüşten "%50 piyade" farklı miktarlardır. Bu nedenle bir grup konseyin sayılarını da taşıyabilir: bütün rallinin ya da garnizonun kaç asker aldığı (`capacity`), liderin içindeki kendi askerleri (`leader`, konsey tarafından yazılır: ralli liderleri katılımcı değildir, bu yüzden anket onlar hakkında hiçbir şey bilmez) ve bir katılımcının gönderebileceği en fazla miktar (`maxEach`, örneğin 150.000). Bir oyuncunun her yeri o zaman yüzdelerin yerine ya da yanında sayılar (`troops`, bir `TroopCount`) tutabilir; ikisi de ayarlıysa oyunculara sayılar gösterilir.
+
+*Work out the numbers* [Sayıları hesapla] saf bir fonksiyon olan `shareTroops`'u çalıştırır:
+
+1. Liderin askerlerinin kapasiteden bıraktığı yer olabildiğince az katılımcıyla doldurulur: az katılımcılı bir ralli çabuk dolar ve ihtiyaç duymadığı oyuncular başka bir ralli için serbest kalır. Her oyuncunun bir sınırı vardır: `maxEach` ile ankette yazdığı konuşlanma kapasitesinin küçüğü, kullanmayı planladığını söylediği oyunun kapasite buff'ı eklenmiş olarak (`marchWithBuff`: yalnızca 12 saat süren +%20 sorulur, çünkü 2 saatlik +%10 ve evcil hayvan becerileri bir oyuncuyu savaşın geri kalanında eksik bırakırdı). Oyuncular en büyük sınırdan başlayarak ele alınır ve her biri, ralli dolana kadar gönderebildiği her şeyi gönderir; ondan sonra gelen hiç sayı almaz ve konsey onu yedek yapar ya da taşır. "Dolu", anketin saatlerinden saat saat sayılır: bir oyuncu kendi saatlerinin en boşunun hâlâ eksik olduğu kadarını gönderir, böylece başkalarının olmadığı bir saati kapatan da sayı alır ve kart saat başına askerleri gösterir (`hourTroops`: düzenli oyuncular doldurduğunda düz, yedekler doldurduğunda altın, eksik kaldığı sayıyla birlikte kırmızı). Sınırını kimsenin bilmediği oyuncular (`maxEach`'i olmayan bir grupta elle yazılmış bir ad) kalanı eşit paylaşır. Her miktar tam binliklere aşağı yuvarlanır (`TROOP_STEP`). Konsey bunun yerine bir savaşı tam sayılara geçirebilir (planın gruplarında `exact`, Groups sekmesinden `setExact` ile ayarlanır): o zaman her yürüyüş askerine kadar kullanılır, 163.000 değil 163.450, çünkü oyuncular formasyonlarını önceden kurar ve yuvarlanmış bir sayı her yürüyüşün bir kısmını kullanılmamış bırakır.
+2. Bu miktarların toplamı artı liderin askerleri, rallide gerçekten olandır; `neededTroops`, bütünün orana uyması için katılımcıların her türden daha kaç asker getirmesi gerektiğini söyler (liderin tek başına aşırı doldurduğu bir tür hiçbir şey gerektirmez ve diğerleri kalanı eksiklerine göre paylaşır). Liderin askerleri olmadan bu sadece gönderilenin oranıdır; oran onu asker türü başına bir hedefe çevirir (son tür yuvarlamanın bıraktığını alır, böylece üçü tam olarak toplanır).
+3. Bir oyuncu ve bir asker türünün her çifti, anketten bir kalite alır (`troopQuality`: önce Truegold seviyesi, sonra kademe: TG8 T11, TG8 T10, TG7 T11, TG7 T10 ve böyle devam eder; elle eklenmiş bir ad bilinmez, 0). Çiftler en iyiden başlayarak sıralanır ve her biri sırayla, oyuncunun hâlâ yeri olduğu ve türün hâlâ ihtiyaç duyduğu kadarını alır.
+
+Oyuncuların yeri ve türlerin hedefleri aynı toplama vardığı ve her çift ziyaret edildiği için hiçbir şey artmaz: toplamlar orana askerine kadar uyar. Bir test bunu 200 rastgele grupta kontrol eder. Bu, greedy (açgözlü) bir kuraldır, mümkün olan en iyi yerleştirmenin bir araması değildir; bir konseye açıklaması kolaydır ("en iyi okçular önce okçu gönderir") ve bir moderatör sonradan herhangi bir oyuncunun sayılarını elle değiştirebilir.
+
+Elle yazılan sayılar için site, konseyin aksi halde bir elektronik tabloda yapacağı toplamı yapar: `troopTotals` bir grubun sayılarını tür başına toplar ve kart her birinin payını, oranın o toplamda ne istediğini ve farkı gösterir; toplam grubun yerinin üstündeyse, bir oyuncu sınırın üstündeyse ya da oyuncuların henüz sayısı yoksa bunu söyler.
+
+Sayılar her dilde "120,000" olarak yazılır (`troopsText`, bir düzenli ifade, `Intl` değil): server'ın ve tarayıcının `Intl`'ı tarafından biçimlendirilmiş bir sayı farklı olabilir (örneğin Arapça rakamlar) ve hydration'ı bozardı.
+
+
+### Hangi asker türleri ve yedekler
+
+Bir oyuncunun gruptaki yerinde, gönderdiğinin yanında iki ayar durur.
+
+- **İzin verilen asker türleri** (`only`). Konsey, piyadesi TG8'de T11 olan bir oyuncunun yalnızca piyadesini isteyebilir. Bir yer üç türden bir ya da ikisiyle sınırlanabilir; `shareTroops` o zaman o oyuncuya başka hiçbir şey vermez ve en az izinli türü olan oyunculara önce hizmet eder, yoksa diğerleri onların türünün payını çoktan almış olurdu. Sınırlar oranı imkânsız kıldığında oyuncular sığanı gönderir ve toplamlar tablosu farkı gösterir: site konseyin koyduğu bir sınırı asla esnetmez.
+- **Biraz tolerans.** Oyuncu listesi oynaktır, bu yüzden bir asker türü orandan rallinin %2'si kadar sapabilir (`RATIO_TOLERANCE`). Zaten dolmuş bir türle sınırlı oyuncular o kadar fazla gönderebilir ve toplamlar tablosu tolerans içindeki bir farkı altın, daha büyüğünü kırmızı gösterir.
+- **Liderin askerleri önerilir.** Liderler ankette değildir. Konsey liderin konuşlanma kapasitesini yazar ve +%20 buff'ını işaretler; üç alan boşken `parseGroupForm` liderin askerlerini grubun oranında doldurur (`suggestedLeader`); yazılan sayılar kazanır.
+- **Yedek** (`reserve`). Bir yedek, grubun bir oyuncusu eksik olduğunda devreye girer. Ralli onlarsız doldurulur ve *Work out the numbers* sonra her yedeğe devreye girdiğinde ne getireceğini söyler: en büyük düzenli oyuncunun gönderdiği kadar, asla gönderebileceğinden fazla değil, grubun oranına göre gönderebileceği asker türlerine bölünmüş. Bu sayılar toplamların dışında kalır ve oyuncular onları "Reserve" [Yedek] işaretiyle görür.
+
+### Ardından savunan bir ralli ve katılımcı kahramanlar
+
+Bir grubun söyleyebileceği iki şey daha var, ikisi de isteğe bağlı.
+
+**Bir savunma oranı** (`holdRatio`). Bir ralli hedefini aldığında oyuncuları çoğu zaman kalıp onu savunur ve bir savunma başka bir asker karışımı ister. Bir ralli bunun için ikinci bir oran taşıyabilir. *Work out the numbers* o zaman aynı paylaştırmayı iki kez çalıştırır (`sharesOf`, oran başına bir kez): kapasite ve oyuncular aynıdır, liderin askerleri savunma oranına göre yeniden bölünür ve her oyuncu ikinci bir sayı seti alır (`hold`). Oyuncular ikisini de görür, ikincisi "Defence" [Savunma] etiketiyle. Başka oyuncuların yaptığı bir savunma ise sadece kendi başına bir garnizon grubudur.
+
+**Katılımcı kahramanlar** (savaşın gruplarında `heroes`: bir saldırı için dört, bir savunma için dört kahraman id'sine kadar). Oyun bir rallinin en iyi dört katılımcısının ilk kahramanını sayar, bu yüzden konsey orada istediği kahramanları adlandırır; "2 Chenko, 2 Amane" için aynısını iki kez. `assignHeroes` (saf) sonra istenen her kahraman için bir düzenli oyuncuya onu ilk sıraya koymasını söyler (`hero`, ve savunma oranı olan bir rallinin savunması için `holdHero`). Bir kahraman kimde var? Anket yalnızca konseyin listelediği kahramanları sorar, bu yüzden sorduğu bir kahraman yalnızca onu işaretlemiş bir oyuncuya gider ve diğer her kahramanın herkeste olduğu varsayılır. Daha çok saat oynayabilen oyuncular önce seçilir, yedekler asla. Grubun diğer her oyuncusu, yedekler en sonda, sonra aynı dizilişten oranına göre bir kahraman alır (dörtte iki ve iki, on iki oyuncu üzerinde yarı yarıya kalır): ilk oyunculardan biri yoksa, yukarı çıkan doğru kahramanı getirir. Hiçbirini getiremeyen bir oyuncu hiçbirini almaz ve sayfa böyle oyunculara bir rallide herhangi bir saldırı kahramanını, bir garnizonda herhangi bir savunma kahramanını ilk sıraya koymalarını söyler. Kart istenen ama kimsenin getirmediği kahramanları listeler (`heroGaps`) ve konsey bir oyuncuyu kendisi seçebilir. *Work out the numbers* ile, otomatik yerleştirmeyle ve kahramanlar kaydedildiğinde çalışır. Oyuncular kahramanın adını kendi dillerinde alır, server'da çözülmüş olarak. Savaşın kahramanları her grup için geçerlidir; bir grup bir taraf için kendi kahramanlarını adlandırabilir (`heroNeeds`, grubun formunda), çünkü nadir savunma kahramanları her ralliye yetecek kadar değildir: en üst ralliler onları alır, diğerleri doldurabilecekleri bir dizilişi alır ve boş bırakılan bir taraf savaşınkini izler (`heroesWanted`).
+
+### Otomatik yerleştirme
+
+Üç adımın (kim hangi gruba katılır, hangi türden kaç asker, hangi kahraman önce) çözümlü örneklerle kendi bölümü vardır: [Savaş grupları: yerleştirme algoritması](/kingdom-1241/tr/features/battle-groups-placing/).
+
+Yirmi grup ve birkaç yüz cevapla adları işaretlemek yavaştır, bu yüzden tek bir düğme konseyin elle düzelttiği bir ilk taslak yapar (`groups.ts` içinde `autoPlace`, saf). Kurallar savaşın nasıl oynandığından geldi:
+
+- **Listenin sırası önceliktir.** En güçlü ralli liderleri en üste gider ve önce doldurulur, böylece en iyi askerleri onlar alır.
+- **Bir grup her saatte dolu olmalı.** Oyuncular ankette hangi saatlerde oynayabileceklerini söyledi. Bu yüzden bir grup, oyuncuları kapasitesine ulaştığında değil, savaşın her saatinde o saat oynayabilen oyuncular liderin kendi askerlerinin bıraktığını doldurabildiğinde doludur. Her adım dolmaktan en uzak saate bakar ve o saat oynayabilen oyunculardan, grubun oranının hâlâ en çok eksik olduğu türün en iyi askerlerine sahip olanı ekler. Eşitlikte daha çok saat oynayabilene, sonra daha az grupta olana gider.
+- **Önce kullanılmamış oyuncular, yedekler en son.** Bir oyuncu aynı anda bir ralliye katılır, bu yüzden yeri olmayan bir oyuncu her zaman yeri olan birinin ikinci yerinden önce alınır; bunlar arasında yürüyüşün büyüklüğü karar verir. Ve çalışma listenin üzerinden iki kez geçer: her grubun düzenli oyuncuları, sonra her grubun yedekleri. Bir grubun yedeğini düzenlilerinin hemen ardından seçmek, o yedeği hâlâ serbest olan en iyi oyuncu yapıyordu; o da sonra bir sonraki grubun düzenlisi oluyordu. İkinci turda bir yedek, düzenli yerlerin artakaldığı biridir, böyle biri olduğu sürece.
+- **Bir ana grup ve diğerleri için hazırda bekleme.** Bir oyuncu aynı anda bir ralliye katılır, bu yüzden çalışma bir oyuncunun düzenli yerlerini ve yedek yerlerini ayrı sayar: varsayılan olarak düzenli oyuncu olarak bir grup ve yedek olarak iki grup daha, en fazla üç grup (`AUTO_DEFAULTS`; form iki sayıyı da değiştirebilir).
+- **Bir rallide ya da garnizonda on beş kişi.** Oyun lider dahil 15 oyuncuya izin verir. Bu yüzden bir grup en fazla 12 düzenli oyuncu için planlanır (konsey 8 ile 14 arasında seçebilir) ve yedekleriyle birlikte asla 14'ten fazla katılımcı tutmaz (`GROUP_JOINERS`).
+- **Olabildiğince az katılımcı.** Söz konusu saati oynayabilen oyuncular arasında en çok asker gönderebilen önce alınır (aynı 10.000 içindeki yürüyüşler eşit sayılır ve sonra daha iyi askerler karar verir). Ralli başına daha az katılımcı, daha çok ralli demektir.
+- **Konsey öyle diyorsa yalnızca en iyiler.** Bir grup en düşük bir kademe ve Truegold seviyesi taşıyabilir (`minTier`, `minTg`: en üst ralli için "T11 ve TG8"). O zaman oranın istediği bir türden böyle askerleri olan oyuncular ancak oraya yerleştirilir, her biri onu karşılayan türlerle sınırlanır (`meetingTypes` yerin `only`'sini doldurur) ve `shareTroops` onlara başka hiçbir şey vermez. Bunsuz bir grup sadece mevcut en iyi oyuncuları alır, listenin en üstü önce.
+- **Yedekler.** Düzenli oyunculardan sonra her grup en zayıf olduğu saatler için bir kişi daha alır (konsey 5'e kadar seçebilir). Fazladan bir oyuncu, liderin 2 saatlik evcil hayvan buff'ının eklediği yeri de doldurur.
+- **Bazı katılımcılar kendileri ralli yönetir.** Onlar da herkes gibi ankete cevap verir, bu yüzden formda gruplarla birlikte saklanan bir "Leave out" [Dışarıda bırak] listesi vardır (`skip`); elle yerleştirme onları yine de alır.
+- **Savaş ittifakları dikkate alınmaz.** Liderler [KvK] ile [TMP] arasında yer değiştirir ve katılımcıları da onlarla birlikte gider.
+
+Zaten bir grupta olan oyuncular yerlerini korur (bir "fresh start" [baştan başla] işareti önce anketin oyuncularını çıkarır; elle yazılmış adlar kalır). Kaç asker aldığını söylemeyen bir grup olduğu gibi bırakılır, çünkü ne zaman dolu olduğunu hiçbir şey söylemez. Ardından action her grubun sayılarını hesaplar ve her kart oyuncularından kaçının her saat oynayabildiğini gösterir (`hourCover`), en zayıf saat kırmızıyla.
+
+Bu greedy (açgözlü) bir yöntemdir: bir seçimden asla geri dönmez, bu yüzden mümkün olan en iyi yerleştirme değildir, yalnızca iyi ve öngörülebilir bir yerleştirmedir. Bu bilerek böyle. Konsey sonucu okur ve insanları taşır; izleyebilecekleri bir yöntem ("önce en üst grup, önce en zayıf saat, önce en iyi askerler") onlar için izleyemedikleri daha iyi bir yöntemden daha değerlidir.
+
+### Cevaplar için bir son başvuru anı
+
+Hâlâ değişen bir listeden planlamak zordur, bu yüzden anketin bir son başvuru anı olabilir (ayarlarında `deadline`, yönetim sayfasında UTC olarak yazılır). Oyuncular onu ankette kendi saatlerinde bir geri sayımla görür (`SurveyDeadline`, hydration olana kadar UTC gösteren bir Client Component) ve `takesAnswers`, o an geçtikten sonra bir cevabı reddeder (`beforeDeadline`). Son başvuru anı yoksa anket, eskisi gibi, savaş bitene kadar açık kalır.
+
+### Son başvuru anında bir kez yerleştirilir, elle yayınlanır
+
+Bu, bakanlığın randevu çizelgesini izler. Anketin son başvuru anı geçtikten sonra oyuncu listesi artık değişmez, bu yüzden ondan sonra gruplar sayfasına ilk bakış oyuncuları kendiliğinden bir kez yerleştirir (`deadlineRun`, saf; sayfanın loader'ı tarafından her değişiklikle aynı compare-and-swap üzerinden çağrılır), varsayılan sayılarla, ve sayıları hesaplar. Sonuç bir taslaktır: onun tarafından hiçbir şey yayınlanmaz; konsey onu düzeltir ve liste doğru olduğunda Publish'e basar. Çalışma savaşı işaretler (`autoAt`) ve asla iki kez olmaz. Üç durum kimseyi taşımadan tamamlandı olarak işaretlenir: zaten yayınlanmış gruplar (oyuncular değiştiklerini görürdü), kaç asker aldığını söyleyen hiçbir grubun olmaması (doldurulacak bir şey yoktur) ve hiç oyuncu olmaması. Konseyin kendi *Place players automatically* [Oyuncuları otomatik yerleştir] düğmesi öncesinde ve sonrasında çalışır, böylece gruplar cevaplar hâlâ gelirken ya da son başvuru anından sonra hazırlanabilir.
+
+### Dört sekme
+
+Sayfa uzamıştı, bu yüzden KvK status sayfasıyla aynı sekme çubuğuyla bölündü (`StatusTabs`: açık sekme adresin hash'idir ve kapalı olanlar HTML'de gizli olarak kalır): Groups (liste, kartları ve Publish), Leaders (kim liderlik ediyor ve grup ekleme), Place automatically ve Place by hand. Bir formun mesajı kendi sekmesinde görünür ve sayfa rehberi açık olan sekmeyi açıklar, çünkü bir tur parçası çizilmemiş adımları dışarıda bırakır.
+
+### Oyuncuların görünümü
+
+Yayınlanmış grupların kendine ait bir sayfası vardır, `/kvk/groups`, aynı cookie'nin arkasında (`GroupsGate`, sonra istemci tarafındaki `BattleGroups`): anket sayfasında sayfayı uzatıyorlardı, bu yüzden o sayfa gruplar yayındayken yalnızca bir düğmeli tek bir satır taşır. Sayfanın iki bölümü vardır. "Where do I go?" [Nereye gidiyorum?] tek bir oyuncu için cevap verir (`playerPlaces`, saf): bu tarayıcının cevap verdiği hesaplar ve yazılan iki harften itibaren (`FIND_MIN`) etiketi ve adı bunları içeren herkes; oyuncu başına bir kart, içinde bulunduğu her grup, saldırı ve savunma için askerler ve ilk sıraya konacak kahraman portresiyle çizilmiş olarak (`PublicHero`: ziyaretçinin dilinde ad ve resim, asla bir id). Altında her grup: grup başına bir kart, iki açılır menü (bir grup; ralliler ya da garnizonlar), tarayıcıda çalışan bir filtre (`matchesGroupFilter`: bir adın parçası, bir etiket ya da grubun adı), ittifak başına oyuncular (`allianceCounts`) ve bu tarayıcının cevap verdiği hesaplar "You" [Sen] işaretiyle. Kartlar kapalı başlar ve bir dokunuş birini açar, böylece yirmi ralli tek ekranda kalır; hepsi kapalıyken bir satırın kartları eşit boydadır; bir aramanın ya da seçilen bir grubun gösterdiği her şey açıktır. İşaretleme server'a ihtiyaç duyan tek parçadır: listede id yoktur, bu yüzden sayfa cihaz anahtarını `myGroupPlaces`'e gönderir; o da bir oyuncu hakkında hiçbir şeyle değil, konumlarla (`<group id>:<position>`) cevap verir.
+
+Günlük prune, bir savaşın gruplarını savaştan 30 gün sonra cevaplarla birlikte siler (`pruneOldGroups`), silinmiş bir planın gruplarını da.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="src/lib/joiners/survey.ts" />: saatler, saklanan değerler, ayarlar, `summarise`, `matchesFilter`, yazdırma sayfasının satırları. Saf ve birim testli.
+- <CodeLink path="src/lib/joiners/form.ts" />: `parseJoinerForm`.
+- <CodeLink path="src/lib/joiners/actions.ts" />: oyuncunun Server Action'ları, her kontrol tekrarlanarak.
+- <CodeLink path="src/lib/joiners/state.ts" />: etkin savaş, cookie kontrolü, `takesAnswers`.
+- <CodeLink path="src/lib/joiners/store.ts" /> ve <CodeLink path="src/lib/joiners/memory-store.ts" />: tablo ya da yerel inceleme ve tarayıcı testleri için bellekte duran bir yedek.
+- <CodeLink path="src/components/joiners/JoinerSurvey.tsx" />: form.
+- <CodeLink path="src/lib/joiners/groups.ts" />: savaş gruplarının kuralları, saf ve birim testli; <CodeLink path="src/lib/joiners/groups-store.ts" /> tek değeri okur ve yazar.
+- <CodeLink path="src/lib/admin/joiner-groups-actions.ts" /> ve <CodeLink path="src/components/admin/JoinerGroupsAdmin.tsx" />: moderatörlerin gruplar sayfası; <CodeLink path="src/components/joiners/GroupsGate.tsx" /> ve <CodeLink path="src/components/joiners/BattleGroups.tsx" />: oyuncuların gördüğü.
+- <CodeLink path="src/lib/admin/joiners-actions.ts" /> ve <CodeLink path="src/components/admin/JoinersAdmin.tsx" />: konseyin tarafı.
+- <CodeLink path="supabase/migrations/0032_joiner_survey.sql" />: tablo.
+- <CodeLink path="supabase/migrations/0033_joiner_notices.sql" />: konseyin notunun çevrilmiş kopyası.
+- <CodeLink path="supabase/migrations/0034_joiner_auto_help.sql" />: Alliance Auto-Help sorusunun sütunu.
+- <CodeLink path="supabase/migrations/0039_joiner_march_capacity.sql" />: ralli başına asker ve ralli kapasitesi sorularının sütunları.
+
+<TryIt>
+1. <CodeLink path="tests/lib/joiners/survey.test.ts" /> dosyasını aç ve "an answer keeps meaning the same clock time when the battle's start moves" testini bul. 13:00'ten 18:00'e süren bir savaş için `hoursIn([720, 780], …)`'in ne döndürdüğünü elle hesapla.
+2. Anketin testlerini çalıştır:
+
+   ```sh
+   npx vitest run tests/lib/joiners
+   ```
+
+3. Aynı dosyada "wants one troop type to meet both the tier and the Truegold level" testini bul. `matchesFilter` içinde (<CodeLink path="src/lib/joiners/survey.ts" />) `types.some`'ı `types.every` yap, hangi beklentilerin bozulduğunu görmek için testleri yeniden çalıştır, sonra değişikliği geri al.
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Anketi herkese açık yapmak ya da ona kendi şifresini vermek yerine neden mevcut bir şifrenin arkasına koydun?">
+Herkese açık olsaydı herkes satır yazabilirdi, çünkü kimlik kontrolü bilerek fail-open; üstelik üçüncü taraf bir API'nin kotası yabancılara harcanırdı. Kendi şifresi, aynı kişilere dağıtılacak dördüncü bir gizli bilgi olurdu. Savaş planının cookie'si zaten tam olarak o kitleyi tanımlıyor, bu yüzden sayfa onu yeniden kullanıyor. Karıştırılması kolay iki tehdidi de ayırdım: bir şifre kimin yazabileceğini sınırlar, ama bir istek selini şifre değil, adres başına bütçeler ve üst sınırlar karşılar.
+</QA>
+
+<QA q="Bir saati neden savaşın içindeki bir indeks yerine gece yarısından sonraki dakikalar olarak saklıyorsun?">
+Çünkü indeksin işaret ettiği şey değişebilir. Konsey başlangıcı bir saat kaydırırsa 0 indeksi başka bir saat anlamına gelir ve saklanan her cevap sessizce yanlış olurdu. Bir saat değeri anlamını korur; kodun yalnızca artık savaşın parçası olmayan saatleri düşürmesi gerekir. Genel olarak kullanıcının belirttiği gerçeği saklarım, başka birinin yeniden sıralayabileceği bir listedeki konumunu değil.
+</QA>
+
+<QA q="Genel görünüm ve filtre aynı cevaplara bakıyor. Her biri nerede çalışıyor ve neden?">
+Sayımlar sayfa render edilirken server'da hesaplanır, çünkü her satıra ihtiyaç duyarlar ve düz HTML olarak gösterilirler. Filtre, zaten gönderilmiş satırların üzerinde tarayıcıda çalışır, çünkü bir moderatör onu bir dakikada birçok kez değiştirir ve her değişiklik için bir gidiş-dönüş yavaş olur ve fonksiyon süresine mal olur. İkisi de aynı dosyadaki saf fonksiyonları kullanır, bu yüzden tarayıcı ya da veritabanı olmadan test edilirler.
+</QA>

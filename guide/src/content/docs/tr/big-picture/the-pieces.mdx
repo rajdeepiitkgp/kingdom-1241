@@ -11,7 +11,7 @@ import TryIt from "../../../../components/TryIt.astro";
 import QA from "../../../../components/QA.astro";
 import CodeLink from "../../../../components/CodeLink.astro";
 
-{/* en: 24d96fa34906 */}
+{/* en: 17b9059fd3ec */}
 
 <OneMinute>
 Vercel sitenin kodunu çalıştırır, sayfalarının kopyalarını tutar ve ziyaretçilerini sayar; Supabase verileri, konseyin oturum açmasını, görselleri ve Rally Sync'in canlı ping'lerini tutar. İkisi de Frankfurt'ta, yan yana durur. Anthropic'in Claude'u çevirir ve özetler. MightPulse ve kingshot.net oyun verisi sağlar. Discord konseyin oturumunu açar ve uyarıları alır. GitHub kodu barındırır ve zamanlanmış her işi çalıştırır. Tarayıcı siteyle konuşur; site de geri kalan her şeyle konuşur, böylece hiçbir gizli anahtar tarayıcıya ulaşmaz.
@@ -48,12 +48,12 @@ flowchart TB
 
 | Parça | Bu site için ne yapar | Neden bu |
 | --- | --- | --- |
-| **Vercel** | Next.js uygulamasını derler, sayfaları CDN'inden sunar, sunucu kodunu (sayfalar, Server Action'lar, altı API rotası) Frankfurt'ta çalıştırır; ziyaretçileri ve sayfa görüntülemelerini (Web Analytics, istek ve gün başına bir hash, çerez yok) ve sayfaların ne kadar hızlı hissettirdiğini (Speed Insights) sayar. | Next.js'i yazanların ürünü; hobi projeleri için ücretsiz plan; her pull request için bir önizleme sitesi. |
+| **Vercel** | Next.js uygulamasını derler, sayfaları CDN'inden sunar, sunucu kodunu (sayfalar, Server Action'lar, yedi API rotası) Frankfurt'ta çalıştırır; ziyaretçileri ve sayfa görüntülemelerini (Web Analytics, istek ve gün başına bir hash, cookie yok) ve sayfaların ne kadar hızlı hissettirdiğini (Speed Insights) sayar. | Next.js'i yazanların ürünü; hobi projeleri için ücretsiz plan; her pull request için bir önizleme sitesi. |
 | **Supabase** | Bütün veriler için Postgres (37 tablo), konseyin Discord ile oturum açması için Auth, editör görselleri için Storage, Rally Sync'in ping'leri için Realtime. | Oturum açma ve depolama dahil gerçek bir Postgres veritabanı, ücretsiz planda. |
 | **Anthropic** | Claude Haiku her metni diğer dokuz dile çevirir ve istendiğinde savaş geri bildirimlerini özetler. Yerine Google'ın Gemini'si geçebilir. | Ayda yaklaşık bir dolara iyi çeviri kalitesi. |
 | **MightPulse** | Oyun istatistikleri: ittifakların gücü, liderleri ve üyeleri (günlük) ve bir Governor ID'nin var olup olmadığı (geri bildirim formu ve bakanlık kayıtları). | Krallığın sayılarını zaten topluyor ve anahtarlı bir API üzerinden sunuyor. |
 | **kingshot.net** | Bir hayran sitesinin çalışan hediye kodları listesi, saatte bir okunur. | Ücretsiz, anahtar yok, zaten bakımı yapılıyor. |
-| **Discord** | Konsey onunla oturum açar; uyarılar da (çok sayıda yanlış parola, geç bir bakanlık kaydı) konseyin bir kanalına gider. | Krallık zaten orada yaşıyor. |
+| **Discord** | Konsey onunla oturum açar; uyarılar da (çok sayıda yanlış şifre, geç bir bakanlık kaydı) konseyin bir kanalına gider. | Krallık zaten orada yaşıyor. |
 | **GitHub** | Kod, pull request'ler, her değişiklikteki kontroller ve zamanlamalar: saatlik hediye kodları, günlük ittifak eşitlemesi ve temizlikler, haftalık yedek. | Herkese açık bir depo için ücretsiz, işleri çalıştıran makineler dahil. |
 
 ## Kim kiminle konuşur: üç kural
@@ -124,7 +124,7 @@ Vercel'den gelen her yanıt `arn1::fra1::…` gibi bir `x-vercel-id` başlığı
 </QA>
 
 <QA q="Tarayıcı neden veritabanını doğrudan okumuyor? Supabase buna izin veriyor.">
-Herkese açık içerik için, yayınlanabilir anahtar ve satır düzeyinde güvenlikle (row-level security) okuyabilirdi. Ama kilitli savaş planlarının herkese açık bir okuma kuralı hiç yok: yalnızca sunucuda, parola kontrolünden sonra, gizli anahtarla okunurlar. Her okumayı sunucuda tutmak ayrıca önbelleğe alma, loglama ve erişim kontrolü için tek bir yer demektir; tarayıcı da daha az kod indirir. Tek istisna Rally Sync'in Realtime bağlantısıdır; o da içeriksiz ping'ler taşır, verinin kendisi yine site üzerinden, odanın çerezinin arkasından gelir.
+Herkese açık içerik için, yayınlanabilir anahtar ve satır düzeyinde güvenlikle (row-level security) okuyabilirdi. Ama kilitli savaş planlarının herkese açık bir okuma kuralı hiç yok: yalnızca sunucuda, şifre kontrolünden sonra, gizli anahtarla okunurlar. Her okumayı sunucuda tutmak ayrıca önbelleğe alma, loglama ve erişim kontrolü için tek bir yer demektir; tarayıcı da daha az kod indirir. Tek istisna Rally Sync'in Realtime bağlantısıdır; o da içeriksiz ping'ler taşır, verinin kendisi yine site üzerinden, odanın cookie'sinin arkasından gelir.
 </QA>
 
 <QA q="Dış servislerinden biri çalışmadığında ne olur?">

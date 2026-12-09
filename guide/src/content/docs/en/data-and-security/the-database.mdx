@@ -1,0 +1,163 @@
+---
+title: The database and its migrations
+description: The 41 tables in five groups, and how numbered, repeatable, additive SQL files change the database without ever breaking the site that is live.
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard, Steps } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+<OneMinute>
+All data lives in one Postgres database at Supabase: 41 tables that fall into five groups (public content, the battle pages, ministry sign-ups, Rally Sync rooms, the council's own tables). Its structure is never changed by hand. Every change is a numbered SQL file in `supabase/migrations/`, 40 so far, applied by a GitHub workflow when it reaches `main`. Three rules keep that safe: a file is never edited after it has run, it can run twice without harm (idempotent), and it only adds things (additive), because for a short while new code meets the old database and old code the new one.
+</OneMinute>
+
+## The tables, by group
+
+```mermaid
+flowchart TB
+  subgraph PUB["Public content · 13 tables"]
+    p["languages · ui_strings · site_settings<br/>announcements · events · rule_topics · rules<br/>guides · guide_sections · alliances<br/>gift_codes · heroes · content_images"]
+  end
+  subgraph KVK["Battle pages · 15 tables"]
+    k["kvk_plans + 9 child tables<br/>kvk_retrospectives · kvk_retro_responses<br/>kvk_joiner_responses · kvk_unlock_throttle"]
+  end
+  subgraph MIN["Ministry · 3 tables"]
+    m["ministry_signups<br/>ministry_appointments · ministry_rosters"]
+  end
+  subgraph RS["Rally Sync · 4 tables"]
+    r["rally_sync_rooms · _leaders<br/>_instances · _messages"]
+  end
+  subgraph COU["The council · 4 tables"]
+    c["profiles · role_grants<br/>audit_log · app_config"]
+  end
+  PUB ~~~ KVK ~~~ MIN ~~~ RS ~~~ COU
+```
+
+| Group | What it holds | Who reads it |
+| --- | --- | --- |
+| Public content | Everything a visitor sees without a password, plus the list of uploaded images | Anyone, published rows only (the image list: the server only) |
+| Battle pages | The battle plan with its rules, coordinators and formations, the leaders' plan, the checklist, the feedback form and its answers, the joiner survey's answers, the wrong-password counters | The server only |
+| Ministry | Sign-ups for the king's buff days, and the appointments made from them | The server only |
+| Rally Sync | Rooms, their leaders, the browsers in them, the chat. A room lives a day at most | The server only |
+| The council | Accounts and roles, pre-authorisations, the change log, the owner's settings | The server only |
+
+"The server only" is enforced by the database itself, not by good manners. The next chapter, [Row Level Security and the two keys](/kingdom-1241/en/data-and-security/rls-and-keys/), shows how.
+
+## What a migration is
+
+A **migration** is a file of SQL that changes the database's structure: a new table, a new column, a new rule. The files are numbered (`0001_init.sql` to `0033_joiner_notices.sql`) and run in that order, each one once. The Supabase tool keeps a list inside the database of the files it has already applied, so "apply the migrations" always means "apply the ones that are new".
+
+The alternative is clicking a table together in the dashboard. That works once, and then nobody knows what the database looks like, a second copy for testing can't be built, and a code review can't see the change. With migrations the database's whole history is in the repository, next to the code that needs it.
+
+## Three rules
+
+**1. Never edit a file that has been applied.** The database would not run it again, so the file and the database would disagree. A correction is a new file with the next number.
+
+**2. Idempotent: running it twice changes nothing.** Every statement says what to do when its work is already done:
+
+```sql
+create table if not exists public.kvk_unlock_throttle ( … );
+alter table public.kvk_plans add column if not exists battle_end_at timestamptz;
+
+drop policy if exists "public read heroes" on public.heroes;
+create policy "public read heroes" on public.heroes
+  for select to anon, authenticated using (published);
+```
+
+This matters because a file can reach the database in two ways: through the workflow, or pasted into Supabase's SQL editor by the owner. With `if not exists` and `drop … if exists` the two can overlap safely.
+
+**3. Additive: only add, and add with a default.** This one comes from how deploys work.
+
+## Why additive: two deploys race
+
+When a pull request is merged, two things start at the same moment and nothing orders them:
+
+```mermaid
+sequenceDiagram
+  participant G as GitHub
+  participant V as Vercel
+  participant DB as Database
+  G->>V: build and deploy the site
+  G->>DB: apply new migrations
+  Note over V,DB: either one may finish first
+  Note over V: new code, old schema?
+  Note over DB: new schema, old code?
+```
+
+So for a minute or two, **new code may meet the old database**, and **old code may meet the new database**. Both must work. That gives two habits:
+
+<Steps>
+
+1. **The migration must not break the old code.** A new column gets a default or allows empty values, so the old code's inserts still succeed. A column is never dropped or renamed in the pull request that stops using it: the old code is still reading it. That clean-up waits for a later pull request.
+
+2. **The new code must tolerate the old schema** where it matters. Saving a battle plan writes the newer `battle_end_at` column only when an end time was typed or the row already has the column. Rally Sync's store turns "this table doesn't exist yet" into a `not_migrated` answer, and the page behaves as it did before the feature. And signing in never writes a profile on top of a failed read, so a missing column can't reset anyone's role.
+
+</Steps>
+
+<Aside type="note" title="If the migration fails after the merge">
+The site is already live on the old schema, and because of rule 3 it works. The fix is a new, corrected migration ("fix forward"), not a rollback.
+</Aside>
+
+## The workflow that applies them
+
+`deploy-database.yml` runs only when a file under `supabase/migrations/` (or the workflow itself) changes:
+
+- **On a pull request** it does a dry run (`supabase db push --dry-run`): it shows which files would be applied, so a broken migration is caught before the merge.
+- **On `main`** it applies them (`supabase db push`), one run at a time.
+- The Supabase command-line tool is pinned to one exact version, so a new release can't change how migrations are applied without a pull request saying so.
+
+## Rules that live in the database
+
+Some guarantees are too important to leave to the code, because two requests can arrive in the same millisecond. A few examples from the migrations:
+
+- **One active battle plan.** A unique index over the rows where `active` is true (`kvk_plans_one_active_idx`) makes a second active plan impossible.
+- **Child rows go with their parent.** Formations point at their plan with `on delete cascade`: delete a plan and its formations go too, in one step.
+- **Limits.** Rally Sync's room and browser limits and the feedback form's answer cap are triggers, so two players taking the last place can't both get in.
+
+## Where to look in the code
+
+- <CodeLink path="supabase/migrations/" />: all 40 files. Each starts with a comment that says what it adds and why.
+- <CodeLink path="supabase/migrations/0001_init.sql" />: the first tables and their read rules.
+- <CodeLink path="supabase/migrations/0009_kvk_battle_end.sql" />: the smallest migration, one additive column.
+- <CodeLink path=".github/workflows/deploy-database.yml" />: the dry run and the real run.
+- <CodeLink path="src/lib/rally-sync/store.ts" />: `problemOf` turns the database's "no such table or column" codes into `not_migrated`.
+- <CodeLink path="tests/lib/backup/tables.test.ts" />: reads every migration and checks each table is either backed up or deliberately left out.
+
+<TryIt>
+1. Count the tables yourself. From the repository root:
+
+   ```sh
+   grep -ohiE "create table if not exists public\.[a-z_]+" supabase/migrations/*.sql | sort -u | wc -l
+   ```
+
+2. Open <CodeLink path="supabase/migrations/0009_kvk_battle_end.sql" />. Find the word that makes it safe to run twice, and the sentence that says why the previous deploy doesn't mind.
+3. Open <CodeLink path="src/lib/admin/kvk-actions.ts" /> and search for `battle_end_at`. Find the line that decides whether the column is written at all.
+</TryIt>
+
+## Interview questions
+
+<QA q="How do you change the database schema of a live site?">
+With migrations: numbered SQL files in the repository, applied by a GitHub workflow when they reach the main branch, and dry-run on the pull request first. I follow three rules. A file that has been applied is never edited. Every file is idempotent, with `if not exists` and `drop if exists`, so running it twice is harmless. And every change is additive, because the site deploy and the database deploy of the same commit run in parallel, so for a short time old code meets the new schema and new code the old one.
+</QA>
+
+<QA q="How would you rename or remove a column, then?">
+In steps, across several deploys. First add the new column and write to both. Then switch the reads to the new one. Only in a later pull request, when no deployed code touches the old column, drop it. It's often called expand and contract. In this project two columns from an earlier design of Rally Sync's counter mode are still in the rooms table for exactly that reason: dropping them is a later, separate change.
+</QA>
+
+<QA q="What does idempotent mean, and where do you rely on it?">
+An operation is idempotent when doing it twice has the same result as doing it once. My migrations are idempotent so that a manual run in the SQL editor and the automated run can overlap. The same idea appears elsewhere in the project: the seed only inserts missing rows, and a restore writes rows by primary key, so repeating either does no damage.
+</QA>
+
+<QA q="Why put rules like 'one active plan' in the database instead of the code?">
+Because the code can't see what another request is doing at the same moment. Two moderators pressing Activate together would both pass a check in code. A unique partial index is checked by the database inside the write itself, so the second write fails. The code still checks first, to give a friendly message, but the database is what guarantees it.
+</QA>
+
+## Read more
+
+<LinkCard title="Database migrations" description="Supabase docs: migration files, the history the CLI keeps, and deploying them." href="https://supabase.com/docs/guides/deployment/database-migrations" />
+<LinkCard title="ALTER TABLE" description="Postgres docs. Read the notes on ADD COLUMN with a default, and IF NOT EXISTS." href="https://www.postgresql.org/docs/current/sql-altertable.html" />
+<LinkCard title="Partial indexes" description="Postgres docs: an index over only some rows, which is how one active plan is enforced." href="https://www.postgresql.org/docs/current/indexes-partial.html" />

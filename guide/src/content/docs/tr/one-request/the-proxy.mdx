@@ -1,0 +1,131 @@
+---
+title: Proxy
+description: Bir ziyaretin karşılaştığı ilk kod. Dili adrese koyar, isteğe bir kimlik verir ve konseyin oturumunu taze tutar.
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: 9bae6d0a23e9 */}
+
+<OneMinute>
+Herhangi bir sayfa çizilmeden önce, her sayfa isteği tek bir fonksiyondan geçer: `src/proxy.ts` içindeki `proxy()`. Dört küçük iş yapar. Adresin sitenin gösterdiği bir dille başladığından emin olur, başlamıyorsa yönlendirir. Gizlenmiş bir dili ziyaretçinin kendi diliyle değiştirir. İsteğe, her log satırına giren bir kimlik verir. Ve yalnızca admin adreslerinde oturumu yeniler, oturum açmamış ziyaretçileri giriş sayfasına gönderir. Herkese açık sayfalar oturumla ilgili bu işlerin hiçbirine girmez, böylece hızlı ve önbelleğe alınabilir kalırlar.
+</OneMinute>
+
+## Proxy nedir
+
+**Proxy**, bir istek sayfaya ulaşmadan önce server'da çalışan koddur. İsteği geçirebilir, header'larını değiştirebilir ya da bir yönlendirmeyle cevap verebilir. Next.js'in eski sürümleri bu dosyaya "middleware" derdi; Next.js 16 adını `proxy.ts` olarak değiştirdi.
+
+Rehberin bu kısmı tek bir ziyareti takip eder. Bir oyuncu sitenin adresini arkasında `/events` ile, dil olmadan yazıyor. Proxy'nin verdiği kararlar şunlar:
+
+```mermaid
+flowchart TB
+  R["Sayfa isteği"] --> L{"Yolun ilk parçası<br/>gösterilen bir dil mi?"}
+  L -->|"evet: /de/events"| A{"İkinci parça<br/>admin mi?"}
+  A -->|"hayır"| P["Geçir,<br/>x-request-id ile"]
+  A -->|"evet"| S["Oturumu yenile;<br/>girişsizse login"]
+  P ~~~ S
+  L -->|"hayır"| C{"Aynı dil,<br/>başka harf? /DE"}
+  C -->|"evet"| R308["308 ile /de/… adresine"]
+  C -->|"hayır: /events"| N["Ziyaretçinin dilini seç"]
+  R308 ~~~ N
+  N --> R307["307 ile /de/events adresine"]
+```
+
+## Hangi istekler ondan geçer
+
+Hepsi değil. Dosyanın altındaki `matcher`, sayfa olmayan her şeyi dışarıda bırakan tek bir düzenli ifadedir (regular expression): `/api/…` ve `/auth/…`, Next.js'in `/_next/` altındaki kendi dosyaları, `robots.txt`, ikonlar ve `.png`, `.webp` ya da `.css` gibi bir dosya uzantısıyla biten her şey. Bir resim asla `/de/items/wood.webp` adresine yönlendirilmemeli.
+
+Matcher yolun bütün parçalarına bakar; yani `/authors` adlı bir sayfa yine de proxy'den geçer ve adresin ortasındaki bir nokta (`v1.2-notes` adlı bir rehber) onu dosya yapmaz.
+
+## 1. iş: her adreste bir dil
+
+Her sayfa `/{locale}/…` altında yaşar: `/en/events`, `/de/events`. Burada **locale** bir dil kodudur. Dil kodu olmayan bir adres, ziyaretçinin en uygun diline yönlendirilir; bu dili `negotiateLocale` şu sırayla seçer:
+
+1. **`kd1241_lang` cookie'si.** Dil seçici, bir sayfa her gösterildiğinde bu cookie'yi bir yıllığına ayarlar; böylece site en son kullanılan dili hatırlar.
+2. **`Accept-Language` header'ı.** Her tarayıcı tercih ettiği dilleri, her birinin bir `q` ağırlığıyla, her istekte gönderir.
+3. **İngilizce**, ya da İngilizce bir gün gizlenirse gösterilen ilk dil.
+
+Örnek üzerinden gidelim: Avusturya Almancasına ayarlı bir telefon `Accept-Language: de-AT,de;q=0.9,en;q=0.8` gönderiyor. Henüz cookie yok. Fonksiyon etiketleri ağırlığa göre sıralar ve her birini dener: `de-AT` listede birebir eşleşmez ama temel dili `de` eşleşir. Cevap `de` olur ve proxy `/events` adresinden `/de/events` adresine bir yönlendirmeyle cevap verir. Query string de birlikte gider.
+
+| Yönlendirme | Durum kodu | Neden bu kod |
+| --- | --- | --- |
+| `/events` → `/de/events` | 307, geçici | Cevap ziyaretçiye bağlı, o yüzden hiçbir şey bunu "asıl" adres olarak hatırlamamalı. |
+| `/DE/events` → `/de/events` | 308, kalıcı | Yanlış olan yalnızca yazılıştı; doğru adres herkes için aynı. |
+
+## 2. iş: gizlenmiş diller
+
+Site sahibi ayarlar sayfasında bir dili gizleyebilir. O zaman `/fr/rules` adresine giden eski bir bağlantı hiçbir yere varmaz. Bunu `pathInLocale` halleder: ilk parça sitenin *bildiği* ama *göstermediği* bir dilse, önüne yeni bir dil eklenmez, o parça değiştirilir. Ziyaretçi `/de/rules` adresine, yani aynı sayfanın kendi dilindeki haline varır.
+
+Karar vermek için proxy'nin gösterilen dillerin listesine ihtiyacı var. Bu listeyi Supabase'in REST arayüzünden `languages` tablosu olarak ister (publishable key ile, üç saniyelik bir zaman aşımıyla) ve cevabı bir dakika boyunca bellekte tutar. Supabase yapılandırılmamışsa kodla birlikte gelen listeyi kullanır. Supabase cevap vermezse aynısını yapar ve bir uyarı log'lar. Site her iki durumda da çalışmaya devam eder.
+
+<Aside type="note" title="Bir dakika eski olabilecek bir kopya">
+Proxy'nin listesi yalnızca bir isteğin nereye gideceğine karar verir. Sayfanın kendisi dili taze listeyle kontrol eder (sonraki bölüm). Geriye bir boşluk kalıyordu: site sahibinin birkaç saniye önce gösterdiği bir dil menüde zaten vardır ama proxy'nin kopyasında henüz yoktur. Bu yüzden bilinen bir dil listede eksikse, proxy listeyi yeniden okur; en fazla on saniyede bir.
+</Aside>
+
+## 3. iş: istek için bir kimlik
+
+```ts
+const reqId = requestId(request);
+const forwarded = new Headers(request.headers);
+forwarded.set("x-request-id", reqId);
+```
+
+`requestId`, Vercel'in istek için kendi kimliğini (`x-vercel-id` header'ı) alır ya da kısa, rastgele bir kimlik üretir. Proxy bu kimliği hem ilettiği isteğe ekler, böylece sayfa ve herhangi bir Server Action onu okuyabilir, hem de cevaba ekler, böylece tarayıcının geliştirici araçlarında görünür. Artık tek bir kimlik, bu ziyarette olan her şeyi birbirine bağlar. Bu kısmın son bölümü onun nasıl kullanıldığını gösterir.
+
+## 4. iş: konseyin oturumu, yalnızca admin adreslerinde
+
+İkinci parça `admin` olduğunda proxy, `withFreshSession` içinde fazladan iş yapar:
+
+- **Oturumu yeniler.** Bir oturum, cookie'lerde duran iki token'dır ve kısa ömürlü olanın süresi dolar. Server Component'ler cookie okuyabilir ama yazamaz; bu yüzden yenileme, cevabın hâlâ yeni cookie taşıyabildiği burada olmak zorundadır.
+- **Oturum açmamış ziyaretçileri geri çevirir**, giriş sayfasına bir yönlendirmeyle; nereye gitmek istediklerini de `?next=` içinde hatırlar.
+- **Yolu iletir**, `x-pathname` olarak; böylece sayfa, girişten sonra kişiyi geri gönderebilir.
+- **Bir işaret cookie'si ayarlar ya da siler**; bu cookie yalnızca "biri oturum açmış" der. Herkese açık header onu okuyup anahtar ikonunu gösterir. Bu bir ipucudur, asla bir erişim kontrolü değildir.
+
+Yönlendirme, herhangi bir şey render edilmeden önce olur ve bu önemlidir: Next.js bir sayfayı ve layout'larını paralel render eder, yani bir layout, bir sayfanın verisini yüklemesini durduramaz. [Konseyin oturum açması](/kingdom-1241/tr/data-and-security/council-sign-in/) oturumları, rolleri ve bu kuralı derinlemesine açıklar.
+
+Herkese açık sayfalar bunların hepsini atlar. Bu bilinçli bir tercih: hiç cookie okumayan bir istek önbellekten cevaplanabilir.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="src/proxy.ts" />: proxy'nin tamamı, yaklaşık 170 satır, matcher en altta.
+- <CodeLink path="src/lib/i18n/negotiate.ts" />: `negotiateLocale`, `parseAcceptLanguage` ve `pathInLocale`, hepsi saf (pure) fonksiyonlar.
+- <CodeLink path="tests/lib/i18n/negotiate.test.ts" />: testleri; bir örnek listesi gibi okunur.
+- <CodeLink path="tests/proxy.test.ts" />: matcher'ı kaynak koddan okur ve hangi yolları atladığını kontrol eder.
+- <CodeLink path="src/components/layout/LanguageSwitcher.tsx" />: dil cookie'sinin ayarlandığı yer.
+- <CodeLink path="src/lib/log.ts" />: `requestId`, dosyanın sonunda.
+
+<TryIt>
+1. `npx vitest run tests/lib/i18n/negotiate.test.ts tests/proxy.test.ts --reporter=verbose` komutunu çalıştır ve test adlarını oku: bunlar proxy'nin kuralları, sade cümlelerle.
+2. <CodeLink path="tests/lib/i18n/negotiate.test.ts" /> içinde, ilk parçası "yalnızca dile benzeyen" (only looks like a language) bir yolla ilgili testi bul. `/xx/events` neye dönüşüyor ve `xx` neden korunuyor?
+3. <CodeLink path="src/proxy.ts" /> dosyasını aç, `LIST_TTL_MS` ve `RECHECK_MS` değerlerini bul. Çok daha büyük ve çok daha küçük bir değerde neyin ters gideceğini her biri için tek cümleyle söyle.
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Siten hangi dili göstereceğine nasıl karar veriyor?">
+"Dil URL'nin bir parçası; böylece her sayfanın dil başına bir adresi olur ve önbelleğe alınabilir. Dil öneki olmayan bir istek, render'dan önce çalışan bir proxy'ye çarpar. Proxy önce kaydedilmiş bir cookie'ye, sonra tarayıcının q ağırlıklarına göre sıralanmış Accept-Language header'ına bakar; önce etiketin birebir eşleşmesini, sonra temel dili arar ve son çare olarak İngilizceye düşer. Ardından önekli adrese 307 yönlendirmesiyle cevap verir. Seçim, birim testleri olan saf bir fonksiyondur."
+</QA>
+
+<QA q="Neden bir yönlendirmede 307, diğerinde 308?">
+307 geçicidir: tarayıcı bir dahaki sefere yeniden sorar. Hedef, ziyaretçinin cookie'sine ya da header'larına bağlı olduğunda onu kullanırım. 308 kalıcıdır ve onu yalnızca bir dil kodunun yazılışını düzeltmek için kullanırım; orada doğru adres herkes için aynıdır. İkisi de, eski 301 ve 302'nin aksine, isteğin metodunu korur.
+</QA>
+
+<QA q="Oturumu neden sayfada değil de proxy'de yeniliyorsun?">
+Çünkü bir Server Component cookie ayarlayamaz: render ettiği sırada cevap çoktan akmaya (streaming) başlamış olabilir. Proxy render'dan önce çalışır ve cevabın sahibidir; bu yüzden yenilenmiş token'ları hem iletilen isteğe hem de cevaba yazabilir. Bunu yalnızca admin yollarında yaparım; böylece herkese açık sayfalar hiç cookie'ye dokunmaz ve önbelleğe alınabilir kalır.
+</QA>
+
+<QA q="Veritabanı çöktüğünde proxy'ye ne olur?">
+Proxy'nin veritabanından tek bir şeye ihtiyacı var: gösterilen dillerin listesi. Bu liste bir dakika boyunca bellekte önbelleğe alınır, üç saniyelik bir zaman aşımıyla çekilir ve kodla gelen listeye geri düşer. Yani en kötü durum, dakikada bir kısa bir bekleme ve biraz güncelliğini yitirmiş bir liste.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="Proxy" description="Next.js belgeleri: proxy dosyasının neler yapabildiği ve matcher." href="https://nextjs.org/docs/app/api-reference/file-conventions/proxy" />
+<LinkCard title="Accept-Language" description="MDN: header, dil etiketleri ve q ağırlıkları." href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Accept-Language" />
+<LinkCard title="Redirections in HTTP" description="MDN: 301, 302, 307 ve 308 tablosu ve her birinin ne zaman uygun olduğu." href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Redirections" />

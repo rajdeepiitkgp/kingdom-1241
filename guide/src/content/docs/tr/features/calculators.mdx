@@ -1,0 +1,174 @@
+---
+title: Hesaplayıcılar
+description: Tools sayfasındaki iki hesaplayıcı, her birinin birim testlerindeki sayılarla neyi hesapladığı, toplamı her zaman tutan yuvarlama ve "2.500"ü ziyaretçinin kastettiği gibi okumak.
+sidebar:
+  order: 5
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: a33cc319ce37 */}
+
+<OneMinute>
+Tools sayfasında Rally Sync'e götüren bir kart ve tamamen tarayıcıda çalışan iki hesaplayıcı var: veritabanı yok, server çağrısı yok, hiçbir şey kaydedilmez. Ralli takviye hesaplayıcısı, bir ralli istenen bir oranla bitsin diye her türden kaç asker gönderileceğini söyler. Paket değeri hesaplayıcısı, bir mağaza paketinin fiyatına değip değmediğini elmas cinsinden söyler. İkisi de `src/lib/tools/` içinde, üstünde ince bir form olan saf bir fonksiyondur. Akılda tutmaya değer iki fikir şunlar: payları toplamı tam tutacak şekilde yuvarlamak (largest remainder method) ve yazılan bir sayıyı ziyaretçinin kendi gösterimiyle okumak.
+</OneMinute>
+
+## Bir hesaplayıcının yapısı
+
+```mermaid
+flowchart TB
+  I["Metin alanları<br/>state, ham metnin kendisi"]
+  P["parseLocalizedNumber<br/>metinden sayıya, dile göre"]
+  C["calculateRefill / calculatePackValue<br/>saf, src/lib/tools içinde"]
+  R["Sonuç tablosu ve uyarılar<br/>sayılar Intl.NumberFormat ile"]
+  I -->|"her tuş vuruşu"| P --> C --> R
+```
+
+Form, ziyaretçinin yazdığını **metin** (string) olarak, tam yazıldığı gibi tutar. Bunlar her değiştiklerinde sayıya çevrilir ve sonuç onlardan türetilir, asla saklanmaz. Bunun iki faydası var: yarım yazılmış bir "1." ziyaretçinin parmağının altında yeniden yazılmaz ve cevabın eskiyebilecek ikinci bir kopyası olmaz.
+
+İki hesaplayıcı da girdi yüzünden çökemez. Her fonksiyon önce her sayıyı, negatif, sonsuz ya da sayı-olmayan (NaN) her şeyi 0'a çeviren bir yardımcıdan geçirir. Bir test `NaN`, `-5` ve `Infinity` verir ve sakin, boş bir cevap bekler.
+
+## Ralli takviyesi
+
+Bir rallinin bir asker kapasitesi vardır ve belirli bir piyade, süvari ve okçu karışımıyla en iyi sonucu verir. Geç katılan oyuncuların, karışım doğru çıksın diye ne göndereceklerini bilmeleri gerekir. Zaten rallide olan askerler geri çıkarılamaz.
+
+Fonksiyonun üç durumu vardır:
+
+| Durum | Ne gönderir |
+| --- | --- |
+| Hiçbir tür hedefinin üstünde değil | Her türün hedef sayısına kalan açığı |
+| Bir tür zaten hedefin üstünde, bu yüzden açıklar boş alana sığmıyor | Açıklarla orantılı bölünmüş boş alan |
+| Boş alan yok ya da açık yok | Hiçbir şey (boş alan yoksa bir "full" uyarısıyla) |
+
+### Çözümlü örnek 1: tamamlama
+
+Kapasite 100.000. İçeride: 20.000 piyade, 10.000 süvari, 10.000 okçu. Hedef %50 / %25 / %25.
+
+- Hedef sayılar: 50.000 / 25.000 / 25.000.
+- Açıklar: 30.000 / 15.000 / 15.000 = 60.000, tam olarak boş alan kadar.
+- Gönder: **30.000 / 15.000 / 15.000**.
+
+### Çözümlü örnek 2: bir tür fazla
+
+Kapasite 100.000. İçeride: 40.000 piyade ve başka hiçbir şey. Hedef %10 / %45 / %45.
+
+- Hedef sayılar: 10.000 / 45.000 / 45.000. Piyade zaten 30.000 fazla.
+- Açıklar: 0 / 45.000 / 45.000 = 90.000. Boş alan: yalnızca 60.000.
+- 60.000'i açıklarla orantılı böl: **0 / 30.000 / 30.000**; kart da bir türün hedefin üstünde olduğu uyarısını verir.
+
+Tam oran artık ulaşılabilir değildir, bu yüzden fonksiyon kalanla verebileceği en yakın sonucu verir. Form ayrıca beş hazır ayar (örneğin 1 / 10 / 89) sunar ve üç yüzde 100 etmediğinde uyarır.
+
+## Toplamı tutan yuvarlama
+
+Askerler tam sayıdır. Her payı kendi başına yuvarlarsan toplam bir kayabilir: 33,3, 33,3 ve 33,4'lük üç pay 33 + 33 + 33 = 99'a yuvarlanır. Bir askerlik yer kayboldu.
+
+**Largest remainder method** (en büyük kalan yöntemi) bunu düzeltir ve bazı parlamentoların sandalye dağıtmak için kullandığı yöntemle aynıdır:
+
+1. Her payı **aşağı** yuvarla: 33, 33, 33. Bu 99 eder.
+2. Toplamdan eksik olanı say: 100 − 99 = 1.
+3. Eksik birimleri, kesilen kesirli kısmı en büyük olan paylara birer birer ver: 0,4, 0,3'ü yener, yani üçüncüsü alır.
+4. Sonuç: **33, 33, 34**. Toplam tam olarak 100.
+
+```ts
+// src/lib/tools/rally-refill.ts (trimmed)
+const floors = values.map((v) => Math.floor(clamp0(v)));
+let leftover = Math.max(0, Math.round(total) - floors.reduce((a, b) => a + b, 0));
+const order = values
+  .map((v, i) => ({ i, frac: clamp0(v) - Math.floor(clamp0(v)) }))
+  .sort((a, b) => b.frac - a.frac || a.i - b.i);
+```
+
+Sondaki `|| a.i - b.i` bir eşitlik bozucudur (tie-break): eşit kesirler öndekine gider, böylece cevap her seferinde aynıdır. Hesaplayıcı bunu iki kez kullanır: hedef sayılar için ve orantılı bölme için.
+
+## Paket değeri
+
+Mağaza paketler satar: bir fiyata bir eşya demeti. Soru, demetin aynı parayı elmasa harcamaktan daha iyi olup olmadığıdır.
+
+Katalogdaki her eşyanın elmas cinsinden bir değeri vardır (topluluk tahminleri; ziyaretçi her birini düzenleyebilir ya da özel bir eşya ekleyebilir). Fonksiyon miktar × elmas toplamını alır ve **taban değerle** (baseline) karşılaştırır: fiyat × para birimi başına elmas, varsayılan olarak 500.
+
+### Çözümlü örnek
+
+Fiyatı 5 olan, 1.000 elmas ve on adet 1 saatlik hızlandırma (her biri 800 elmas) içeren bir paket:
+
+- Değer: 1.000 + 10 × 800 = **9.000 elmas**.
+- Taban değer: 5 × 500 = **2.500 elmas**.
+- 9.000 ÷ 2.500 = **%360**.
+
+| Değer | Derece |
+| --- | --- |
+| %4.000 ve üzeri | insane [çılgın] |
+| %3.000'den itibaren | great [harika] |
+| %2.000'den itibaren | good [iyi] |
+| %1.000'den itibaren | average [ortalama] |
+| altı | poor [zayıf] |
+
+%360 "poor"dur: bu eşiklere göre bir paketin ortalama sayılması için elmas cinsinden fiyatının on katı etmesi gerekir. Bir anahtar, temel kaynakları (ekmek, odun, taş, demir ve kaynak sandıkları) toplamın dışında bırakır. 0 fiyat sıfıra bölme değil, %0 verir.
+
+## "2.500" hangi sayı?
+
+İngilizcede `2.500` iki buçuktur. Almancada iki bin beş yüzdür, iki buçuk ise `2,5`'tir. Sitenin on dili var, bu yüzden tek bir gösterimi varsayan bir hesaplayıcı, ziyaretçilerinin yarısı için sessizce bin kat yanlış olurdu.
+
+`parseLocalizedNumber` şöyle karar verir:
+
+| Yazılan | Dil | Okunduğu hali | Neden |
+| --- | --- | --- | --- |
+| `1,5` | İngilizce | 1.5 | İşaretten sonra bir ya da iki rakam: ondalık işaretidir |
+| `1,250` | İngilizce | 1250 | Sonrasında üç rakam: dile sor. İngilizce virgülle gruplar |
+| `2.500` | Almanca | 2500 | Sonrasında üç rakam: Almanca noktayla gruplar |
+| `1.500,50` | Almanca | 1500.5 | İki işaret de var: sonuncusu ondalık işaretidir |
+| `1 500,5` | Fransızca | 1500.5 | Boşluklar yok sayılır |
+| `٢٫٥` | Arapça | 2.5 | Arap-Hint rakamları; `٫` her zaman ondalık işaretidir |
+
+Dilin kendi işaretleri elle yazılmış bir tablo değildir. `numberSeparators` tarayıcıya sorar: 1234567.5'i `Intl.NumberFormat` ile biçimlendirir ve hangi karakterlerin çıktığına bakar.
+
+<Aside type="tip" title="Gerçekten belirsiz olan tek bir durum var">
+Ardından tam üç rakam gelen tek bir işaret ikisi de olabilir. Geri kalan her şey dili bilmeden okunabilir. Bulanık bir problemi tek belirsiz durumuna indirgemek ve dış bilgiyi yalnızca orada kullanmak, her ayrıştırıcı için iyi bir alışkanlıktır.
+</Aside>
+
+## Sayfanın rehberi
+
+Sayfada, bitmiş her sayfadaki gibi bir "?" var ([Rehberli turlar](/kingdom-1241/tr/features/guided-tours/)). Yedi adımı sayfayı yukarıdan aşağıya izler: Rally Sync'e giden yol, sonra her hesaplayıcı üç adımda: ne işe yaradığı (kartın başlığı), ne yazdığın (girdiler) ve sana ne söylediği (sonuç). İşaretçiler (marker) bütün kartta değil, her kartın bu üç parçasında durur (`tools-refill`, `tools-refill-inputs`, `tools-refill-result` ve paket için aynıları): telefonda bir kart ekrandan uzundur ve sığmayan aydınlatılmış bir alan hiçbir şey göstermez.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="src/lib/tour/tools.ts" />: sayfanın turu.
+
+- <CodeLink path="src/app/[locale]/tools/page.tsx" />: sayfa: üç kart.
+- <CodeLink path="src/lib/tools/rally-refill.ts" />: `calculateRefill`, hazır ayarlar ve `largestRemainderRound`.
+- <CodeLink path="src/lib/tools/pack-value.ts" />: katalog, `calculatePackValue` ve `ratePack`.
+- <CodeLink path="src/lib/tools/number-input.ts" />: `numberSeparators` ve `parseLocalizedNumber`.
+- <CodeLink path="src/components/tools/" />: iki form ve ortak `NumberField`.
+- <CodeLink path="tests/lib/tools/" />: her kaynak dosya için bir test dosyası; bu bölümdeki her örnek onlarda.
+
+<TryIt>
+1. `npx vitest run tests/lib/tools/ --reporter=verbose` komutunu çalıştır.
+2. <CodeLink path="tests/lib/tools/rally-refill.test.ts" /> içinde `largestRemainderRound([0.5, 0.5, 0.5, 0.5], 2)` satırını bul. Dört kesir de eşit. Okumadan önce cevabı eşitlik bozucudan hesapla.
+3. <CodeLink path="tests/lib/tools/number-input.test.ts" /> dosyasına kendi satırını ekle: `parseLocalizedNumber("1.234.567", "en", true)` ne olmalı? Dosyayı çalıştır, sonra değişikliğini geri al.
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Bir tam sayıyı yüzdelere bölmen gerekiyor. Parçaların toplamını nasıl tutturursun?">
+Her parçayı ayrı yuvarlamak bir birim kaybettirebilir ya da kazandırabilir. Largest remainder method'u kullanırım: her payı aşağı yuvarla, toplamdan kaç birim eksik olduğunu say ve kesirli kısmı en büyük olan paylara birer tane ver; sonuç deterministik olsun diye sabit bir eşitlik bozucuyla. 33,3, 33,3 ve 33,4; 33, 33 ve 34 olur. Hesaplayıcımda bu, gönderilecek askerlerin toplamının her zaman tam olarak boş kapasiteye eşit olmasını garanti eder.
+</QA>
+
+<QA q="Farklı dillerde kullanıcıların yazdığı sayıları nasıl ayrıştırırsın?">
+Girdi tipine ya da tek bir locale'e güvenmem. Önce rakamları normalize ederim, Arap-Hint rakamlarından Batı rakamlarına. Sonra işaretlere bakarım: ardından bir ya da iki rakam gelen bir nokta ya da virgül ondalık işaretidir, birkaç kez görünen bir işaret gruplamadır, ikisi de görünüyorsa sonuncusu ondalıktır. Gerçekten belirsiz olan tek durum, ardından tam üç rakam gelen tek bir işarettir; orada sayfanın dilinin ne kullandığını `Intl.NumberFormat`'a sorarım. Umutsuz girdi NaN yerine 0 olur, böylece sonuç tablosu asla saçmalık göstermez.
+</QA>
+
+<QA q="Hesaplayıcılar state'te neden sayı yerine metin tutuyor?">
+Çünkü biri yazarken doğruluk kaynağı metin alanıdır. Bir sayı saklayıp onu geri yazsaydım, '1.' ya da '2,' gibi yarım yazılmış bir değer tuş vuruşunun ortasında yeniden biçimlenirdi; bu özellikle telefonda can sıkıcıdır. Bu yüzden state ham metinleri tutar, ayrıştırılmış sayılar ve sonuç ise render sırasında türetilir. Türetilen değerler asla saklanmaz, bu yüzden birbirinden kopamazlar.
+</QA>
+
+<QA q="Mantık neden bileşende değil de src/lib içinde?">
+Sayıları alıp bir sonuç döndüren saf bir fonksiyonun birim testi çok kolaydır: tarayıcı yok, render yok. Bileşen o zaman yalnızca girdiler, bir çağrı ve bir tablodan ibarettir. Aynı ayrım bütün projeden geçer ve takviye ile paket hesaplarının çöp girdi, sıfır fiyat ve fazla dolu bir ralli için testleri olmasının nedeni budur.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="Intl.NumberFormat.prototype.formatToParts()" description="MDN: bir dilin hangi ondalık ve gruplama işaretlerini kullandığını tarayıcıya nasıl sorarsın." href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/NumberFormat/formatToParts" />
+<LinkCard title="Choosing the State Structure" description="React belgeleri. “Avoid redundant state” kısmını oku: sonuç neden saklanmaz, hesaplanır." href="https://react.dev/learn/choosing-the-state-structure" />

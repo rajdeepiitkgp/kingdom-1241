@@ -1,0 +1,151 @@
+---
+title: Birim testleri
+description: Vitest, kaynağı yansıtan bir tests klasörü, saf fonksiyonların neden kolay test edildiği ve okumaya değer dört test dosyası.
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: 54c7ffcfae1f */}
+
+<OneMinute>
+Bir birim testi, tek bir fonksiyonu bilinen girdilerle çağırır ve cevabı beklenen cevapla karşılaştırır. Proje bunları Vitest ile, tarayıcı ve veritabanı olmadan düz Node'da çalıştırır. `tests/` içinde, `src/` ile aynı klasör düzeninde yaşarlar. Hızlıdırlar ve neredeyse hiç hazırlık gerektirmezler, çünkü test ettikleri mantık saftır: bir ralli başlangıç saati, bir hazırlık takvimi ya da bir hediye kodu planı yalnızca girdilerinden hesaplanır ve şu anki zaman da bu girdilerden biridir.
+</OneMinute>
+
+## Birim testi nedir
+
+```mermaid
+flowchart TB
+  subgraph test["Tek bir test"]
+    direction TB
+    I["Bilinen girdiler<br/>vuruş 12:10:00, süre 300 s, yürüyüş 42 s"]
+    F["Test edilen fonksiyon<br/>startAt"]
+    E["Beklenen cevap<br/>12:04:18"]
+    I --> F -->|"karşılaştır"| E
+  end
+  E -->|"eşit"| P["✅ geçer"]
+  E -->|"farklı"| X["❌ kalır, iki değeri de gösterir"]
+```
+
+İşte Rally Sync zamanlama dosyasından o test. Bir ralli lideri, vuruştan "ralli süresi + yürüyüş süresi" kadar önce başlamalıdır:
+
+```ts
+it("starts each leader rally timer + march before the hit", () => {
+  const hit = at("2026-11-07T12:10:00Z");
+  expect(startAt(hit, 300, 42)).toBe(at("2026-11-07T12:04:18Z"));
+  expect(startAt(hit, 300, 0)).toBe(at("2026-11-07T12:05:00Z"));
+});
+```
+
+Elle kontrol et: 300 + 42 = 342 saniye = 5 dakika 42 saniye ve 12:10:00'dan bunu çıkarınca 12:04:18 olur. Başlık, neyin geçerli olması gerektiğini söyleyen tam bir cümledir. Bir test dosyasının başlıklarını yukarıdan aşağıya oku, özelliğin kurallarını elde edersin: **tests as executable specifications** (çalıştırılabilir şartname olarak testler) fikri budur. Yazılı bir kural eskiyebilir; bir test eskidiğinde başarısız olur.
+
+## Vitest ve ayarlar
+
+**Vitest** test çalıştırıcısıdır: test dosyalarını bulur, çalıştırır ve raporlar. Ayarları yirmi satıra sığar:
+
+| Ayar | Değer | Neden |
+| --- | --- | --- |
+| `include` | `tests/**/*.test.ts` | Birim testlerini yalnızca `tests/` klasörü tutar. |
+| `environment` | `node` | Taklit tarayıcı yok. Mantığın buna ihtiyacı yok. |
+| `alias` | `@` → `src/` | Bir test, `@/lib/kvk/prep`'i bir sayfanın yaptığı gibi import eder. |
+| `env` | `LOG_LEVEL: "error"` | Beklenen hatalar (bir yeniden deneme, bir yedek değer) çıktının dışında kalır. |
+| `reporters` | CI'da `junit` ekler | CI bu dosyayı, çalıştırmanın özetindeki sonuç tablosuna çevirir. |
+
+## Testler kaynağı yansıtır
+
+`src/lib/kvk/access.ts` dosyası `tests/lib/kvk/access.test.ts` ile test edilir. Asla kaynak dosyanın yanında değil, her zaman `tests/` altında aynı yerde.
+
+İki nedeni var. Bir dosyanın testlerini aramadan bulabilirsin. Ve `src/` klasörü yalnızca yayına gideni tutar: build'den hiçbir şeyin ayıklanması gerekmez.
+
+## Saf fonksiyonlar neden kolay test edilir
+
+Bir **pure function** (saf fonksiyon) aynı girdiler için aynı cevabı verir ve kendi dışında hiçbir şeyi değiştirmez. Saati, veritabanını ya da bir cookie'yi okumaz. Bu projenin mantığının çoğu bilerek böyle yazılmıştır ve testler nedenini gösterir.
+
+"Şu an hazırlığın 3. günü mü?" sorusunu ele al. Fonksiyon saati kendisi sorsaydı, bir test yalnızca doğru günde geçerdi. Bunun yerine bu türden her fonksiyon zamanı bir parametre olarak alır ve test istediği anı verir:
+
+```ts
+const NOW = Date.parse("2026-10-28T19:23:00.000Z");
+
+it("ends a code from kingshot.net once it leaves the list, but never a moderator's own", () => {
+  const plan = planGiftCodeSync([row("a", "OLD"), row("b", "MINE", { source: "manual" })], [], NOW);
+  expect(plan.ends.map((r) => r.code)).toEqual(["OLD"]);
+});
+```
+
+`planGiftCodeSync` üç şey alır: veritabanında ne olduğu, kingshot.net'in neyi listelediği ve "şimdi". Bir *plan* döndürür: hangi kodların ekleneceği, değiştirileceği, bitirileceği ve silineceği. Hiçbir şey yazmaz. İnce bir server kodu parçası iki listeyi okur, planlayıcıyı çağırır ve planı uygular. Hataların yaşadığı yer olan karar, veritabanı ya da ağ olmadan test edilir. Veritabanıyla konuşan kısım, yanlış gidebilecek pek bir şeyi olmayan birkaç düz satırdır.
+
+Bu "saf olarak karar ver, ince olarak uygula" ayrımı kodun her yerinde var: biçimlerine [kalıplar bölümü](/kingdom-1241/tr/folders/patterns/) ad verir.
+
+<Aside type="tip" title="Çoğunlukla mock gerekmez">
+Bir **mock**, gerçek bir şeyin yerine geçen sahte bir şeydir; örneğin taklit bir veritabanı. Mock'lar emek ister ve mock'larla dolu bir test, mock'ları test eder. Mantık düz değerler aldığı için 138 test dosyasından yalnızca yaklaşık bir düzinesi Vitest'in mock araçlarını kullanır; çoğunlukla çeviri provider'ları ve logger için.
+</Aside>
+
+## Okumaya değer dört dosya
+
+| Dosya | Neye dikkat etmeli |
+| --- | --- |
+| `tests/lib/rally-sync/timing.test.ts` | **Sınırlar.** Aşama testi başlangıçtan 61 s, 60 s, 16 s, 15 s ve 1 s önceyi kontrol eder; her geçişin iki yanından birer tane. Bir eksik ya da bir fazla (off-by-one) hataları tam orada durur. |
+| `tests/lib/kvk/prep.test.ts` | **Veri olarak tarihler.** Takvim, UTC'de seçilmiş anlarda kontrol edilir ve bir test, eşya tablosundaki her ✅'in oyunun gerçekten puan verdiği bir güne düştüğünü kanıtlar. |
+| `tests/lib/gift-codes/sync-plan.test.ts` | **Dönüş değeri olarak bir plan.** Küçük yardımcılar (`feed`, `row`) girdileri tek satırda kurar, böylece her test yalnızca kendi konusunu gösterir. |
+| `tests/lib/ministry/assign.test.ts` | **Brute force'a karşı kontrol.** Aşağıya bak. |
+
+### Zekice bir algoritmayı yavaş bir algoritmaya karşı kontrol etmek
+
+Bakanlık ataması oyuncuları yarım saatlik slotlara yerleştirir ve herhangi bir yerleştirmenin doldurabileceği kadar çok slotu dolduracağına söz verir. "Mümkün olduğu kadar çok"u nasıl test edersin?
+
+Test dosyası ikinci, yavaş bir çözüm içerir: `mostFilled` mümkün olan her yerleştirmeyi dener ve en iyi sayıyı döndürür. Sonra 200 küçük rastgele gün kurar ve gerçek algoritmanın her seferinde aynı sayıyı doldurduğunu kontrol eder. Rastgele sayılar sabit bir seed'den gelir, böylece her çalıştırma aynı 200 günü görür ve bir hata tekrarlanabilir.
+
+Bu, **property-based testing**'in (özellik tabanlı test) basit bir biçimidir: örnekleri listelemezsin, bir özellik belirtirsin ("brute force'tan asla kötü değil") ve üretilen durumların bir karşı örnek aramasına izin verirsin. Algoritmanın kendisini [atama bölümü](/kingdom-1241/tr/features/ministry-assignment/) açıklar.
+
+## İki dosyayı birbirine bağlayan testler
+
+Bazı gerçekler, kod paylaşamayan iki yerde yaşar. Saatlik hediye kodu işinin zamanlaması bir workflow dosyasında (YAML) yazılıdır ve sitenin aynı dakikaya bir sabit olarak ihtiyacı vardır. Bir test workflow dosyasını metin olarak okur ve sabiti içerdiğini kontrol eder:
+
+```ts
+it("names the minute of the Gift codes workflow's hourly run", () => {
+  expect(readFileSync(".github/workflows/gift-codes.yml", "utf8"))
+    .toContain(`cron: "${HOURLY_CHECK_MINUTE} * * * *"`);
+});
+```
+
+Birini değiştirip diğerini unutan, sessiz bir uyumsuzluk yerine kırmızı bir test alır. Aynı numara, Rally Sync'in TypeScript'teki sınırlarını SQL trigger'larındaki sayılarla karşılaştırır ve her veritabanı tablosunun ya yedeklendiğini ya da bilerek dışarıda bırakılmış olarak listelendiğini kontrol eder.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="vitest.config.mts" />: yukarıdaki tablodaki ayarlar.
+- <CodeLink path="tests/" />: `src/` gibi düzenlenmiş her birim testi.
+- <CodeLink path="tests/lib/rally-sync/timing.test.ts" />: başlangıç saatleri, aşamalar ve geri sayımlar.
+- <CodeLink path="tests/lib/kvk/prep.test.ts" />: hazırlık takvimi ve eşya tablosu.
+- <CodeLink path="tests/lib/gift-codes/sync-plan.test.ts" />: hediye kodu planı ve sondaki cron testi.
+- <CodeLink path="tests/lib/ministry/assign.test.ts" />: atama, en üstte brute-force ikiziyle.
+- <CodeLink path="tests/lib/backup/tables.test.ts" />: her tablonun hesaba katıldığını kontrol etmek için migration'ları okuyan test.
+
+<TryIt>
+1. Deponun kökünden `npx vitest run tests/lib/rally-sync/timing.test.ts --reporter=verbose` komutunu çalıştır ve yalnızca başlıkları oku. Rally Sync'in zamanlamasının ne kadarını yalnızca onlardan açıklayabilirdin?
+2. <CodeLink path="tests/lib/rally-sync/timing.test.ts" /> dosyasını aç ve en erken vuruşla ilgili testi bul. Şimdi = 12:00:00.4, 300 s süre, 42, 95 ve 61 s yürüyüşler ve 120 s pay ile cevabı kâğıt üzerinde hesapla, sonra testle karşılaştır.
+3. <CodeLink path="src/lib/rally-sync/timing.ts" /> dosyasını aç ve `startAt` içindeki `+`'yı `-` yap (uzun süre kayıtlı bırakma). Testi yeniden çalıştır ve hata mesajını oku. Sonra değişikliği geri al.
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Kodu birim testine kolay kılan nedir?">
+Saflık. Bir fonksiyonun cevabı yalnızca argümanlarına bağlıysa, bir test tek satırdır: çağır, karşılaştır. Bu yüzden kararları yan etkilerden ayrı tutarım. Hediye kodu eşitlemem iyi bir örnek: saf bir planlayıcı saklanan kodları, dışarıdaki listeyi ve şu anki zamanı alır ve hangi satırların ekleneceğini, bitirileceğini ya da silineceğini döndürür. İnce bir kabuk girdileri getirir ve planı uygular. Hatalar planlayıcıdadır ve testleri o alır; hiçbiri veritabanı, ağ ya da mock gerektirmez.
+</QA>
+
+<QA q="Şu anki zamana bağlı kodu nasıl test edersin?">
+Zamanı içeri veririm. Fonksiyonlar `Date.now()`'ı kendileri çağırmak yerine `now`'ı bir parametre olarak alır, böylece bir test "cumartesi 09:59:59 UTC" diyebilir ve bir son başvuru anından önceki ve sonraki saniyeyi kontrol edebilir. Bu, en küçük biçimiyle dependency injection'dır. Ayrıca fonksiyonları, "şimdi"nin farklı yerlerden geldiği server'da ve tarayıcıda kullanılabilir tutar.
+</QA>
+
+<QA q="Her doğru cevabı listeleyemeyeceğin bir optimizasyon algoritmasını nasıl test ederdin?">
+Açıkça doğru olan yavaş bir sürüme karşı. Slot atamam augmenting path'ler kullanıyor ve bunu ince bir şekilde yanlış yapmak kolay. Testte her yerleştirmeyi deneyen bir brute-force fonksiyonu var; sabit bir seed'den 200 küçük rastgele durum üretir ve ikisinin de kaç slotun dolduğunda anlaştığını kontrol eder. Sabit seed önemlidir: bir hata tekrarlanabilir. Bir sayının gösteremeyeceği kurallar için de birkaç elle yazılmış durum tutarım; örneğin "daha üst sıradaki oyuncu taşınır, asla dışarıda bırakılmaz".
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="Vitest: getting started" description="Vitest belgeleri: bir test yazmak, tek bir dosyayı çalıştırmak, expect API'si." href="https://vitest.dev/guide/" />
+<LinkCard title="Pure functions" description="React belgeleri, “Keeping components pure”: aynı fikrin component'lere uygulanışı, saflığın açık bir tanımıyla." href="https://react.dev/learn/keeping-components-pure" />

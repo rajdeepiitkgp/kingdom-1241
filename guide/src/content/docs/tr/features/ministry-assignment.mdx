@@ -1,0 +1,252 @@
+---
+title: "Bakanlık: eşleme algoritması"
+description: 48 yarım saatlik randevu, sıralanmış oyunculara augmenting path'lerle (maximum bipartite matching) nasıl verilir; adım adım bir örnek, oyunculara en çok istedikleri saatleri veren ikinci geçiş ve çalıştırmanın neden son başvuru anından sonraki ilk okumada yapıldığı.
+sidebar:
+  order: 9
+---
+
+import { Aside, Steps, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: 7cf966d70148 */}
+
+<OneMinute>
+Her buff gününde 48 yarım saatlik randevu vardır. Her oyuncu, istediği sırayla birkaç saat seçmiştir ve bir puanı vardır. `assignSlots` listede en yüksek puandan aşağı iner ve her oyuncuya kendi saatlerinden birini bulur. Bir oyuncunun bütün saatleri tutulmuşsa, tutanlardan kendi saatlerinden bir başkasına geçmelerini ister; bu da bir zincir boyunca devam eder: bir augmenting path (artırıcı yol). Yerleştirilmiş bir oyuncu yalnızca taşınır, asla çıkarılmaz; böylece gün, herhangi bir yerleştirmenin doldurabileceği kadar randevu doldurur ve kimse yerini daha düşük bir puana kaptırmaz. Ders kitapları buna maximum bipartite matching (maksimum iki parçalı eşleme) der; burada yirmi satır kadar Kuhn algoritmasıyla çözülür. Ardından ikinci bir geçiş, yerleştirilmiş her oyuncuya herkesi yerinde bırakan en çok istediği saati verir. Çalıştırmayı hiçbir şey zamanlamaz: son başvuru anından sonraki ilk okuma bunu yapar, bir kez, veritabanının korumasıyla.
+</OneMinute>
+
+## Problem
+
+Bir günün listesi `rankSection`'dan sıralı gelir: önce en yüksek puan, eşit puanlarda ise önce kaydolan. Konseyin kuralları, `assign.ts`'in başındaki yorumdan:
+
+1. 48 randevunun olabildiğince çoğunu doldur.
+2. Bir oyuncu yalnızca kendi seçtiği bir saate konur.
+3. Oyuncu ve gün başına tek randevu.
+4. İki oyuncu birden yerleştirilemiyorsa, listede daha yukarıda olan yeri alır.
+
+Akla ilk gelen yöntem **greedy**'dir (açgözlü): listede aşağı in ve her oyuncuya ilk boş saatini ver. Bu randevuları boşa harcar. İki oyuncu al (bu bir birim testi): A 00:00'da ya da 00:30'da gelebilir, B yalnızca 00:00'da. Greedy, A'ya 00:00'ı verir ve B'yi dışarıda bırakır, 00:30 da boş kalır. Daha iyi cevap apaçıktır: A 00:30'da, B 00:00'da.
+
+## Model: iki parçalı bir graf
+
+Oyuncuları bir yana, slotları öbür yana çiz; bir oyuncunun bir saati seçtiği her yere de bir çizgi (bir **edge**, kenar) çek. Kenarları yalnızca iki grup arasında uzanan bir graf **bipartite**'tir (iki parçalı). Bir **matching** (eşleme), hiçbir oyuncunun ve hiçbir slotun iki kez geçmediği bir kenar kümesidir. Görev bir **maximum matching**'dir (maksimum eşleme): böyle kümelerin en büyüğü.
+
+Bölümün geri kalanındaki örnek de bir birim testidir: sıralı beş oyuncu, üç slot.
+
+```mermaid
+flowchart LR
+  A["1 · A"] --- S0["00:00"]
+  A --- S1["00:30"]
+  B["2 · B"] --- S0
+  C["3 · C"] --- S0
+  C --- S1
+  D["4 · D"] --- S1
+  E["5 · E"] --- S2["01:00"]
+```
+
+## Kod
+
+```ts
+const place = (candidate: Candidate, seen: Set<number>): boolean => {
+  for (const slot of options.get(candidate.id) ?? []) {
+    if (seen.has(slot)) continue;
+    seen.add(slot);
+    const holder = owner.get(slot);
+    if (!holder || place(holder, seen)) {
+      owner.set(slot, candidate);
+      return true;
+    }
+  }
+  return false;
+};
+```
+
+`owner` her slotu kimin tuttuğunu hatırlar. `place`, adayın saatlerini saat sırasıyla dener (bir oyuncunun bu aşamada kendi saatlerinden hangisini tuttuğu henüz önemli değil; buna ikinci geçiş karar verir). Boş bir slot hemen alınır. Tutulan bir slot ise kilit satıra götürür: `place(holder, seen)`, tutandan kendi saatlerinden **bir başkasını** bulmasını ister. Bu çağrı recursive'dir (özyinelemeli), yani tutan kişi de sırası gelince üçüncü bir oyuncudan yer değiştirmesini isteyebilir. Zincir boş bir slotta biterse, zincirdeki herkes bir adım kayar ve yeni gelen içeri girer. Bu zincir bir **augmenting path**'tir (artırıcı yol): eşlemeyi tam olarak bir büyütür.
+
+`seen`, bu tek arama sırasında zaten bakılmış slotları listeler; böylece arama asla daire çizmez ve bir tutandan, dışına taşındığı slot asla istenmez. Dış döngü `place`'i her oyuncu için bir kez, sıralama düzeninde ve yeni bir `seen` ile çağırır.
+
+## Örnek, adım adım
+
+<Steps>
+
+1. **A** 00:00'ı dener. Boştur. A, 00:00'ı tutar.
+2. **B** 00:00'ı dener, A tutuyor. A'dan yer değiştirmesi istenir: 00:30 boştur, A oraya geçer ve B 00:00'ı alır. Augmenting path: B → 00:00 → A → 00:30.
+3. **C** 00:00'ı dener, B tutuyor. B'nin başka saati yok. C 00:30'u dener, A tutuyor. A'nın tek diğer saati olan 00:00'a bu aramada zaten bakıldı. C hiçbir şey alamaz.
+4. **D** 00:30'u dener, A tutuyor. A 00:00'a dönebilirdi, ama orayı B tutuyor ve B yer değiştiremiyor. D hiçbir şey alamaz.
+5. **E** 01:00'ı dener. Boştur.
+
+</Steps>
+
+```mermaid
+flowchart LR
+  A["1 · A"] -.- S0["00:00"]
+  A ==> S1["00:30"]
+  B["2 · B"] ==> S0
+  C["3 · C · yok"] -.- S0
+  C -.- S1
+  D["4 · D · yok"] -.- S1
+  E["5 · E"] ==> S2["01:00"]
+```
+
+Greedy burada da üç slot doldururdu, ama C 00:30'da olur ve B dışarıda kalırdı: listedeki üçüncü içeride, ikinci dışarıda. Eşleme B'yi tutar. Bu, iş başındaki 4. kuraldır.
+
+## Neyi garanti eder
+
+| Garanti | Neden geçerli |
+| --- | --- |
+| Herhangi bir yerleştirmenin doldurabileceği kadar slot dolar | Bir eşleme, tam olarak hiç augmenting path kalmadığında maksimumdur (Berge teoremi). Bir test 200 rastgele küçük günü, her yerleştirmeyi deneyen bir brute-force aramayla karşılaştırır. |
+| Kimse daha düşük bir puan yüzünden çıkarılmaz | `place` bir tutanı yalnızca başka bir slota taşır. Bir kez girdin mi, hep içeridesin. Bir oyuncu yalnızca, üstündeki oyuncular onun alabileceği her slota ihtiyaç duyduğunda dışarıda kalır. |
+| Oyuncu başına bir slot, slot başına bir oyuncu | `owner` slottan oyuncuya bir map'tir ve taşınan oyuncu eski slotunu bırakır. Veritabanı iki kuralı da unique constraint olarak tekrarlar. |
+| Yalnızca oyuncunun seçtiği bir saat | `wanted`, oyuncunun kendi slotlarını, 0'dan 47'ye ve tekrarsız olarak tutar. |
+| Bir tercih asla bir yere mal olmaz | İkinci geçiş bir taşımayı yalnızca `place` araması yerinden ettiği herkese başka bir saat bulduğunda yapar; aksi halde iki oyuncuyu da geri koyar. |
+| Listenin tepesine en iyi saatler | İkinci geçiş sıralama düzeninde ilerler ve bir sonraki oyuncu seçmeden önce her oyuncunun slotunu kesinleşmiş olarak işaretler. |
+
+## İkinci geçiş: oyuncuların en çok istediği saatler
+
+İlk geçiş randevuyu **kimin** alacağına karar verir. Oyuncuların saatlerini hangi sırayla istediğini bilerek görmezden gelir: bir tercih asla kimseye yerine mal olmamalı. İkinci geçiş, yerleştirilmiş her oyuncunun **hangi** saati alacağına karar verir.
+
+```ts
+const settled = new Set<number>();
+for (const [id, own] of order) {
+  const held = [...owner].find(([, holder]) => holder.id === id);
+  if (!held) continue;
+  const [current, candidate] = held;
+  let final = current;
+  for (const slot of own) {
+    if (slot === current) break;
+    if (settled.has(slot)) continue;
+    const holder = owner.get(slot);
+    owner.delete(current);
+    owner.set(slot, candidate);
+    if (!holder || place(holder, new Set([...settled, slot]))) {
+      final = slot;
+      break;
+    }
+    owner.set(slot, holder);
+    owner.set(current, candidate);
+  }
+  settled.add(final);
+}
+```
+
+Aynı sıralı listede aşağı iner. `own`, oyuncunun en çok istenenden başlayan saatleridir. Her biri için, bu sırayla:
+
+- Oyuncunun zaten tuttuğu saatse: daha iyisi mümkün değil, dur.
+- **Kesinleşmişse** (settled), yani listede daha yukarıdaki bir oyuncu tutuyorsa: atla. Daha yukarıdaki oyuncular bir daha asla yer değiştirmez.
+- Boşsa: al.
+- Daha aşağıdaki bir oyuncu tutuyorsa: bir anlığına al ve o oyuncudan, öncekiyle aynı `place` aramasıyla, kendi saatlerinden bir başkasını bulmasını iste. Arama üçüncü bir oyuncuyu da itebilir, ve böyle devam eder. Başarılı olursa herkesin hâlâ bir randevusu vardır. Başarısız olursa ikisi de eski yerlerine döner.
+
+Ardından oyuncunun son slotu kesinleşmiş olarak işaretlenir.
+
+Küçük bir örnek (bir birim testi): A önce 02:00'ı, sonra 01:00'ı istiyor. B 02:00'ı ya da 03:00'ı istiyor. C 03:00'ı ya da 04:00'ı istiyor. İlk geçişten sonra A 01:00'ı, B 02:00'ı, C 03:00'ı tutar. İkinci geçişte A 02:00'ı ister; B 03:00'a geçer, bu da C'yi 04:00'a iter. Üçü de randevusunu korur ve A favorisini alır.
+
+Ve sınırı gösteren durum: "high" önce 20:00'ı, sonra 21:00'ı istiyor; "low" yalnızca 20:00'da gelebiliyor. High 20:00'ı ister, low'un gidecek başka yeri yoktur, arama başarısız olur ve high 21:00'ı korur. Bir favori, daha aşağıdaki bir oyuncuya **kendi favorisine** mal olabilir, asla **yerine** değil.
+
+Sonuç listenin tepesi için mümkün olan en iyisidir: en yüksek puan, herhangi bir tam yerleştirmenin izin verdiği en çok istenen saati alır, sonra bu verilmişken ikinci en yüksek puan, ve böyle devam eder. Bir test bunu 300 rastgele küçük günde her yerleştirmeyi denemeye karşı kontrol eder; ayrıca kim saatlerini hangi sırayla isterse istesin yerleştirilen oyuncuların kümesinin aynı kaldığını da kontrol eder.
+
+Tercihlerden önceki bir kaydın saatleri saat sırasındadır, bu yüzden en erken saati favorisi sayılır.
+
+## Çekirdeğin etrafı: `assignDay`
+
+`assignDay`, `assignSlots`'u çağırmadan önce gerçek günü hazırlar:
+
+- **Sabit yerleştirmelerin etrafından planlanır.** Bir randevunun bir `source`'u vardır: `auto` (bu çalıştırma), `moderator` (elle yerleştirilmiş) ya da `late` (bir oyuncu son başvuru anından sonra boş bir saat aldı). `auto` olmayan her şey kalır: slotu `taken`'a, oyuncusu `placed`'e gider. Yeni bir çalıştırma yalnızca `auto` satırlarını değiştirir.
+- **0 puan, çalıştırmadan hiçbir şey almaz.** Form bir miktar ister, yani 0, konseyin buff'larını sonradan iki güne ayırdığı bir kayıttır. Böyle bir oyuncu listede `unplaced` olarak kalır ve bir moderatör onu yine de elle yerleştirebilir.
+- **Kenara ayrılan dışarıdadır.** `disabled` bir kayıt sıralı listede değildir ve artık listede olmayan bir oyuncunun sabit yerleştirmesi düşürülür.
+
+## Son başvuru anından önce: bir oyuncu nerede duruyor
+
+Oyuncular haklı bir soru sordu: "randevu alacak mıyım?" Son başvuru anına kadar kimse bilmez, ama site durumun **şu an** nasıl göründüğünü söyleyebilir. `standingOn` (`standing.ts` içinde, saf) bunu atamanın kendi kurallarıyla cevaplar, bu yüzden not çalıştırmayla asla çelişemez:
+
+1. `assignDay`'i günün kayıtları üzerinde oldukları gibi çalıştır. Oyuncu yerleştirildiyse durum `placed`'dir.
+2. Yerleştirilmediyse, bu tek oyuncu **bütün gün** (48 yarım saatin hepsi) boşmuş gibi bir kez daha çalıştır. Şimdi yerleşti mi? O zaman önünde yalnızca seçtiği saatler duruyor: `moreTimes`. Hâlâ yerleşmedi mi? O zaman ne seçerse seçsin günü 48 daha yüksek puan doldurur: `full`.
+3. Günde 0 puan `nothing`'dir, çünkü çalıştırma böyle bir kayda randevu vermez.
+
+İkinci çalıştırma bir **what-if**'tir (ya şöyle olsaydı): bir girdiyi değiştir ve aynı fonksiyona yeniden sor. Doğru tutmanın bir maliyeti yoktur, çünkü bakımı yapılacak ikinci bir kural seti yoktur.
+
+Server bunu bir tarayıcı kendi kayıtlarını istediğinde hesaplar (`actions.ts` içinde `standings`), yalnızca hâlâ açık günler için, ve hiçbir şey saklamaz.
+
+### Dördünden yalnızca biri gösterilir
+
+Fonksiyon dört cevap bilir; oyuncuya biri söylenir: `moreTimes` (`SHOWN_STANDING`). Diğer üçü server'dan asla çıkmaz:
+
+| Durum | Sayfa neden sessiz kalır |
+| --- | --- |
+| `placed` | Yeşil bir "bir saat alırdın" bir söz gibi okunur ve sonraki tek bir kayıt onu bozabilir. |
+| `full` | Oyuncu bu konuda dürüst hiçbir şey yapamaz ve başkaları geri çekildiğinde yine de bir yer açılabilir. |
+| `nothing` | Aynısı: geriye kalan tek tepki sayı yazmaktır. |
+
+`moreTimes`, dürüst bir eylemi olan tek durumdur: daha fazla saat seç. Altın renkli notu, seçilen her saatin şu an başka bir oyuncuya gideceğini söyler, Change düğmesinin adını verir ve sabit bir satırla biter: bu, kayıtlar kapanana kadar değişebilir. Oyuncu daha fazla saat kaydettiğinde not kaybolur; onay budur. Cevap yalnızca o oyuncuyla ilgilidir: başka kimsenin adı, puanı ya da sayısı server'dan çıkmaz.
+
+<Aside type="caution" title="Not neden puanlardan asla söz etmez">
+Miktarlar oyuncunun kendi beyanıdır. "Daha çok getirenler önce gelir" ya da "hiçbir şey alamazdın" diyen bir not, oyuncuyu daha büyük sayılar yazmaya özendirebilir. Bu yüzden dört cevabın hepsini gösteren ilk sürüm yayına çıkmadan önce kısaltıldı ve kalan cümle yalnızca saatlerden söz eder. "score" kelimesi geri gelirse bir test başarısız olur.
+</Aside>
+
+## Ne kadar hızlı
+
+Kuhn algoritması genel olarak oyuncu × kenar mertebesinde zaman alır. Burada çok küçüktür: bir arama 48 slotun her birine en fazla bir kez bakar (`seen`) ve her biri için bir tutanın en fazla 48 saatini tarar. Bu oyuncu başına en fazla yaklaşık 2.300 adım eder; turun 600 kayıtlık üst sınırıyla en kötü durumda yaklaşık 1,4 milyon basit adım (koddan çıkarılmış bir üst sınır, bir ölçüm değil); bir server bunu kimse fark etmeden yapar. İkinci geçiş, yerleştirilmiş her oyuncu ve istenen her saat için en fazla bir böyle arama ekler: 48 oyuncu çarpı 48 saat, aynı tür bir üst sınırla yaklaşık 5 milyon adım. Daha hızlı algoritmalar vardır (Hopcroft–Karp), Hungarian method (Macar yöntemi) de her oyuncu-slot çiftinin kendi maliyeti olduğu daha zor sürümü çözer. İkisine de gerek yok: öncelik, dış döngünün sırasından bedavaya gelir.
+
+## Son başvuru anındaki çalıştırma, zamanlama olmadan
+
+Sitenin güvenilir bir zamanlayıcısı yok: Vercel'in ücretsiz planı kesin olmayan bir saatte günlük bir işe izin verir ve GitHub'ın zamanlamaları gecikebilir (bkz. [Kendi kendine çalışanlar](/kingdom-1241/tr/big-picture/what-runs-on-its-own/)). Bu yüzden hiçbir şey zamanlanmaz. `rosterFor`, açık bir turun her okumasında çağrılır (oyuncuların sayfası, eylemleri, yönetim sayfası). Bir gün son başvuru anını geçmişse ve randevu çizelgesi işareti yoksa, o okuma atamayı çalıştırır ve yayınlar. Bu **lazy evaluation**'dır (tembel değerlendirme): ilk gerektiğinde hesapla. Kimse turu okumadan bir randevu çizelgesi göremez, bu yüzden kimse son başvuru anını geçmiş atanmamış bir günle asla karşılaşmaz.
+
+İki ziyaretçi aynı saniyede gelebilir. `ministry_assign` SQL fonksiyonu çalıştırmanın bir kez olmasını sağlar:
+
+```sql
+perform pg_advisory_xact_lock(hashtext('ministry_assign:' || p_round::text || ':' || p_day::text));
+if p_first and exists (select 1 from public.ministry_rosters where round = p_round and day = p_day) then
+  return false;
+end if;
+```
+
+Advisory lock gün başına tek bir isteği geçirir; ikincisi bekler, sonra işareti bulur ve kenara çekilir (`skipped`). Fonksiyon `auto` satırlarını değiştirir ve işareti tek bir transaction'da yazar, böylece bir randevu çizelgesi asla yarı yazılmış görünmez.
+
+<Aside type="note" title="Kapalı bir tur bekler">
+Otomatik çalıştırma yalnızca tur oyunculara açıkken olur. Konseyin kapattığı bir tur, bir moderatörün düğmesini bekler.
+</Aside>
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="src/lib/ministry/assign.ts" />: `assignSlots`, `assignDay` ve randevu çizelgesi yardımcıları. Saf.
+- <CodeLink path="tests/lib/ministry/assign.test.ts" />: bu bölümün her örneği ve brute-force karşılaştırması.
+- <CodeLink path="src/lib/ministry/standing.ts" />: `standingOn`, son başvuru anından önceki what-if; testleri <CodeLink path="tests/lib/ministry/standing.test.ts" /> içinde.
+- <CodeLink path="src/lib/ministry/ministry.ts" />: listeyi oluşturan `rankSection` ve `sectionScore`.
+- <CodeLink path="src/lib/ministry/roster.ts" />: `runAssignment` ve `rosterFor`, tembel çalıştırma.
+- <CodeLink path="supabase/migrations/0027_ministry_appointments.sql" />: tablolar, unique constraint'leri ve `ministry_assign`.
+
+<TryIt>
+1. `npx vitest run tests/lib/ministry/assign.test.ts --reporter=verbose` komutunu çalıştır.
+2. Test dosyasında "never drops a placed player for a lower one, only moves them" testini bul. Beklenen sonucu okumadan önce dört oyuncusunu kâğıt üzerinde `place` içinden takip et.
+3. Test dosyasının başındaki `mostFilled`'i oku: mümkün olan her yerleştirmeyi dener. Bu, beş slotlu bir test için neden sorun değil de 48 için umutsuz?
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Kayıt özelliğindeki eşleme algoritmasını anlat.">
+Önceliklerle maximum bipartite matching. Oyuncular ve yarım saatlik slotlar bir grafın iki tarafıdır; bir oyuncunun bir saati seçtiği yerde bir kenar vardır. Oyuncuları en yüksek puandan aşağı doğru işlerim. Her biri için bir augmenting path arayan bir depth-first search (derinlik öncelikli arama) çalıştırırım: boş bir slot al ya da slotu tutandan, recursive olarak, kendi saatlerinden bir başkasına geçmesini iste. Bu Kuhn algoritmasıdır. Yerleştirilmiş bir oyuncu yalnızca taşındığı ve asla çıkarılmadığı için sonuç bir maksimum eşlemedir ve yerleştirilen oyuncuların kümesi listenin tepesini kayırır. Ardından aynı sırada ikinci bir geçiş, yerleştirilmiş her oyuncuya herkesi yerinde bırakan en çok istediği saati verir; yerinden edileni yeniden oturtmak için aynı aramayı kullanır.
+</QA>
+
+<QA q="Son başvuru anından önce bir oyuncuya yeri hakkında ne söylüyorsun?">
+Tahmin yürütmem; gerçek atamayı kayıtlar üzerinde oldukları gibi çalıştırırım ve sonucu "şu an" olarak, son başvuru anına kadar değişebileceğini söyleyen bir satırla bildiririm. Hiçbir şey alamayacak bir oyuncu için onu, o oyuncu bütün gün boşmuş gibi ikinci kez çalıştırırım. O zaman yerleşiyorsa daha fazla saat işe yarardı; sayfanın ona söylediği tek şey de budur. Diğer cevaplar server'da kalır: "içeridesin" sonraki bir kaydın bozabileceği bir söz olurdu, "gün dolu" da oyuncuyu yalnızca daha büyük sayılar yazmaya özendirirdi. Not ve çalıştırma için aynı fonksiyonu kullanmak, ikisinin asla çelişememesi demektir; bayatlayabilecek hiçbir şey de saklanmaz.
+</QA>
+
+<QA q="Neden her oyuncuya ilk boş slotunu vermiyorsun?">
+Greedy slotları boşa harcayabilir. A 00:00'ı ya da 00:30'u alabiliyor, B yalnızca 00:00'ı alabiliyorsa, greedy A'yı 00:00'a koyar ve B hiçbir şey alamazken 00:30 boş kalır. Bir augmenting path ile A 00:30'a geçer ve ikisi de yerleşir. Greedy sayıyı koruyup yanlış kişileri de seçebilir: benim beş oyunculu testimde üçüncü sıradaki oyuncuyu yerleştirip ikinciyi dışarıda bırakırdı.
+</QA>
+
+<QA q="Oyuncuların tercih ettikleri saatler var. Sonucu adaletsiz kılmadan bunlara nasıl uyuyorsun?">
+İki geçişte. İlki randevuyu kimin alacağına karar verir ve tercihleri tamamen görmezden gelir, böylece kimse başkasının isteği yüzünden yerini kaybedemez. İkincisi sıralamada yeniden aşağı iner ve yerleştirilmiş her oyuncuya en çok istediği saati verir, ama yalnızca bunun yerinden ettiği her oyuncu kendi saatlerinden bir başkasına yeniden oturtulabiliyorsa; bunu aynı augmenting path aramasıyla kontrol ederim. Zaten işlenmiş oyuncular dondurulur. Böylece listenin tepesi, herhangi bir tam yerleştirmenin izin verdiği en iyi saatleri alır ve bir tercih, daha aşağıdaki bir oyuncuya yalnızca kendi tercihine mal olabilir. İki özelliği de rastgele küçük durumlarda brute-force bir aramaya karşı doğrularım.
+</QA>
+
+<QA q="Karmaşıklığı nedir, ölçeklenir mi?">
+Kuhn algoritması genel olarak oyuncu çarpı kenardır. Benim slot tarafım 48'de sabit, bu yüzden bir arama 48 çarpı 48 adımla sınırlıdır ve bir tur 600 kayıtla sınırlıdır: en kötü durumda yaklaşık 1,4 milyon adım. Slotlar binlere çıksaydı Hopcroft–Karp'a bakardım, ama önce basit sürümün bedavaya verdiği öncelik sırasını koruyup korumadığını kontrol ederdim.
+</QA>
+
+<QA q="Atama son başvuru anında bir cron job olmadan nasıl çalışır?">
+Tembel olarak. Turun her okuması, randevu çizelgesi olmadan son başvuru anını geçmiş bir gün olup olmadığını kontrol eder ve varsa önce atamayı çalıştırır. Bir randevu çizelgesi yalnızca tur okunarak görülebildiği için hiçbir ziyaretçi bu boşluğu göremez. Aynı anda gelen iki ilk okuma, SQL fonksiyonunun içindeki bir Postgres advisory lock ile sıraya konur ve ikincisi günü işaretlenmiş bulur ve hiçbir şey yapmaz. Böylece çalıştırma fiilen tam olarak bir kez olur ve bozulabilecek bir zamanlayıcı yoktur.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="Explicit locking" description="PostgreSQL belgeleri, “Advisory Locks” kısmı: anlamını uygulamanın belirlediği kilitler." href="https://www.postgresql.org/docs/current/explicit-locking.html" />

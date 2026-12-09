@@ -1,0 +1,141 @@
+---
+title: Ana sayfa ve etkinlikler
+description: Ana sayfa nelerden oluşur, kayıtlı tek bir başlangıç saati tekrarlanan bir etkinliğin "sıradaki tekrarı"na nasıl dönüşür ve geri sayımlar neden ancak sayfa yüklendikten sonra görünür.
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: 7ea44adf8658 */}
+
+<OneMinute>
+Ana sayfa, altı şeyi paralel yükleyip her birini bir bölüme veren tek bir Server Component'tir: hero alanı, sunucu saati, iki KvK kartı, duyurular, sıradaki dört etkinlik, ittifaklar ve hediye kodları. Bir etkinlik tek bir başlangıç saati artı "her N günde bir tekrarla" olarak saklanır; küçük, saf bir fonksiyon olan `nextOccurrence`, bundan ve şimdiki zamandan hangi tekrarın sürdüğünü ya da sıradaki olduğunu hesaplar. "Şimdiki zaman" sunucuda ve her ziyaretçide farklı olduğu için, geri sayan her şey ancak tarayıcı sayfayı devraldıktan sonra çizilir.
+</OneMinute>
+
+## Ana sayfa, yukarıdan aşağıya
+
+```mermaid
+flowchart TB
+  L["HomePage · Server Component<br/>tek Promise.all'da altı loader"]
+  L --> H["Hero · krallık adı, slogan,<br/>Transfers open rozeti, ? turu"]
+  H --> C["Sunucu saati ve günlük reset<br/><i>client, her saniye tıklar</i>"]
+  C --> K["Hazırlık + savaş planı kartı"]
+  K --> A["Duyurular · sabitlenen önce<br/><i>yalnızca server</i>"]
+  A --> E["Sıradaki 4 etkinlik<br/><i>client, geri sayımlar</i>"]
+  E --> AL["İttifaklar, en güçlü önce<br/><i>yalnızca server</i>"]
+  AL --> G["Hediye kodları · kopyala<br/><i>client</i>"]
+```
+
+`src/app/[locale]/page.tsx` içindeki sayfa fonksiyonu her okumayı `Promise.all` ile aynı anda başlatır: ayarlar, arayüz metinleri, duyurular, etkinlikler, ittifaklar ve hediye kodları. Her loader önbellekte (cache) tutulur (7. Kısım), bu yüzden çoğu ziyaret veritabanından hiçbir şey okumaz.
+
+Her bölümde tekrarlanan ve bir kez fark etmeye değer iki alışkanlık var:
+
+- **Tarayıcıya yalnızca ziyaretçinin dili gider.** Bir etkinlik adı her dilde saklanır. Bir Client Component'e verilmeden önce `eventView` bunlardan birini seçer, böylece Koreli bir ziyaretçi Arapça metni indirmez. Hediye kodları da aynısını `giftCodeView` ile yapar.
+- **Saati olmayan bölümler server'da kalır.** Duyurular ve ittifak ızgarası düz Server Component'lerdir: HTML gönderirler, JavaScript göndermezler. Yalnızca tıklayan parçalar (saat, etkinlikler, hediye kodları, hazırlık kartı) Client Component'tir.
+
+Bu bölümlerin arkasındaki editörler [içerik editörü](/kingdom-1241/tr/admin/the-content-editor/) bölümünde; ittifakların ve hediye kodlarının sırada kendi bölümleri var.
+
+## İki tür etkinlik
+
+Oyunda herkes için tek başlangıcı olan etkinlikler ve her ittifakın kendi saatini seçtiği etkinlikler var. Hangisi olduğunu `timing` alanı söyler.
+
+| | `fixed` | `alliance` |
+| --- | --- | --- |
+| Bir tekrar nedir | Başlangıç saati + süre | Bütün UTC günü (oyunun günü) |
+| Kart ne gösterir | Ziyaretçinin saat diliminde tarih ve saat, parantez içinde UTC | Tarih, "Each alliance sets its own times" |
+| Çip | Geri sayımla "Starts in …", sonra "Ends in …" | "Today", "Tomorrow", "In 3 days" |
+| Asıl saatler nerede | Kartta | Rehberin ittifak sekmelerinde |
+
+## Tek başlangıç saati, her tekrar
+
+Kimse gelecek haftanın Bear Hunt'ını girmez. Bir moderatör ilk başlangıcı bir kez saklar ve ne sıklıkla tekrarlandığını söyler (`repeatEveryDays`). Bir turun ikinci bir günü olabilir (`alsoAfterDays`, örneğin salı ve ondan sonraki perşembe). Gerisi milisaniyeler üzerinde aritmetiktir:
+
+```ts
+// src/lib/events/occurrences.ts (trimmed)
+const round = period ? Math.max(0, Math.floor((t - first) / period)) : 0;
+const rounds = period ? [round - 1, round, round + 1].filter((r) => r >= 0) : [0];
+for (const r of rounds) {
+  for (const offset of offsets) {
+    const candidate = first + r * (period ?? 0) + offset;
+    if (t <= candidate + durationMs && (start === null || candidate < start)) start = candidate;
+  }
+}
+```
+
+Kelimelerle: "şimdi"nin düştüğü turu bul, o turun, bir öncekinin ve bir sonrakinin günlerini listele, zaten bitmiş her günü at ve kalanların en erkenini al.
+
+### Çözümlü bir örnek
+
+Bu bir birim testi. Bir etkinlik 3 Kasım salı 00:00'da başlıyor, 14 günde bir tekrarlanıyor, 2 gün sonra ikinci bir günü var ve her ittifak zamanını kendisi belirliyor (yani bir tekrar bütün gün sürüyor). Şimdi 18 Kasım çarşamba, 08:00.
+
+1. İlk başlangıçtan bu yana geçen süre: 15 gün 8 saat. 14'e bölüp aşağı yuvarlayınca: tur **1**.
+2. Bakılacak turlar: 0, 1 ve 2.
+3. Günleri: 3 ve 5 Kasım (tur 0), 17 ve 19 Kasım (tur 1), 1 ve 3 Aralık (tur 2).
+4. Zaten bitmiş (gün şimdiden önce sona ermiş): 3, 5 ve 17 Kasım.
+5. Kalanların en erkeni: **19 Kasım**, durum `upcoming`.
+
+Bir önceki tura neden bakıyoruz ki? Sonraki tur kâğıt üzerinde başlamışken onun son tekrarı hâlâ sürüyor olabilir; örneğin uzun bir etkinlik ya da sonraki tura yakın bir ikinci gün. Üç turu kontrol etmek altı karşılaştırmaya mal olur ve bir sınıf uç durumu ortadan kaldırır.
+
+Bitmiş tek seferlik bir etkinlik (tekrarsız) `null` döndürür ve listeden düşer. Süren etkinlikler yaklaşanlardan önce sıralanır.
+
+<Aside type="tip" title="Saf fonksiyon, kolay test">
+`nextOccurrence(event, now)`, `Date.now()`'u kendisi çağırmak yerine zamanı argüman olarak alır. Yukarıdaki testi mümkün kılan budur: test "18 Kasım, 08:00"ı verir ve cevabı kontrol eder. Bu kalıp [kalıplar bölümünde](/kingdom-1241/tr/folders/patterns/).
+</Aside>
+
+## Geri sayım neden tarayıcıyı bekler
+
+Bir sayfa önce server'da çizilir (UTC'de, bir süre önce, belki önbellekten), sonra React tarayıcıda kendini o HTML'e bağlar. Bu ikinci adıma **hydration** denir ve React, tarayıcının ilk render'ının server'ın HTML'iyle birebir aynı olmasını bekler. Bir geri sayım asla aynı olamaz: server'ın "şimdi"si ziyaretçininki değildir.
+
+Bu yüzden etkinlik listesi zamanı `useNow()`'dan ister. Server'da ve hydration sırasında bu `null` döndürür ve liste aynı boyutta gri yer tutucu kartlar çizer. Hydration'dan hemen sonra gerçek zamanı saniyede bir döndürür ve kartlar görünür.
+
+```ts
+// src/components/time/useNow.ts (trimmed)
+const getSnapshot = () => Math.floor(Date.now() / intervalMs) * intervalMs;
+const getServerSnapshot = () => null;
+const ms = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+return ms === null ? null : new Date(ms);
+```
+
+Server'ın HTML'inin *parçası olan* tarihler (bir duyurunun tarihi, bir hediye kodunun bitişi) `timeZone: "UTC"` ile biçimlendirilir, böylece server ve Seul'deki bir tarayıcı aynı günü yazar. Hydration'ı tam olarak [server ve client](/kingdom-1241/tr/one-request/server-and-client/) bölümü açıklar.
+
+"Tomorrow" ve "In 3 days", bu kelimeleri her dilde bilen tarayıcının `Intl.RelativeTimeFormat`'ından gelir. Çağrı bir `try` içinde durur: bir tarayıcıda bu yoksa kart bir sözlük metnine geri döner.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="src/app/[locale]/page.tsx" />: ana sayfa. Yukarıdan aşağıya oku; yorumlar her bölümün adını verir.
+- <CodeLink path="src/components/home/" />: bölümler: duyurular, ittifak ızgarası, hediye kodları, iki KvK kartı.
+- <CodeLink path="src/lib/events/occurrences.ts" />: `nextOccurrence`, `daysUntil`, `roundWeekdays`. Yaklaşık doksan satır.
+- <CodeLink path="src/components/events/EventList.tsx" />: kartlar, hydration öncesi iskelet, iki tür çip.
+- <CodeLink path="src/lib/events/view.ts" />: `eventView`, dokuz dili tarayıcının dışında tutan dokuz satır.
+- <CodeLink path="src/components/time/useNow.ts" />: her geri sayımın kullandığı saat hook'u.
+- <CodeLink path="tests/lib/events/occurrences.test.ts" />: çözümlü örnek ve komşuları.
+
+<TryIt>
+1. `npx vitest run tests/lib/events/occurrences.test.ts --reporter=verbose` komutunu çalıştır ve test adlarını oku: bunlar tarih hesabının şartnamesidir.
+2. <CodeLink path="tests/lib/events/occurrences.test.ts" /> içinde "rolls a recurring event forward" testini bul. Beklenen değeri okumadan önce, 24 Ekim 12:00'de başlamış ve 2 günde bir tekrarlanan 30 dakikalık bir etkinliğin, 30 Kasım 23:00'ten bakıldığında sıradaki tekrarının ne zaman olduğunu elle hesapla.
+3. <CodeLink path="src/components/events/EventList.tsx" /> içinde `if (!now)` satırını bul. Server'ın gönderdiği şey o daldır.
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Tekrarlanan etkinlikleri nasıl saklar ve gösterirsin?">
+Her tekrar için değil, her etkinlik için bir satır saklarım: ilk başlangıç, bir süre ve "her N günde bir tekrarla", artı her turda isteğe bağlı ikinci bir gün. Saf bir fonksiyon bunu ve şimdiki zamanı alır, tam sayı bölmesiyle hangi turda olduğumuzu hesaplar, önceki, şimdiki ve sonraki turun aday günlerini listeler, bitenleri atar ve en erkenini döndürür. Önceden hiçbir şey üretmek ya da sonradan temizlemek gerekmez ve fonksiyon "şimdi"yi parametre olarak aldığı için sabit tarihlerle birim testleri tarafından kapsanır.
+</QA>
+
+<QA q="Hydration uyuşmazlığı nedir ve geri sayımlarda bundan nasıl kaçındın?">
+React sayfayı server'da çizer, sonra bileşenleri tarayıcıda yeniden çalıştırır ve aynı çıktıyı bekler. Şimdiki zamana ya da saat dilimine bağlı her şey farklı çıkar ve React bir hata bildirir; production'da yalnızca anlaşılmaz bir numara olarak. Benim kuralım: zamana bağlı arayüz, zamanı `useSyncExternalStore` üzerine kurulu tek bir hook'tan okuyan Client Component'lerde yaşar. Onun server snapshot'ı `null`'dır, bu yüzden hem server hem tarayıcının ilk render'ı bir yer tutucu çizer; gerçek zaman bir tık sonra gelir. Server HTML'inde olması gereken tarihler her zaman UTC'de biçimlendirilir.
+</QA>
+
+<QA q="Etkinlik listesi tarayıcıya neden yalnızca bir dil gönderiyor?">
+Bir Client Component'in prop'ları sayfaya serileştirilir. Her metin on dilde var, bu yüzden ham satırları vermek her ziyaretçiye hiç görmeyeceği dokuz çeviriyi indirtirdi. Server'daki minicik bir dönüştürücü önce ziyaretçinin dilini seçer. Mobil veriyle bağlanan bir telefonda yapmaya değer fark budur; sözlüğün sayfa başına bir dilim olarak verilmesinin nedeni de bu.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="useSyncExternalStore" description="React belgeleri. “Adding support for server rendering” kısmını oku: üçüncü argüman useNow'ın arkasındaki hiledir." href="https://react.dev/reference/react/useSyncExternalStore" />
+<LinkCard title="Intl.RelativeTimeFormat" description="MDN: tarayıcı, çeviri dosyası olmadan her dilde “yarın” demeyi nasıl bilir." href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/RelativeTimeFormat" />

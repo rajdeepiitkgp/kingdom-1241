@@ -1,0 +1,146 @@
+---
+title: Yedekler
+description: Tabloların ve görsellerin haftalık şifrelenmiş kopyası, şifrelemenin nasıl çalıştığı, bir geri yüklemenin uyduğu kurallar ve yeni bir tablonun unutulmasını engelleyen test.
+sidebar:
+  order: 7
+---
+
+import { Aside, LinkCard, Steps } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: a184691ed23a */}
+
+<OneMinute>
+Supabase'in ücretsiz planı yedek tutmaz, bu yüzden site kendi yedeğini alır. Her pazartesi saat 04:17 UTC'de bir GitHub workflow'u 35 tabloyu tek bir JSON dosyasına, içerik görsellerini de ikinci bir dosyaya okur ve ikisini 90 gün saklar. Depo herkese açıktır ve GitHub hesabı olan herkes bu dosyaları indirebilir, bu yüzden ikisi de önce AES-256-GCM ile, bir passphrase'ten (şifre ifadesi) scrypt ile türetilmiş bir anahtar altında şifrelenir. Bir geri yükleme tasarım gereği temkinlidir: yapacağını yapmadan önce gösterir, satırları primary key'e göre yazar, asla silmez, savaş planlarını aktif olmayan halde geri getirir ve yalnızca eksik olan görselleri yükler. Yeni bir tablo ne yedek listesinde ne de "bilerek dışarıda bırakılanlar" listesinde olduğunda bir test başarısız olur.
+</OneMinute>
+
+## Veritabanından artifact'e
+
+```mermaid
+flowchart TB
+  DB[("Veritabanı<br/>35 tablo")]
+  ST[("Storage<br/>içerik görseli")]
+  J["Tek JSON belgesi<br/>biçim · sürüm · zaman · kaynak · tablo"]
+  A["Tek arşiv<br/>manifest + dosya baytları"]
+  E1["Şifrele<br/>AES-256-GCM"]
+  E2["Şifrele<br/>AES-256-GCM"]
+  F1["…json.enc"]
+  F2["…images.enc"]
+  ART["GitHub artifact<br/>90 gün tutulur"]
+  DB --> J --> E1 --> F1 --> ART
+  ST --> A --> E2 --> F2 --> ART
+```
+
+Tablo dökümü, görsellere dokunulmadan **önce** diske yazılır. Bir görseli listelemek ya da indirmek başarısız olursa script sonradan başarısız olur, çalıştırma kırmızıya döner ve workflow elindeki dökümü yine de yükler. Bir görsel sorunu asla tablolara mal olmaz.
+
+## İçinde ne var, ne yok
+
+`src/lib/backup/tables.ts` içindeki `BACKUP_TABLES`, kaydedilen 35 tabloyu listeler: bütün herkese açık içerik, alt tablolarıyla savaş planları, geri bildirim, katılımcı anketi, bakanlık kayıtları, hesaplar, yetkiler ve değişiklik günlüğü ve site sahibinin ayarları.
+
+`NOT_BACKED_UP`, bilerek atlanan beş tabloyu her birinin sebebiyle listeler: yanlış şifre sayaçları (zaten iki gün sonra gider) ve dört Rally Sync tablosu (bir oda en fazla bir gün yaşar).
+
+<Aside type="tip" title="Senin yerine hatırlayan test">
+`tests/lib/backup/tables.test.ts` her migration dosyasını okur, her `create table`'ı toplar ve bir tablo iki listede de olmadığında başarısız olur. Yeni bir özelliğin verisi sessizce yedeğin dışında kalamaz: tabloyu ekleyen pull request karar vermek zorundadır.
+</Aside>
+
+## Şifreleme
+
+Bir yedek, savaş planı şifreleri dahil, bütün gizli bilgileri bir arada tutar ve herhangi bir GitHub kullanıcısının indirebileceği bir sayfada durur. Bu yüzden dosya, passphrase olmadan okunamaz **ve** kurcalanamaz olmalıdır. Bu birleşime **authenticated encryption** (kimliği doğrulanmış şifreleme) denir.
+
+| Parça | Ne | Neden |
+| --- | --- | --- |
+| **AES-256-GCM** | GCM modunda standart bir şifre algoritması (AES, 256 bit anahtar) | GCM şifreler ve ayrıca 16 baytlık bir **tag** üretir; yalnızca anahtar doğruysa ve hiçbir bayt değişmemişse eşleşen bir sağlama değeri |
+| **scrypt** | Bir anahtar türetme fonksiyonu: bir passphrase'i 32 baytlık bir anahtara, bilerek yavaşça ve çok bellek kullanarak çevirir | Passphrase'e yönelik her tahmin bir saldırgana yaklaşık saniyenin onda biri ve 32 MiB'a mal olur, bu yüzden milyarlarca tahmin umutsuzdur |
+| **Salt** (16 rastgele bayt) | scrypt'e karıştırılır | Aynı passphrase her dosya için farklı bir anahtar verir |
+| **IV** (12 rastgele bayt) | Şifre algoritması için bir başlangıç değeri | Aynı içerik asla iki kez aynı baytlara şifrelenmez |
+
+Salt, IV ve tag gizli değildir. Dosya türünü tanımlayan kısa bir işaretçi ve bir sürüm numarasından sonra, şifrelenmiş baytların önüne yazılırlar:
+
+```ts
+const cipher = createCipheriv("aes-256-gcm", deriveKey(passphrase, salt), iv, { authTagLength: TAG_LENGTH });
+const ciphertext = Buffer.concat([cipher.update(plaintext), cipher.final()]);
+return Buffer.concat([MAGIC, Buffer.from([VERSION]), salt, iv, cipher.getAuthTag(), ciphertext]);
+```
+
+Yanlış bir passphrase ile ya da tek bir baytı değişmiş bir dosyayı çözmek tag kontrolünde başarısız olur ve kod "Wrong passphrase, or the backup file is damaged" cevabını verir. Asla yarı doğru veri döndürmez. Passphrase en az 16 karakter olmalıdır, GitHub'ın şifrelenmiş secret'larında yaşar ve site sahibi bir kopyasını GitHub'ın dışında tutar: yedeklediği şeye ihtiyaç duyan bir yedek, yedek değildir.
+
+Bütün bunlar Node'un yerleşik `crypto` modülüdür. Bir geri yükleme ek bir araca ihtiyaç duymaz ve kimse kendi şifre algoritmasını yazmadı.
+
+## Görseller dosyası
+
+Görseller satır değil, Supabase Storage'daki dosyalardır, bu yüzden kendi arşivlerini alırlar: küçük bir JSON manifest (her dosyanın yolu ve boyutu) ve ardından dosyaların baytları, aynı şekilde şifrelenmiş. Açılırken her yol, bucket'ın izin verdiği tek desenle (`content/<uuid>-<width>x<height>.webp` ya da `.jpg`) karşılaştırılır. Üzerinde oynanmış bir arşiv bile yalnızca içerik görselleri yazabilir.
+
+## Geri yükleme
+
+Bir geri yükleme site sahibinin makinesinde çalışır ve yorgun bir insanın işleri daha da kötüleştiremeyeceği şekilde kurulmuştur.
+
+<Steps>
+
+1. **Önce bak.** `--yes` olmadan script dosyayı çözer, hangi projeden geldiğini, hangi projeye yazacağını ve tablo başına satır sayısını yazdırır. Hiçbir şey yazmaz.
+
+2. **Primary key'e göre upsert et, asla silme.** Her satır kendi id'si altında yazılır: var olan bir satır yedeklenmiş durumuna geri getirilir, eksik bir satır eklenir ve yedekten sonra oluşturulan satırlara dokunulmaz. Bu, bir geri yüklemeyi **idempotent** yapar: iki kez çalıştırmak başka hiçbir şeyi değiştirmez.
+
+3. **Tablolar bağımlılık sırasında.** `BACKUP_TABLES`, üst tablolar önce gelecek şekilde sıralanmıştır: kurallardan önce kural konuları, dizilişlerden önce planlar. Boş bir veritabanına yapılan bir geri yükleme her foreign key'i karşılar. Bir test sırayı kontrol eder.
+
+4. **Özel durumlar.** Üç tablo düz upsert olamaz:
+
+   | Tablo | Kural | Neden |
+   | --- | --- | --- |
+   | `kvk_plans` | Her plan **aktif olmayan** halde geri gelir | Yalnızca bir plan aktif olabilir ve eski bir kopya canlı olanın yerini asla kendiliğinden almamalıdır |
+   | `role_grants` | Yalnızca eksik yetkiler eklenir ve yedekteki yöneticiler ve moderatörler de yetkiye dönüşür | Yeni bir projede henüz hesap yoktur; rollerini ilk girişlerinde geri alırlar |
+   | `audit_log` | Yalnızca boş bir tabloya eklenir | Id'leri üretilir; iki geçmişi birleştirmek satırları çoğaltırdı |
+
+5. **Görseller yalnızca eksik olduğu yerde.** Bir dosya yalnızca bucket'ta o adda bir dosya yoksa yüklenir. Var olan bir görselin üzerine asla yazılmaz.
+
+</Steps>
+
+## Bu neye karşı korur
+
+90 gün tutulan haftalık bir yedek, "bir tablo yanlışlıkla boşaltıldı" ve "Supabase projesi yok oldu" durumlarına cevap verir. Bir çarşamba kazasından sonra salı günkü düzenlemeleri geri vermez: bir haftaya kadar kayıp olabilir. Haftada birkaç kez düzenlenen bir topluluk sitesi için bu takas uygundur ve site sahibi riskli bir değişiklikten önce aynı görevi elle çalıştırabilir.
+
+GitHub'daki her zamanlanmış iş gibi pazartesi çalıştırması da durabilir: GitHub sessiz bir herkese açık deponun zamanlamalarını duraklatır. Bu yüzden script son başarılı yedeğin zamanını içeren bir not bırakır ve site sahibinin Usage sayfası onu yaşına göre değerlendirir. [Usage sayfası](/kingdom-1241/tr/costs/the-usage-page/) bu kontrolü açıklar.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="src/lib/backup/crypto.ts" />: şifreleme ve şifre çözme; dosya düzeni en üstteki yorumda.
+- <CodeLink path="src/lib/backup/tables.ts" />: `BACKUP_TABLES`, `NOT_BACKED_UP`, geri yükleme modları.
+- <CodeLink path="src/lib/backup/images.ts" />: `packImages`, `unpackImages` ve yol kontrolü.
+- <CodeLink path="scripts/backup.ts" />: okuyan, şifreleyen ve geri yükleyen script. Oku, asla çalıştırma: production anahtarlarını kullanır.
+- <CodeLink path=".github/workflows/maintenance.yml" />: pazartesi zamanlaması ve "Keep the backup for 90 days" adımı.
+- <CodeLink path="tests/lib/backup/tables.test.ts" />: her tablo kapsanmış, üst tablolar alt tablolardan önce.
+- <CodeLink path="tests/lib/backup/crypto.test.ts" />: gidiş-dönüş, yanlış passphrase, değişmiş tek bir bayt.
+
+<TryIt>
+Üç yedek test dosyasını çalıştır. Uydurma veri ve bir test passphrase'i kullanırlar, hiçbir veritabanına dokunmazlar ve yaklaşık bir saniye sürerler (scrypt bilerek yavaştır: crypto testlerinin sürelerine bak).
+
+```sh
+npx vitest run tests/lib/backup/ --reporter=verbose
+```
+
+Sonra <CodeLink path="tests/lib/backup/crypto.test.ts" /> dosyasını aç ve "rejects a wrong passphrase and a tampered file" adlı testi bul. Dosyayı nasıl kurcalıyor?
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Veritabanını nasıl yedekliyorsun ve yedekler nerede duruyor?">
+Zamanlanmış bir GitHub Actions işi her pazartesi çalışıyor. API üzerinden 35 tabloyu tek bir JSON belgesine okuyor ve yüklenmiş görselleri ikinci bir arşive paketliyor, ikisini de şifreliyor ve 90 gün tutulan bir workflow artifact'i olarak yüklüyor. Sohbet odaları ve hız sınırı sayaçları gibi kısa ömürlü veriler bilerek dışarıda bırakılıyor ve yeni bir tablo ne yedek listesinde ne de hariç tutulanlar listesinde olursa bir test başarısız oluyor.
+</QA>
+
+<QA q="Deponun herkese açık. Bir yedek artifact'i bir sızıntı değil mi?">
+Düz metin olsaydı öyle olurdu; bu yüzden build makinesinden çıkmadan önce şifreleniyor. Kimliği doğrulanmış şifreleme olan AES-256-GCM kullanıyorum: gizlilik sağlıyor ve dosyadaki her değişikliği tespit eden bir tag veriyor. Anahtar, bilerek yavaş ve bellek yoğun bir fonksiyon olan scrypt ile, dosya başına rastgele bir salt ve IV ile bir passphrase'ten türetiliyor. Passphrase GitHub'ın şifrelenmiş secret'larında ve bir şifre yöneticisinde duruyor, kodun hiçbir yerinde değil.
+</QA>
+
+<QA q="Geri yüklemeni çalıştırmayı ne güvenli kılıyor?">
+Varsayılan olarak kuru bir çalıştırma: kaynak projeyi, hedef projeyi ve satır sayılarını yazdırıyor ve yalnızca açık bir bayrakla yazıyor. Primary key'e göre upsert ediyor ve asla silmiyor, yani idempotent ve daha yeni içeriği kaldıramaz. Tablolar foreign key sırasına göre geri yükleniyor. Savaş planları aktif olmayan halde geri geliyor ki eski bir plan canlı olanın yerini alamasın, audit log yalnızca boş bir tabloya ekleniyor ve görseller yalnızca dosyanın eksik olduğu yerde yükleniyor.
+</QA>
+
+<QA q="Bu yedekleme stratejisinin sınırları neler?">
+Kurtarma noktası bir haftaya kadar: biri önce işi elle çalıştırmadıkça son pazartesi çalıştırmasından bu yana yapılan düzenlemeler kaybolabilir. Bu bir veritabanı anlık görüntüsü değil, API üzerinden mantıksal bir yedek; yani boş bir projeye geri yüklemek önce migration'ların uygulanmasını gerektiriyor ve hesaplar girişte rol yetkileri üzerinden yeniden oluşturuluyor. Ücretsiz planlardaki küçük bir topluluk sitesi için bu makul bir takas; ödeme yapan kullanıcılarla günlük çalıştırmalar ya da sağlayıcının point-in-time recovery'sini eklerdim.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="Node.js crypto" description="Node belgeleri. createCipheriv'i (GCM örnekleri) ve scrypt'i oku." href="https://nodejs.org/api/crypto.html" />

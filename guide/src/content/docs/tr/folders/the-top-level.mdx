@@ -1,0 +1,156 @@
+---
+title: En üst seviye
+description: Depoyu açtığında gördüğün her klasör ve yapılandırma dosyası, ne işe yaradığına göre gruplanmış halde; ve web sitesinin build'inin bunlardan hangilerini okuduğu.
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: c62e91566759 */}
+
+<OneMinute>
+Deponun kökünde on klasör ve on yedi dosya var. Yalnızca iki klasör web sitesinin kendisidir: `src/` (kod) ve `public/` (olduğu gibi sunulan resimler). `supabase/` veritabanını tarif eder. `tests/` ve `e2e/` siteyi kontrol eder. `scripts/` ve `.github/` işleri çalıştırır. `docs/`, `guide/` ve Markdown dosyaları bir şeyleri açıklar. Kökteki tek tek dosyaların her biri bir aracın yapılandırmasıdır. Bir yolun hangi gruba ait olduğunu bilmek, o değiştiğinde neyin bozulabileceğini söyler; Vercel de siteyi değiştiremeyecek build'leri atlamak için aynı gruplamayı kullanır.
+</OneMinute>
+
+## Harita
+
+```mermaid
+flowchart TB
+  subgraph site["Web sitesi: Vercel'in build ettiği"]
+    direction TB
+    S["src/ · bütün kod"]
+    P["public/ · dosya olarak sunulan resimler"]
+    C["next.config.ts · package.json<br/>tsconfig.json · vercel.json"]
+  end
+  subgraph db["Veritabanı"]
+    D["supabase/ · migration, webhook, giriş ayarı"]
+  end
+  subgraph checks["Kontroller"]
+    direction TB
+    T["tests/ · birim testleri"]
+    E["e2e/ · tarayıcı testleri"]
+  end
+  subgraph jobs["İşler"]
+    direction TB
+    G[".github/ · workflow, Dependabot"]
+    X["scripts/ · komut satırı görevleri"]
+  end
+  subgraph words["Açıklamalar"]
+    W["docs/ · guide/ · README, SETUP, CLAUDE"]
+  end
+  site ~~~ db ~~~ checks ~~~ jobs ~~~ words
+```
+
+## Klasörler
+
+| Klasör | İçinde ne var | Sitenin build'i okuyor mu? |
+| --- | --- | --- |
+| `src/` | Sayfalar, bileşenler, mantık ve başlangıç içeriği. Sonraki iki bölüm onu açar. | Evet |
+| `public/` | Kendi adresinde sunulan dosyalar: `icon.svg`, `heroes/` içindeki kahraman portreleri ve `items/` içindeki hazırlık sayfasının eşya ikonları; hepsi küçük. | Evet |
+| `supabase/` | `migrations/` (veritabanını kuran numaralı SQL dosyaları), `webhooks.sql` (metin değişince siteyi çağıran trigger'lar) ve `config.toml` (giriş ayarları). | Hayır |
+| `tests/` | `src/` ile aynı ağaçta birim testleri, artı mimari testleri. | Hayır |
+| `e2e/` | Tarayıcı testleri: alan başına bir `.spec.ts` dosyası, `support/` içinde yardımcılar ve canlı siteye günlük bakış için `live/`. | Hayır |
+| `scripts/` | Komut satırından ya da bir workflow tarafından çalıştırılan görevler: seed, çeviri, yedek, temizlik (prune) ve Vercel'in bir build'den önce çalıştırdığı shell betiği. | Hayır |
+| `.github/` | `workflows/` (yedi workflow dosyası) ve `dependabot.yml` (haftalık güncelleme önerileri). | Hayır |
+| `docs/` | Ürün planı ve tek yol haritası olan `PLAN.md` ile sitenin ne yapması gerektiğinin listesi olan `QA.md`. | Hayır |
+| `guide/` | Bu rehber: kendi `package.json`'ı olan, kendine ait küçük bir proje. | Hayır |
+| `.claude/` | Yapay zekâ asistanının çevirileri incelerken izlediği yazılı bir prosedür (bir "skill"). | Hayır |
+
+<Aside type="note" title="Son sütun neden önemli">
+Her build'den önce Vercel `scripts/vercel-ignore-build.sh` betiğini çalıştırır. Değişen her dosya bir "Hayır" satırındaysa build atlanır: bir teste ya da bu rehbere yapılan değişiklik web sitesini değiştiremez. Kuralı ve güvenlik payını [Atlanan build'ler](/kingdom-1241/tr/shipping/skipped-builds/) bölümü açıklar.
+</Aside>
+
+## Dosyalar
+
+### Bir araç, bir yapılandırma dosyası
+
+| Dosya | Kimin ayarları |
+| --- | --- |
+| `package.json` | npm'in: paketler, `npm run` komutları, Node sürümü (`engines`) ve lisans alanı `UNLICENSED`. |
+| `package-lock.json` | npm'in yazdığı, her paketin tam sürümü. Asla elle düzenlenmez. |
+| `next.config.ts` | Next.js: Cache Components, `content` cache profili, güvenlik header'ları, hangi görsel sunucularına izin verildiği. Geçerli bir site sahibi yapılandırılmamış bir production build'ini de durdurur. |
+| `tsconfig.json` | TypeScript: strict mod, `@/` takma adı ve dışarıda bırakılan `guide`. |
+| `eslint.config.mjs` | ESLint: Next.js'in kuralları artı Tailwind class kontrolü. |
+| `vitest.config.mts` | Vitest: testler `tests/**/*.test.ts` dosyalarıdır, Node'da çalışır. |
+| `playwright.config.ts` | Playwright: üç cihaz, saat dilimleri ve testler çevrimdışı çalışsın diye boşaltılan anahtarların listesi. |
+| `vercel.json` | Vercel: Frankfurt bölgesi ve build atlama betiği, her biri tek satır. |
+| `.nvmrc` | Node sürümü, `24`. CI onu okur, böylece değiştirilecek tek bir yer olur. |
+| `.gitignore` | Git'in izlememesi gerekenler. |
+| `.env.example` | Her ortam değişkeni, bir yer tutucu değer ve bir yorumla. `.env.local` için şablon. |
+
+### Markdown dosyaları
+
+| Dosya | Kimin için |
+| --- | --- |
+| `README.md` | Depoyu açan herkes: sitenin ne olduğu ve kodun haritası. |
+| `SETUP.md` | Site sahibi: her anahtarın nereden geldiği, nasıl deploy edileceği, her bakım görevinin nasıl çalıştırılacağı. |
+| `CLAUDE.md` | Yapay zekâ asistanı ve katkıda bulunan herkes: projenin kural kitabı, her kuralın arkasındaki nedenle. |
+| `AGENTS.md` | Yapay zekâ asistanları: Next.js'in kendisinin yazdığı, bu sürümün eskilerinden farklı olduğuna dair kısa bir uyarı. |
+| `LICENSE` | Herkes: tüm hakları saklıdır. Kodu okumak herkese açık, ama açık kaynak değil. |
+| `SECURITY.md` | Bir güvenlik açığı bulan kişi: bunu GitHub üzerinden gizlice bildir, asla herkese açık şekilde değil. |
+
+## Yerelde gördüğün ama Git'in görmediği
+
+Klasörü dizüstü bilgisayarında açtığında yukarıdaki listeden fazlası vardır. Bunları araçlar üretir ve `.gitignore` içinde listelenirler:
+
+| Yol | Kim üretir |
+| --- | --- |
+| `node_modules/` | `npm install`: indirilen paketler. |
+| `.next/` | `npm run dev` ya da `npm run build`: Next.js'in çıktısı. |
+| `.env.local` | Sen: gerçek anahtarlar. Asla commit edilmez; yalnızca `.env.example` izlenir. |
+| `next-env.d.ts`, `tsconfig.tsbuildinfo` | Tip denetleyicisi için Next.js ve TypeScript. |
+| `playwright-report/`, `test-results/`, `reports/` | Test çalıştırmaları. |
+| `.vercel/` | Projeyi bağladıysan Vercel'in komut satırı aracı. |
+
+<Aside type="danger" title=".env.local production anahtarlarını tutar">
+`scripts/` içindeki betikler `.env.local` dosyasını okur ve site sahibinin kopyasında canlı sitenin anahtarları vardır. Bu rehberin senden asla birini çalıştırmanı istememesinin nedeni budur. Onları okumak ise sorun değil.
+</Aside>
+
+## Dikkat etmeye değer üç şey
+
+**Site ve veritabanı tek bir depoda yaşar.** Yeni bir sütuna ihtiyaç duyan bir değişiklik, migration'ını aynı pull request'te getirir ve birlikte incelenir. Merge'de bir workflow SQL'i uygularken Vercel kodu deploy eder. [Bir branch'ten production'a](/kingdom-1241/tr/shipping/branch-to-production/) bölümü bunu izler.
+
+**Altyapı tıklanmaz, yazılır.** Veritabanının yapısı, trigger'ları, giriş ayarları, zamanlamalar ve barındırma bölgesi burada hep dosyadır. Bir panelde elle yapılan bir ayar bir inceleyiciye görünmez ve proje yeniden kurulduğunda kaybolur. Bir dosyanın ise geçmişi vardır.
+
+**Rehber ayrı bir projedir.** `guide/`'ın kendi `package.json`'ı vardır ve kökteki lint, typecheck ve testler ona dokunmaz (`tsconfig.json` onu dışarıda bırakır, ESLint de yok sayar). Web sitesi bir rehberi olduğu için hiçbir bağımlılık kazanmaz.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="README.md" />: "How it fits together" altında kod haritası.
+- <CodeLink path="package.json" />: komutlar ve paketler.
+- <CodeLink path=".env.example" />: sitenin kullanabileceği her değişken, yorumlarıyla.
+- <CodeLink path=".gitignore" />: Git'in dışında tutulanlar.
+- <CodeLink path="scripts/vercel-ignore-build.sh" />: `NOT_SITE` satırı, build'in asla okumadığı yolları listeler.
+- <CodeLink path=".github/workflows/" />: yedi workflow.
+- <CodeLink path="supabase/migrations/" />: veritabanı, değişiklik başına bir numaralı dosya.
+- <CodeLink path="docs/PLAN.md" />: ürün planı.
+
+<TryIt>
+1. <CodeLink path="scripts/vercel-ignore-build.sh" /> dosyasını aç ve `NOT_SITE=` ile başlayan satırı bul. Onu yukarıdaki klasör tablosunun "Hayır" satırlarıyla karşılaştır. Hangi kök dosyalar da onun üzerinde?
+2. <CodeLink path=".env.example" /> dosyasını aç ve bölümleri say. Her biri dışarıdaki bir servis ya da gizli anahtarı olan bir özelliktir.
+3. `npx vitest run tests/scripts/vercel-ignore-build.test.ts --reporter=verbose` komutunu çalıştır. Minicik Git geçmişleri kurar ve her biri için atlama kararını kontrol eder.
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Deponu nasıl düzenledin?">
+"Role göre. `src` uygulamadır, `public` da onun statik dosyaları: bu ikisi artı bir avuç yapılandırma dosyası, build'in okuduğu her şeydir. `supabase` veritabanını numaralı SQL migration'ları olarak tutar. `tests`'te `src`'yi yansıtan birim testleri, `e2e`'de tarayıcı testleri var. `scripts` ve `.github` işlerdir. Sonra dokümantasyon gelir. Ayrım temiz olduğu için, bir değişiklik yalnızca sitenin asla okumadığı yollara (testler ya da dokümanlar gibi) dokunduğunda barındırıcım build'i atlar."
+</QA>
+
+<QA q="Veritabanı şemasını neden uygulamayla aynı depoda tutuyorsun?">
+Kod ve şema birlikte değişsin ve birlikte incelensin diye. Yeni bir sütuna ihtiyaç duyan bir pull request; migration'ı, onu kullanan kodu ve testleri içerir. Migration pull request üzerinde deneme olarak (dry-run) çalıştırılır ve merge'de bir workflow tarafından uygulanır. Hiçbir şey birinin bir panelde tıklamayı hatırlamasına bağlı değildir ve geçmiş, şemayı kimin, ne zaman ve neden değiştirdiğini gösterir.
+</QA>
+
+<QA q=".env.example ile .env.local arasındaki fark nedir?">
+`.env.example` commit edilir: her değişkeni bir yer tutucu ve bir yorumla listeler, böylece yeni gelen biri neyin var olduğunu bilir. `.env.local` her geliştiricinin gerçek değerlerle özel kopyasıdır ve Git onu yok sayar. Production'da değerler bunun yerine barındırıcının ayarlarından gelir. Kod herkese açık, bu yüzden izlenen bir dosyada asla gerçek bir anahtar bulunamaz.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="Project structure" description="Next.js dokümantasyonu: framework'ün anlam verdiği klasör ve dosya adları." href="https://nextjs.org/docs/app/getting-started/project-structure" />
+<LinkCard title="Environment variables" description="Next.js dokümantasyonu: .env dosyaları nasıl yüklenir ve NEXT_PUBLIC_ öneki ne yapar." href="https://nextjs.org/docs/app/guides/environment-variables" />

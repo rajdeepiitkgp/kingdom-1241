@@ -1,0 +1,151 @@
+---
+title: İttifaklar ve transferler
+description: İttifak listesi dış bir kaynağı ona asla körü körüne güvenmeden nasıl izler, savaş günlerinde ve bir etiket değiştiğinde ne olur ve küçük transferler sayfası.
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: 6d636ad883d8 */}
+
+<OneMinute>
+Ana sayfa krallığın ittifaklarını güçleri, liderleri ve üye sayılarıyla listeler. Bu sayılar günde bir kez (06:07) dış bir istatistik servisi olan MightPulse'tan gelir. Senkronizasyon ikiye bölünmüştür: bir dosya veriyi çeker ve yazar, saf bir fonksiyon olan `planSync` de neyin yazılacağına karar verir. Plan ittifakları hiçbir zaman adlarıyla değil, oyunun kalıcı id'siyle eşleştirir, böylece adı değişen bir ittifak izlenir; hiçbir zaman kendi başına bir ittifak eklemez; ve savaş günlerinde, her oyuncu iki geçici savaş ittifakından birinde otururken, sayılara dokunmaz. Transferler sayfası, okunamayan her şeyi "ayarlanmamış" sayan bir ayrıştırıcının (parser) okuduğu birkaç isteğe bağlı ayardır.
+</OneMinute>
+
+## Çek, planla, uygula
+
+```mermaid
+flowchart TB
+  T["Günlük iş 06:07 · ya da Sync now"]
+  F["sync.ts · çek<br/>krallığın sıralaması, 1 çağrı<br/>+ listedeki her ittifak, 1'er çağrı"]
+  P["sync-plan.ts · planSync, saf<br/>ağ yok, veritabanı yok"]
+  W["sync.ts · uygula<br/>ittifak başına bir update"]
+  S["Sonucu app_config'te sakla<br/>audit log · sayfa önbelleğini düşür"]
+  T --> F -->|"cevaplar, çağrı düştüyse null"| P
+  P -->|"yazma · eksik · savaş ittifakı"| W --> S
+```
+
+Başkasının verisinin bir kopyasını güncel tutmaya **reconciliation** (uzlaştırma) denir. Riskli kısım karar vermektir, bu yüzden karar veren kısım yan etkisi olmayan bir fonksiyondur: bizim satırlarımızı ve onların cevaplarını alır, bir yazma listesi döndürür. Bu fonksiyonun ne ağı ne veritabanı vardır, bu yüzden testlerinin her biri birkaç satırdır ve gerçekte sahnelemesi zor olan durumları kapsar: adı değişen bir ittifak, yabancılara geçen bir etiket, MightPulse'un çökmesi.
+
+Çevresindeki `sync.ts` bilerek sıkıcıdır: zaman sınırıyla çek, planı çağır, her satırı yaz, olanı kaydet. Asla hata fırlatmaz. Başarısız bir çağrı `null` olur ve "MightPulse cevap vermedi" her satırı olduğu gibi bırakır.
+
+## Id ile eşleştir, asla adla değil
+
+Bir ittifakın bir etiketi (`[ABC]`) ve bir adı vardır ve liderleri ikisini de değiştirebilir. Oyun ayrıca her ittifaka asla değişmeyen bir numara verir ve MightPulse onu `aid` olarak aktarır. Site onu `mightpulse_aid`'de saklar.
+
+Bir satır **bağlanmamış** olarak başlar (seed'den gelir ya da elle yazılır): ilk senkronizasyon onu tam etiketiyle bulur ve id'yi saklar. O andan sonra yalnızca id ile bulunur.
+
+### Çözümlü bir örnek
+
+Birim testlerinden. Listemizin üç satırı ve MightPulse'un her biri hakkında söyledikleri:
+
+| Bizim satır | MightPulse | Planın dediği |
+| --- | --- | --- |
+| `[OLD] Old name`, id 2 | id 2 artık `[NEW] Renamed` | Senkronize. Yeni etiketi ve adı yaz; "renamed from [OLD] Old name" notunu düş |
+| `[EOL]`, henüz id yok | `[EOL]`'un id'si 3 | Senkronize ve **bağlandı**: id 3'ü sakla |
+| `[GONE]`, id 9 | id 9 yok. `GONE` etiketini artık başka bir ittifak kullanıyor | **Eksik.** Yabancının sayıları alınmaz |
+
+Üçüncü satır id'nin nedenidir. Bir etiket başka bir ittifaka geçebilir; etiketle eşleştirmek bir yabancının gücünü bizim ittifakımızın adı altına koyardı.
+
+<Aside type="caution" title="Etiketler büyük/küçük harfe duyarlıdır">
+`[NAM]` ve `[Nam]` bu krallığın iki ayrı ittifakıdır. Kod bir etiketi asla büyük ya da küçük harfe çevirmez ve `rowByTag` `===` ile karşılaştırır. Yardımsever bir "büyük/küçük harfi yok say" iki ittifakı birleştirirdi.
+</Aside>
+
+Her ittifak için iki cevap vardır: sıralama (günlük bir anlık görüntü) ve o tek ittifak için bir çağrı (daha taze). Daha taze olan kazanır, ama yalnızca aynı id'yi taşıyorsa.
+
+## Liste site sahibinindir
+
+MightPulse krallıktaki her ittifakı bilir. Site yalnızca site sahibinin listeye koyduklarını gösterir. Listede olmadan ilk altıya (`TOP_ALLIANCES`) yükselen bir ittifak, site sahibinin ayarlar sayfasında "Held for review" olarak işaretlenir, o kadar. Onu eklemek bir insanın kararıdır.
+
+Nedeni güvendir: dış bir servis sayıları güncelleyebilmeli, krallığın ön sayfasında neyin görüneceğine karar verememeli.
+
+## Savaş günleri
+
+Kale savaşı ve KvK için her oyuncu kendi ittifakından ayrılır ve iki **savaş ittifakından** birine katılır: `[KvK]` ya da `[TMP]`. O günlerde bu ikisi sıralamanın tepesine çıkar ve asıl ittifaklar boş görünür. O sabahki bir senkronizasyon ana sayfadaki her ittifakı neredeyse hiç gücü yokmuş gibi gösterirdi.
+
+Bununla iki kural ilgilenir:
+
+- Savaş ittifakları tanınır (ilk kez tam etiketle, sonrasında id ile), ayrı tutulur, ana sayfada asla listelenmez ve sıralamaların dışında bırakılır.
+- **Savaş günleri bir tarihtir, sayılardan yapılan bir tahmin asla değil.** `battleHold`, her iki cumartesiden birinin 00:00'ından (ya da bir savaş kaydırıldıysa aktif savaş planının tarihinden) ertesi günün öğlesine kadar true'dur. Geçerli olduğu sürece planlanan her yazma `numbers: false` taşır: etiket ve ad yine izlenir, güç, lider ve üyeler olduğu gibi kalır.
+
+Testten: 7 Kasım 06:07 geçerli (KvK günü). 8 Kasım 11:59 hâlâ geçerli. 8 Kasım 12:00 değil. 31 Ekim cumartesi de değil, çünkü aradaki cumartesi.
+
+## Bir etiket değiştiğinde başka kimin bilmesi gerekir
+
+Başka tablolar bir ittifakı etiketiyle, düz metin olarak anar: bir konsey üyesinin profili, bir savaş planının koordinatörleri ve ralli liderleri, geri bildirim cevapları, bir rehberin ittifak kısımları. Foreign key (iki tabloyu bağlayan bir veritabanı kuralı) yoktur.
+
+Bu yüzden işi bir **trigger** yapar. Trigger, bir satır değiştiğinde veritabanının kendi kendine çalıştırdığı bir fonksiyondur:
+
+```sql
+-- supabase/migrations/0017_alliance_sync.sql (trimmed)
+create trigger alliances_follow_tag after update of tag on public.alliances
+  for each row when (old.tag is distinct from new.tag)
+  execute function public.alliances_follow_tag();
+```
+
+Fonksiyon bu beş tablodaki eski etiketi yenisine, ad değişikliğiyle aynı transaction içinde yeniden yazar. Etiketi kimin değiştirdiği önemli değildir: senkronizasyon, site sahibinin formu ya da bir geri yükleme. Bir ad değişikliğinden sonra senkronizasyon route'u savaş planının önbelleğini de düşürür, çünkü planın sayfaları bu etiketleri gösterir.
+
+## İttifak sayfaları ve günlük çalışma
+
+Listedeki her ittifakın `/alliances/<tag>` adresinde bir sayfası vardır. Sayılar senkronize edilenlerdir; açıklama, şartlar, diller ve bir Discord daveti moderatörler tarafından yazılır ([içerik editörü](/kingdom-1241/tr/admin/the-content-editor/)); altta, bu ittifakın kendi kısmı olan rehberlerin listesi durur. Etiket `encodeURIComponent`'ten geçer, çünkü bir etiket herhangi bir karakter içerebilir.
+
+Günlük çalışma, ortak gizli anahtarla `POST /api/alliances/sync` çağıran Maintenance workflow'udur. Senkronizasyon çalışmadığında route 503 döndürür, böylece çalışma GitHub'da kırmızıya döner ve site sahibine bir e-posta gelir. Site sahibinin "Sync now" [Şimdi senkronize et] düğmesi aynı fonksiyonu çağırır ve bir dakikalık bekleme süresi vardır. MightPulse çöktüğünde site sahibi sayıları elle düzeltebilir; bir sonraki başarılı senkronizasyon onları değiştirir.
+
+## Transferler
+
+Başka krallıklardan oyuncular transfer pencerelerinde taşınabilir. `/transfers` adresindeki sayfa açık ya da kapalı olduğunu, pencere için oyunun şartlarını, serbest bir metni ve kime sorulacağını gösterir. Hepsini yöneticiler ayarlar.
+
+Şartlar, tek bir JSON değeri olarak saklanan sayılar ve saatlerdir. `parseTransferTerms` onu **hoşgörüyle** okur: eksik bir satır, eski bir biçim ya da yarı doldurulmuş bir çift, hata yerine "ayarlanmamış" olarak çıkar.
+
+| Saklanan | Okunduğu hali |
+| --- | --- |
+| 1201'den başlayan krallıklar, "to" yok | Krallık aralığı yok (yarım çift atılır) |
+| Pencere başlamadan bitiyor | Pencere yok |
+| Güç sınırı `"150M"` (metin, sayı değil) | Sınır yok |
+
+Sayfa sonra yalnızca ayarlanmış kısımları gösterir: şartlar ve serbest metin yalnızca transferler açıkken, kime sorulacağı her zaman. Discord düğmesi önce transfer sunucusunun davetini, sonra krallığınkini tercih eder ve ikisi de yoksa kaybolur.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="src/lib/alliances/sync-plan.ts" />: `planSync`, `battleHold`, `heldForReview`. En üstteki yorum, tasarımın tek paragraflık halidir.
+- <CodeLink path="src/lib/alliances/sync.ts" />: kabuk: çek, planla, yaz, kaydet.
+- <CodeLink path="src/lib/alliances/mightpulse-data.ts" />: MightPulse'un JSON'unu tipli satırlara çevirir; garip biçimli bir satır atılır.
+- <CodeLink path="src/app/api/alliances/sync/route.ts" />: günlük işin çağırdığı endpoint.
+- <CodeLink path="supabase/migrations/0017_alliance_sync.sql" />: `alliances_follow_tag` trigger'ı; <CodeLink path="supabase/migrations/0021_guide_sections.sql" /> onun fonksiyonunu rehber kısımlarını da kapsayacak şekilde yeniden tanımlar.
+- <CodeLink path="src/app/[locale]/alliances/[tag]/page.tsx" />: bir ittifakın sayfası.
+- <CodeLink path="src/lib/transfers/terms.ts" />: hoşgörülü ayrıştırıcı ve pencerenin tarih biçimi.
+- <CodeLink path="tests/lib/alliances/sync-plan.test.ts" />: yukarıdaki her kural bir test olarak.
+
+<TryIt>
+1. `npx vitest run tests/lib/alliances/sync-plan.test.ts --reporter=verbose` komutunu çalıştır.
+2. O test dosyasında "prefers the fresher one-alliance answer, but only for the same alliance" testini bul. `NAM` etiketi birden id 99 ile cevap verdiğinde plan ne yapıyor?
+3. <CodeLink path="src/lib/alliances/sync-plan.ts" /> dosyasını aç ve `battleHold`'u oku. Bir savaş cumartesisinden sonraki pazar 13:00'te geçerli olup olmadığını elle hesapla.
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Verini harici bir API ile nasıl senkronize tutarsın?">
+Bunu çekme, planlama ve uygulama olarak üçe bölerim. Plan saf bir fonksiyondur: benim satırlarımı ve API'nin cevaplarını alır, yazma listesini döndürür; böylece her kural ağ olmadan birim testine tabi olur. Adlarla değil, kaynağın değişmez id'siyle eşleştiririm, böylece ad değişiklikleri izlenir ve yeniden kullanılan bir ad asla eski sahibiyle karıştırılmaz. Başarısız bir çağrı bir exception değil, bir null'dır ve plan o zaman hiçbir şeyi değiştirmez. Kaynak zaten sahip olduğum satırların alanlarını güncelleyebilir; asla satır ekleyemez ya da silemez. Yeni adaylar bir insanın incelemesi için işaretlenir.
+</QA>
+
+<QA q="Kullanıcıların gördüğü şey etiketken neden bir id ile eşleştiriyorsun?">
+Çünkü etiket değişebilir ve yeniden kullanılabilir. Testlerimde, izlediğim bir ittifakın gittiği ve etiketini başka bir ittifakın aldığı bir durum var: etiketle eşleştirmek bir yabancının sayılarını eski adın altına yazardı. Id ile plan o satırı eksik olarak bildirir. Buradaki etiketler ayrıca büyük/küçük harfe duyarlıdır, bu yüzden onları asla normalize etmem.
+</QA>
+
+<QA q="Bir olgu bir tabloda değişiyor ve beş başka tablo ona atıf yapıyor. Onları nasıl tutarlı tutarsın?">
+Temiz cevap, bir id'ye foreign key'dir. Burada diğer tablolar etiketi foreign key olmadan düz metin olarak saklıyor. Bu yüzden etiket sütununda, eski değeri beş tabloda aynı transaction içinde yeniden yazan bir veritabanı trigger'ı kullanırım. Veritabanında yaşadığı için değişikliği kim yaparsa yapsın çalışır, bir betik ya da geri yükleme dahil, ve tabloların birbirini tutmadığı bir an olmaz.
+</QA>
+
+<QA q="Bana yalnızca belirli günlerde olan bir hatayı anlat.">
+Savaş günlerinde bütün oyuncular iki geçici savaş ittifakına geçer, bu yüzden günlük senkronizasyon her gerçek ittifakı neredeyse boş gösterecekti. Bunu sayılardan tespit etmeye çalışmadım. Savaşlar bir takvime uyar, her iki cumartesiden biri, bu yüzden saf bir fonksiyon "bu bir savaş günü mü ya da ertesi sabah mı" sorusunu tarihten ve aktif plandan cevaplar ve o günlerde senkronizasyon yalnızca etiketleri ve adları izler. Bir tarih test edilebilir ve öngörülebilirdir; güç üzerinde bir eşik bir tahmin olurdu.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="Triggers" description="PostgreSQL belgeleri, “Overview of Trigger Behavior”: satır düzeyinde trigger'lar, before ve after." href="https://www.postgresql.org/docs/current/trigger-definition.html" />
+<LinkCard title="AbortSignal.timeout()" description="MDN: senkronizasyon her dış çağrıya nasıl zaman sınırı verir." href="https://developer.mozilla.org/en-US/docs/Web/API/AbortSignal/timeout_static" />

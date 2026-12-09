@@ -1,0 +1,160 @@
+---
+title: Çeviri pipeline'ı
+description: Kaydedilen bir İngilizce metinden dokuz başka dile; yalnızca değişen sütun modele nasıl gönderilir ve yavaş bir çalıştırma neden daha yeni bir düzenlemeyi asla geri alamaz.
+sidebar:
+  order: 3
+---
+
+import { LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: 98d450d9e4b2 */}
+
+<OneMinute>
+Bir içerik satırı her değiştiğinde bir veritabanı trigger'ı `POST /api/translate`'i çağırır. Route hemen cevap verir ve çeviriyi sonra yapar. Her sütunun İngilizce metninin satırın `source_hash`'inde tutulan bir hash'i, pipeline'a hangi sütunların değiştiğini söyler; böylece modele yalnızca onlar gider. İstek, oyun terimlerinden oluşan bir sözlük ve her dil için bir üslup kuralı taşır. Hatalar büyüyen aralarla yeniden denenir. Yazmadan önce pipeline satırı yeniden okur ve İngilizce bu arada değiştiyse kenara çekilir. Hiçbir sayfa render edilirken çeviri yapmaz ve hiç provider olmasa bile site İngilizce olarak çalışmaya devam eder.
+</OneMinute>
+
+## Akış
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant DB as Veritabanı
+  participant R as /api/translate
+  participant P as Pipeline
+  participant AI as Model
+  DB->>R: satır değişti<br/>+ gizli anahtar
+  R-->>DB: 202 planlandı
+  R->>P: cevaptan sonra
+  P->>P: hangi sütunlar<br/>bayat?
+  P->>AI: o sütunlar,<br/>dil başına
+  AI-->>P: JSON, alan başına<br/>bir metin
+  P->>DB: satırı yeniden oku
+  P->>DB: dilleri + hash'leri yaz
+  DB->>R: satır yine<br/>değişti
+  R->>P: bayat yok,<br/>atla
+```
+
+Dokuzuncu ve onuncu adımlar bir hata değil. Pipeline'ın kendi yazması satırı değiştirir, bu yüzden trigger yeniden tetiklenir. İkinci tur her hash'in eşleştiğini ve her dilin mevcut olduğunu görür ve hiçbir şey yapmaz. İki kez çalıştığında bir kez çalışmışla aynı sonucu veren bir işlem **idempotent**'tir ve bu döngünün dönüp durmasını engelleyen de budur.
+
+## Trigger ve route
+
+`supabase/webhooks.sql` her içerik tablosu için bir trigger oluşturur. Her biri satırı, `Authorization` header'ında ortak gizli anahtarla siteye gönderir. Route, anahtarı olmayan her şeyi reddeder (401).
+
+Route sonra çeviri **yapmamak** için nedenler arar. Bu durumların her birinde yalnızca sayfa önbelleğinin süresini doldurur, böylece düzenleme yine de görünür:
+
+| Durum | Neden |
+| --- | --- |
+| Bir silme ya da çevrilecek bir şeyi olmayan bir tablo | Gönderilecek bir şey yok. |
+| Yapılandırılmış provider yok (`off`) | Site provider olmadan da çalışmak zorunda. |
+| Site sahibi çeviriyi duraklattı | Admin → Settings'teki fren. |
+| Çevrilebilen hiçbir sütuna ve `source_hash`'e dokunmayan bir güncelleme | Örneğin bir "yayında" anahtarı. |
+
+Aksi halde `202` ("kabul edildi, henüz bitmedi") cevabını verir ve işi 300 saniyeye kadar süreyle `after()` içinde yapar. Veritabanı hiçbir zaman bir modeli beklemez.
+
+## Hash ile değişiklik tespiti
+
+**Hash**, bir metnin kısa bir parmak izidir: aynı metin her zaman aynı parmak izini verir, değişen bir metin farklı bir parmak izi. Burada SHA-256 kullanılıyor, 32 karaktere kısaltılmış.
+
+`source_hash`, çevrilebilen her sütun için bir parmak izini JSON olarak tutar. Anlamı şudur: "saklı çeviriler bu İngilizce metinlerden üretildi."
+
+Çalışılmış bir örnek. Bir rehberin çevrilebilen üç sütunu var. Son çevirisinden sonra satır şunu tutuyor (parmak izleri kısaltıldı):
+
+| Sütun | Şimdiki İngilizce | Şimdiki İngilizcenin hash'i | `source_hash`'te saklı |
+| --- | --- | --- | --- |
+| `title` | Bear Hunt basics | `d07b…` | `d07b…` |
+| `summary` | How we run it | `41aa…` | `41aa…` |
+| `body` | (iki ekran HTML) | `9c1e…` | `9c1e…` |
+
+Bir moderatör başlığı "Bear Hunt: the basics" olarak düzeltir. Trigger tetiklenir ve `staleColumns` karşılaştırır:
+
+| Sütun | Şimdiki İngilizcenin hash'i | Saklı | Bayat mı? |
+| --- | --- | --- | --- |
+| `title` | `5e02…` | `d07b…` | **evet** |
+| `summary` | `41aa…` | `41aa…` | hayır |
+| `body` | `9c1e…` | `9c1e…` | hayır |
+
+Yalnızca başlık gönderilir, her dilde. Uzun gövde hiçbir şeye mal olmaz. Sonrasında satır `title` için `5e02…` saklar ve bir sonraki karşılaştırma yapacak bir şey bulmaz.
+
+```ts
+export function staleColumns(source: Record<string, string>, stored: unknown): string[] {
+  const current = columnHashes(source);
+  const known = storedColumnHashes(stored, source);
+  return Object.keys(source).filter((column) => source[column].trim() !== "" && known[column] !== current[column]);
+}
+```
+
+Bir sütun bayat değilken bir dili eksikse de gönderilir, örneğin yeni bir dil eklendikten sonra. O zaman yalnızca eksik dil istenir ve saklı hash olduğu gibi kalır.
+
+## Model neyi alır
+
+- **Sabit talimatlar**: doğal çevir; sayıları, saatleri, ittifak etiketlerini, URL'leri, emojileri ve süslü parantez içindeki yer tutucuları olduğu gibi koru; HTML'de yalnızca okunabilir metni çevir.
+- **Sözlük** (`glossary.ts`): her oyun teriminin hedef dildeki karşılığı ya da KvK gibi adlar için "olduğu gibi bırak"; böylece bir terim her sayfada aynı okunur.
+- Dilin bir **üslup kuralı** varsa, kayıttan: Japonca nazik biçimde kalır.
+- Tablo başına **bir satırlık bağlam**, örneğin "A kingdom rule that every player must follow."
+- **Alanlar**, anlamsız anahtarlar altında (`f0`, `f1`, …), böylece model hiçbir zaman bir veritabanı id'si görmez.
+
+Cevap tam olarak bu anahtarlara sahip bir JSON olmak zorundadır. Anthropic provider'ı bir JSON şemasıyla yapılandırılmış çıktı ister; `parseTranslationJson` kod çitlerini tolere eder ve eksik bir anahtarı "çevrilmedi" sayar.
+
+Aynı dile ihtiyaç duyan satırlar tek bir isteği paylaşır; 9.000 karaktere kadar İngilizce ya da 40 satır. Aynı anda üç dil çalışır. Provider tek bir fonksiyonun, `translateFields`'ın arkasında durur; varsayılan Claude Haiku'dur ve Gemini aynı sözleşmeyi uygular.
+
+## Görseller modele asla ulaşmaz
+
+Bir rehberin HTML'i uzun adresli görseller içerebilir. `shieldImages` göndermeden önce her `<img>`'yi `{{img:0}}` gibi bir yer tutucuyla değiştirir, `restoreImages` de özgün etiketi geri koyar. Cevap ancak her görsel bir kez, aynı sırayla ve İngilizcedekiyle aynı blokta geri geldiyse kabul edilir. Aksi halde pipeline bir kez daha sorar; o da başarısız olursa o dil bir sonraki çalıştırmaya kadar İngilizce metni tutar. Bir çeviri bir süre eksik olabilir; bir görsel ise asla yanlış yerde görünemez.
+
+## Backoff ile yeniden deneme
+
+`withRetry` en fazla dört deneme yapar. Geçici görünen bir hatadan sonra (408, 429 ya da 5xx durum kodu, bir hız sınırı, bir zaman aşımı) 2 sn, sonra 4 sn, sonra 8 sn bekler. Beklemeyi her seferinde ikiye katlamak **exponential backoff**'tur (üstel geri çekilme): meşgul bir servis, art arda yüklenilmek yerine her seferinde daha fazla nefes alanı bulur. Diğer hatalar hemen başarısız olur.
+
+Bir dil kalıcı olarak başarısız olursa diğerleri yine de yazılır. Bayat bir sütun için başarısız dilin eski çevirisi düşürülür, böylece sayfa orada eskimiş bir çeviri değil, yeni İngilizceyi gösterir. Bir sonraki çalıştırma eksik bir dil görür ve yalnızca onu ister.
+
+## Yeniden oku, sonra birleştir
+
+Çeviri saniyeler sürer. Bu sürede bir moderatör yeniden kaydedebilir. Çalıştırmanın başladığı satırı geri yazmak onun düzenlemesini geri alırdı.
+
+Bu yüzden pipeline her yazmadan önce satırı yeniden okur ve İngilizcesinin hash'ini alır:
+
+- **İngilizce değişti**: bu çalıştırmanın işi bayattır. Hiçbir şey yazmaz ("superseded by a newer edit"). Daha yeni kayıt kendi trigger'ını tetikledi ve satırın sahibi o çalıştırmadır.
+- **İngilizce aynı**: yalnızca kendi ürettiği dilleri mevcut değerle birleştirir, böylece bir moderatörün bu arada elle düzelttiği bir dil korunur.
+
+Bu **optimistic concurrency**'dir (iyimser eşzamanlılık): kilit alma, kimsenin araya girmediğini varsay ve bu varsayımı yazmadan hemen önce kontrol et. Kontrol tek başına check-then-write olurdu: okuma ve yazma iki ayrı veritabanı çağrısıdır ve bir kayıt tam aradaki anda düşebilir. Bu yüzden yazma kendi koşulunu da taşır: satırın okunduğu andaki `updated_at`'i belirtir (çevrilebilen her tablo onu her yazmada damgalar) ve o zamandan beri değişen bir satır hiçbir şeyle eşleşmez. "Yalnızca değer hâlâ okuduğum gibiyse" diyen bir yazmaya **compare-and-swap** (karşılaştır ve değiştir) denir; kaybedilen bir swap diğer durum gibi raporlanır: superseded by a newer edit.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="supabase/webhooks.sql" />: trigger'lar, tablo adları üzerinde tek bir döngü.
+- <CodeLink path="src/app/api/translate/route.ts" />: kontroller, `202`, `after()` içindeki iş.
+- <CodeLink path="src/lib/translate/translate-row.ts" />: `prepareRow`, gruplar, yeniden okuma ve birleştirme.
+- <CodeLink path="src/lib/translate/hash.ts" />: `columnHashes`, `staleColumns`.
+- <CodeLink path="src/lib/translate/provider.ts" />: provider seçimi, prompt, `withRetry`.
+- <CodeLink path="src/lib/translate/glossary.ts" />: dil başına oyun terimleri.
+- <CodeLink path="src/lib/translate/images.ts" />: `shieldImages`, `imagePlaces`, `restoreImages`.
+- <CodeLink path="src/lib/translate/tables.ts" />: hangi tabloların ve sütunların çevrildiği.
+- <CodeLink path="src/lib/translate/pause.ts" />: site sahibinin duraklatması, toleranslı biçimde okunur.
+
+<TryIt>
+1. `npx vitest run tests/lib/translate/hash.test.ts tests/lib/translate/images.test.ts --reporter=verbose` komutunu çalıştır. "Yalnızca değişen sütun" kuralını kanıtlayan testi bul.
+2. <CodeLink path="src/lib/translate/translate-row.ts" /> içinde "Re-read before writing" ile başlayan yorumu bul ve o döngünün sonuna kadar oku.
+3. <CodeLink path="src/lib/translate/provider.ts" /> içinde, dördüncü denemeden önceki beklemeyi `baseDelayMs * 2 ** attempt`'ten hesapla.
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Değişmemiş metni yeniden çevirmekten nasıl kaçınırsın?">
+Her satır, çevirilerin yanında, çevrilebilen her sütunun İngilizce metninin bir SHA-256 parmak izini saklar. Bir satır değiştiğinde şimdiki İngilizcenin sütun başına hash'ini alır ve karşılaştırırım. Modele yalnızca hash'i farklı olan ya da bir dili eksik olan sütunlar gider. Bir rehberin başlığını düzenlemek uzun gövdesini yeniden göndermez. Aynı kontrol döngüyü de durdurur: pipeline'ın kendi yazması trigger'ı yeniden tetikler ve ikinci tur bayat bir şey bulmaz.
+</QA>
+
+<QA q="Bir çeviri saniyeler sürüyor. Metin bu sürede yeniden düzenlenirse ne olur?">
+Yazmadan hemen önce satırı yeniden okur ve İngilizce hash'lerini çalıştırmanın başladığı hash'lerle karşılaştırırım. Farklıysa çalıştırma hiçbir şey yazmaz, çünkü daha yeni düzenleme kendi çalıştırmasını tetikledi. Eşleşiyorsa yalnızca bu çalıştırmanın ürettiği dilleri mevcut değerle birleştiririm, böylece bu arada yapılan elle düzeltme hayatta kalır. Bu optimistic concurrency'dir: kilit yok, yazmadan hemen önce bir kontrol. Kontrol ve yazma tek bir atomik compare-and-swap değil, iki ayrı çağrıdır; bu yüzden aralığı bir ana kadar daraltır ama kapatmaz.
+</QA>
+
+<QA q="Yapay zekâ servisi çökmüşse ya da hız sınırına takılmışsa ne olur?">
+Her istek, yalnızca geçici görünen hatalar için, 2, 4 ve 8 saniyelik aralarla en fazla dört kez denenir. Bir dil yine de başarısız olursa diğerleri kaydedilir ve o dil, bir sonraki çalıştırma yalnızca eksik olanı alana kadar İngilizce gösterir. Site hiçbir zaman provider'a bağımlı değildir: hiç yapılandırılmamışsa ya da site sahibinin duraklatması açıksa route yalnızca önbelleği yeniler.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="after()" description="Next.js dokümanları: önce cevap verip işi sonra bitirmek." href="https://nextjs.org/docs/app/api-reference/functions/after" />
+<LinkCard title="Database Webhooks" description="Supabase dokümanları: bir satır değişikliğini bir HTTP endpoint'ine gönderen trigger'lar." href="https://supabase.com/docs/guides/database/webhooks" />

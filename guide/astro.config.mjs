@@ -3,6 +3,7 @@ import { defineConfig } from "astro/config";
 import starlight from "@astrojs/starlight";
 import mermaid from "astro-mermaid";
 import starlightLinksValidator from "starlight-links-validator";
+import { readdirSync } from "node:fs";
 
 /**
  * The code guide of the Kingdom 1241 website: a Starlight site published to
@@ -11,16 +12,33 @@ import starlightLinksValidator from "starlight-links-validator";
  * template. Links inside the guide start with the base path (/kingdom-1241/),
  * because the link check refuses relative links.
  *
- * Languages: English at the root, Turkish under /tr/ (src/content/docs/tr,
- * the same folders and file names). A chapter without a Turkish file shows
- * the English one with Starlight's "not translated yet" notice.
+ * Languages: one folder each, English under /en/ (src/content/docs/en) and
+ * Turkish under /tr/ (src/content/docs/tr, the same folders and file names).
+ * A chapter without a Turkish file shows the English one with Starlight's
+ * "not translated yet" notice. English sat at the root until Dec 2026: its
+ * old addresses, shared before the move, lead to the new ones (`redirects`).
  */
 const REPO = "https://github.com/rajdeepiitkgp/kingdom-1241";
+
+/** Every English chapter's address before the move to /en/ (`start-here/the-project`), read from the folder. */
+function englishChapters() {
+  const dir = new URL("./src/content/docs/en/", import.meta.url);
+  return readdirSync(dir, { recursive: true, encoding: "utf8" })
+    .filter((file) => file.endsWith(".mdx") && file !== "index.mdx")
+    .map((file) => file.replace(/\.mdx$/, ""));
+}
+
+/** The old English addresses (the root and every chapter) lead to their place under /en/. */
+const redirects = Object.fromEntries([
+  ["/", "/kingdom-1241/en/"],
+  ...englishChapters().map((chapter) => [`/${chapter}/`, `/kingdom-1241/en/${chapter}/`]),
+]);
 
 export default defineConfig({
   site: "https://rajdeepiitkgp.github.io",
   base: "/kingdom-1241",
   trailingSlash: "always",
+  redirects,
   integrations: [
     // Must come before Starlight (astro-mermaid's README): it turns ```mermaid blocks into diagrams.
     mermaid({
@@ -36,9 +54,9 @@ export default defineConfig({
     starlight({
       title: { en: "Kingdom 1241 guide", tr: "Kingdom 1241 rehberi" },
       description: "How the Kingdom 1241 website is built, explained from the ground up.",
-      defaultLocale: "root",
+      defaultLocale: "en",
       locales: {
-        root: { label: "English", lang: "en" },
+        en: { label: "English", lang: "en" },
         tr: { label: "Türkçe", lang: "tr" },
       },
       logo: { src: "./src/assets/book.svg", alt: "" },

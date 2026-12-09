@@ -1,0 +1,135 @@
+---
+title: From a branch to production
+description: The path of one change, from a feature branch through the checks and a preview to the live site, and the chores that follow a merge.
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard, Steps } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+<OneMinute>
+Every change starts on a branch and reaches players through a pull request. Opening the pull request starts the checks in GitHub and a preview site on Vercel. `main` is protected, so only a pull request with green checks can be merged. The merge then sets three things going side by side, with nothing ordering them: Vercel builds and deploys the site, GitHub applies any new database migration, and the checks run once more. Because the site and the database change at different moments, every migration must work with both the old and the new code. Some changes leave a chore for after the deploy: syncing interface texts and filling translations.
+</OneMinute>
+
+## One change, start to finish
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor D as Developer
+  participant G as GitHub
+  participant V as Vercel
+  participant DB as Database
+  D->>G: push branch,<br/>open PR
+  G->>G: CI: 5 checks,<br/>3 devices
+  G->>DB: migration dry run
+  G->>V: build a preview
+  V-->>G: preview link
+  D->>G: merge,<br/>checks green
+  par nothing orders these
+    G->>V: build and<br/>deploy main
+  and
+    G->>DB: apply migrations
+  end
+  V-->>G: deployment<br/>ready
+  G->>V: delete old<br/>builds
+```
+
+## Before the merge
+
+<Steps>
+
+1. **A branch.** Work never happens on `main`. A branch is named for its topic, such as `feat/room-chat` or `fix/live-check-resume`, and holds small commits with messages that say what changed.
+
+2. **The five checks, locally.** `npm run lint`, `npm run typecheck`, `npm run test`, `npm run build` and `npm run e2e` must pass before a push. None of them writes to the live site: they use no script from `scripts/`, and the browser tests blank every key.
+
+3. **A pull request.** A pull request (PR) is a proposal to merge a branch, with the full difference on one page. Opening it starts **CI**, which runs the same five checks on clean machines. [The seven workflows](/kingdom-1241/en/jobs/the-workflows/) shows how.
+
+4. **A dry run of the database change.** If the PR adds a migration, the Deploy database workflow lists what it would apply, without applying it.
+
+5. **A preview.** Vercel builds the branch and posts a link on the PR: a separate copy of the site running that code. It is how a change is looked at on a real phone before it is live.
+
+6. **The gate.** `main` is a protected branch (SETUP.md, section 6c, tells the owner how): GitHub refuses a merge until the required checks are green. SETUP.md names two, the main CI job and the iPhone browser tests.
+
+</Steps>
+
+<Aside type="note" title="Why the gate is in GitHub">
+Vercel's build does not wait for CI. It deploys whatever lands on `main`. So the only thing standing between a broken change and the players is that the change cannot land on `main` unless CI passed. Protecting the branch turns "please run the tests" into something the tools enforce.
+</Aside>
+
+## After the merge: two deploys, no order
+
+A merge is a push to `main`. Vercel sees it and builds. If the merge touched `supabase/migrations/`, the Deploy database workflow sees it too and applies the SQL. Neither waits for the other.
+
+For a minute or so, one of two things is true: the new code is live against the old tables, or the old code is live against the new tables. The project does not try to control which. It makes both harmless:
+
+- **Migrations only add.** A new column gets a default. Nothing is dropped or renamed in the pull request that stops using it; that happens in a later one.
+- **Code tolerates a missing piece.** Where it matters, the code checks for "this table is not there yet" and behaves as before. The ministry prune, for example, treats a missing table as nothing to delete.
+
+This is the **expand and contract** pattern: first widen the schema so both versions fit, deploy the code, and only later remove what is no longer used. [The database](/kingdom-1241/en/data-and-security/the-database/) has the migration rules in full.
+
+If the database job fails after a merge, the site is already live on the old schema and, by the rule above, still works. The fix is another migration, not an undo. That is called **fixing forward**.
+
+## A production build can refuse
+
+`next.config.ts` checks one setting before a production build: `SITE_OWNER` must be exactly one Discord user id. If it is not, the build throws. A failed build is never deployed, so the live site stays on the previous version. A preview build only prints a warning, and CI is not checked at all.
+
+It is better for a deploy to fail loudly than to go live with nobody, or the wrong person, as the owner.
+
+## Chores after the merge
+
+Most merges need nothing more. Three kinds of change do, and each is a task on the [Maintenance menu](/kingdom-1241/en/jobs/maintenance-tasks/).
+
+| The PR changed | Then run | Why |
+| --- | --- | --- |
+| The wording of an existing interface text | `sync-ui`, then `translate` | Production reads interface texts from the database. A new key falls back to the bundled text by itself; a changed one does not. |
+| Added a table whose text is translated | `webhooks` | The table needs its trigger, or saving a row translates nothing. |
+| The sign-in settings in `supabase/config.toml` | `config-push` | They are declared in the repository and applied by this task. |
+
+<Aside type="caution" title="Wait for 'Ready' before sync-ui">
+`sync-ui` writes rows, each written row fires a trigger, and the trigger calls whichever deployment is live at that moment. SETUP.md records a run on 28 October that started a minute early: the previous deployment answered, with the old code. Run it only once Vercel shows the new deployment as Ready.
+</Aside>
+
+One more cost to know: `sync-ui` can change many texts at once, and every page in every language is rebuilt as their translations arrive. That is a burst of ISR writes, which [ISR writes](/kingdom-1241/en/caching/isr-writes/) explains.
+
+## Content is not a deploy
+
+Announcements, events, rules, guides and battle plans are rows in the database, edited in the admin area. Saving one expires the cached pages within seconds. No branch, no pull request, no build. Deploys are for code.
+
+## Where to look in the code
+
+- <CodeLink path="CLAUDE.md" />: "Working agreement", the rules this chapter follows.
+- <CodeLink path="SETUP.md" />: "How a change reaches players" at the top, and section 6c on protecting `main`.
+- <CodeLink path=".github/workflows/ci.yml" />: the checks behind the gate.
+- <CodeLink path=".github/workflows/deploy-database.yml" />: its opening comment states the "no order" problem in four lines.
+- <CodeLink path="next.config.ts" />: the first eight lines, the build that refuses.
+- <CodeLink path="src/lib/ministry/prune.ts" />: `missingTable`, a small example of code that tolerates the old schema.
+
+<TryIt>
+1. Run `git log --oneline -15` in the repository. Find a line starting with "Merge pull request" and read the branch name at its end. What does the prefix before the slash tell you?
+2. Open <CodeLink path=".github/workflows/deploy-database.yml" /> and read the comment at the top. What does it say to do if the job fails after a merge?
+3. Search the code for `42P01`. That is Postgres's error code for "table does not exist". Each hit is a place where new code was written to meet an old database.
+</TryIt>
+
+## Interview questions
+
+<QA q="Walk me through how a change gets to production.">
+I work on a feature branch and open a pull request. That starts CI, which lints, typechecks, runs unit tests, builds and runs browser tests on three devices, and Vercel builds a preview site for the branch. If I added a migration, a workflow does a dry run against the database and lists what it would apply. Main is protected, so I can only merge when the checks are green. The merge triggers Vercel's production deploy and, in parallel, the workflow that applies the migration. Afterwards a job deletes old builds but keeps the previous one for a rollback.
+</QA>
+
+<QA q="Your code and your database deploy separately. How do you avoid breaking the site in between?">
+Every migration is additive and must work with the previous version of the code: new columns have defaults, and nothing is dropped or renamed in the same pull request that stops using it. The code is tolerant the other way round, treating a missing table or column as the old behaviour. So whichever deploy finishes first, the pair that is live is a valid one. Removal happens in a later pull request. It is the expand-and-contract pattern.
+</QA>
+
+<QA q="Why protect the main branch if you are the only developer?">
+Because the host deploys whatever is on main without waiting for the tests. Branch protection is the only link between 'tests passed' and 'went live'. It also protects me from myself at the end of a long day: a push straight to main is refused, whoever tries it.
+</QA>
+
+## Read more
+
+<LinkCard title="About protected branches" description="GitHub docs. Read “Require status checks before merging”: the setting that makes CI a gate." href="https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches" />
+<LinkCard title="Deploying Git repositories" description="Vercel docs: how a push becomes a preview or a production deployment." href="https://vercel.com/docs/git" />

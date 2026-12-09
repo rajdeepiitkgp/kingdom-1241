@@ -11,7 +11,7 @@ import TryIt from "../../../../components/TryIt.astro";
 import QA from "../../../../components/QA.astro";
 import CodeLink from "../../../../components/CodeLink.astro";
 
-{/* en: 72702b8ffff7 */}
+{/* en: 794902c91375 */}
 
 <OneMinute>
 Kimse bir düğmeye basmadan pek çok şey olur. Saate göre: veritabanı her beş dakikada boşta kalan Rally Sync odalarını kapatır; GitHub her saat hediye kodlarını kontrol eder; her gece eski build'ler, süresi dolmuş geri bildirimler ve kullanılmayan görseller silinir, ittifaklar eşitlenir ve canlı site kontrol edilir; her pazartesi bütün içerik şifrelenerek yedeklenir. Olaylara göre: bir metni kaydetmek çevirisini tetikler, bir pull request kontrolleri ve bir önizlemeyi tetikler, bir merge de siteyi ve veritabanı değişikliklerini yayına alır.
@@ -65,7 +65,7 @@ flowchart LR
   E1["Metin İngilizce kaydedildi"] --> T["veritabanı trigger'ı → site<br/>9 dile çevirir"]
   E2["Pull request açıldı ya da güncellendi"] --> C["kontroller: lint, tipler, birim testleri,<br/>build, 3 cihazda tarayıcı testleri<br/>+ site dosyaları değiştiyse bir önizleme sitesi"]
   E3["main'e merge edildi"] --> D["site dosyaları değiştiyse Vercel siteyi yayına alır<br/>+ yeni migration'lar veritabanına uygulanır<br/>+ eski build'ler silinir"]
-  E4["Tek bir planda çok sayıda yanlış parola"] --> A["konseyin Discord'unda uyarı"]
+  E4["Tek bir planda çok sayıda yanlış şifre"] --> A["konseyin Discord'unda uyarı"]
 ```
 
 ## Saati neden GitHub işletiyor

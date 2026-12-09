@@ -1,0 +1,145 @@
+---
+title: Supabase
+description: One hosted service that gives the site a Postgres database, sign-in, file storage and live pings, the two keys that open it, and what the site uses of each part.
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+<OneMinute>
+Supabase is a hosted bundle built around a Postgres database. The site uses four parts of it: the database for all data, Auth for the council's Discord sign-in, Storage for the images moderators upload, and Realtime for Rally Sync's "something changed" pings. Two keys open it. The publishable key is limited by rules inside the database and may be seen by anyone. The secret key may do everything and exists only on the server. Almost all of the site's reads and writes go through the server; the browser itself only ever opens the Realtime connection.
+</OneMinute>
+
+## Four services, two keys
+
+```mermaid
+flowchart TB
+  SV["The site's server"]
+  BR["Browser"]
+  subgraph SB["Supabase project"]
+    direction TB
+    AU["Auth<br/>Discord sign-in, sessions"]
+    DB[("Postgres<br/>tables, rules,<br/>triggers, functions")]
+    ST["Storage<br/>bucket: images"]
+    RT["Realtime<br/>broadcast pings"]
+    DB -->|"a trigger<br/>sends a ping"| RT
+  end
+  SV -->|"publishable<br/>key: published<br/>content"| DB
+  SV -->|"secret key:<br/>everything<br/>else"| DB
+  SV -->|"secret key:<br/>uploads"| ST
+  SV -->|"session<br/>cookies"| AU
+  DB ~~~ AU
+  BR -->|"image<br/>URLs"| ST
+  BR -.->|"publishable<br/>key: listens<br/>only"| RT
+```
+
+## Postgres: the database
+
+**PostgreSQL** is a relational database: data lives in tables, and SQL reads and changes it. Supabase runs one for the project and puts an HTTP API in front of it, so the site's code asks for rows with the `supabase-js` library instead of opening a database connection:
+
+```ts
+const { data, error } = await supabase
+  .from("languages")
+  .select("code, enabled, sort_order")
+  .eq("enabled", true)
+  .order("sort_order");
+```
+
+Each call returns `data` and `error` side by side. It does not throw, so the code must look at `error` every time, and it does.
+
+The site uses more of Postgres than tables:
+
+| Postgres feature | What it is | Used for |
+| --- | --- | --- |
+| **Row Level Security** | Rules in the database that decide which rows a key may read. | The publishable key may read published content and nothing else. |
+| **Triggers** | SQL that runs by itself when a row changes. | Calling the site to translate changed text; enforcing Rally Sync's limits; sending the pings. |
+| **Functions** | SQL procedures the site calls by name (`.rpc(…)`). | Steps that must happen together or not at all, such as `ministry_assign`, and the owner's `usage_snapshot`. |
+| **pg_cron** | An extension that runs SQL on a schedule. | Closing idle Rally Sync rooms every five minutes. |
+
+The structure is written as numbered SQL files in `supabase/migrations/`, applied in order. [The database](/kingdom-1241/en/data-and-security/the-database/) covers the tables and the migration rules.
+
+<Aside type="note" title="A thousand rows at most">
+The API answers at most 1,000 rows per request (`max_rows` in `supabase/config.toml`), and it does so silently. Code that must see a whole table reads it page by page through `readAll` in `src/lib/supabase/read-all.ts`.
+</Aside>
+
+## The two keys
+
+| | Publishable key | Secret key |
+| --- | --- | --- |
+| Also called | anon key | service-role key |
+| Environment variable | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | `SUPABASE_SECRET_KEY` |
+| What it may do | Only what a Row Level Security policy allows | Everything: it bypasses the policies |
+| Client in the code | `createPublicClient()` | `createAdminClient()` |
+| Where it may be | Anywhere, the browser included | Server code and GitHub's job secrets only |
+
+A variable whose name starts with `NEXT_PUBLIC_` is copied into the code the browser downloads. That is fine for the publishable key and the project's address, which are designed to be public. The secret key has no such prefix and can never get there by accident.
+
+The policies are short. `0001_init.sql` gives the public a read policy on each content table, such as announcements, events, rules, guides, alliances and gift codes. The battle-plan tables (`kvk_…`), the Rally Sync tables and the sign-ups have Row Level Security switched on and **no policy at all**, so the publishable key sees nothing there. The server reads them with the secret key, after its own check of a cookie or a role. [RLS and keys](/kingdom-1241/en/data-and-security/rls-and-keys/) goes deeper.
+
+## Auth: who is signing in
+
+Supabase Auth handles **OAuth**: the council member is sent to Discord, Discord vouches for them, and Supabase issues a session. The helper library `@supabase/ssr` keeps that session in cookies, so Server Components can read it. Three places use it: `src/lib/auth/server.ts` reads the session, `src/proxy.ts` refreshes an expiring token on admin pages, and `src/app/auth/callback/route.ts` finishes the sign-in.
+
+Auth only answers "who is this". What they may do is the site's own `profiles` table and role checks. Players never sign in: the public site has no accounts. [Council sign-in](/kingdom-1241/en/data-and-security/council-sign-in/) follows the flow.
+
+## Storage: the images
+
+Storage keeps files in **buckets**. The site has one, `images`, for pictures moderators put into announcements, rules and guides. The server uploads with the secret key after checking the file; the bucket is public to read, so a page shows an image by its plain URL. Because the bucket is public, the locked battle pages refuse images.
+
+## Realtime: the pings
+
+Realtime pushes messages to browsers over a WebSocket, a connection that stays open. Rally Sync uses its simplest mode, **broadcast**: a database trigger calls `realtime.send(…)` on a per-room topic whenever the room changes, and every browser listening on that topic hears it.
+
+Two choices keep this safe and light. The message carries no room data, only "changed" or "closed", and the page then fetches the new state from the site, behind the room's cookie. And the browser does not load `supabase-js` for this: `src/lib/rally-sync/realtime.ts` is a small hand-written client that joins one topic and sends a heartbeat every 25 seconds. [Rally Sync live](/kingdom-1241/en/features/rally-sync-live/) explains both.
+
+## Why Supabase
+
+- **A real Postgres.** Policies, triggers, functions and transactions are textbook database features, not a vendor's own invention. The knowledge carries over, and so would the data.
+- **Four needs, one free plan.** Database, sign-in, files and live messages would otherwise be four services to set up and watch.
+- **Limits the code can respect.** The owner's Usage page judges the site against the free plan's figures: 500 MB of database, 1 GB of files, and 200 live connections, of which Rally Sync's room limits use at most 180. [The free plans](/kingdom-1241/en/costs/the-free-plans/) lists what the code does about each.
+
+<Aside type="tip" title="The site runs without it">
+With no Supabase variables set, the public client is `null` and every content loader returns the starter content bundled in `src/content/seed/`. That is how a fresh clone, the browser tests and a preview without keys all work.
+</Aside>
+
+## Where to look in the code
+
+- <CodeLink path="src/lib/supabase/env.ts" />: reads the address and both keys from the environment.
+- <CodeLink path="src/lib/supabase/public.ts" />: the client with the publishable key.
+- <CodeLink path="src/lib/supabase/admin.ts" />: the client with the secret key, one per server process.
+- <CodeLink path="src/lib/supabase/read-all.ts" />: reading a table page by page.
+- <CodeLink path="supabase/migrations/0001_init.sql" />: the first tables and the public read policies, near the end.
+- <CodeLink path="supabase/migrations/0012_rally_sync.sql" />: triggers, `realtime.send` and the pg_cron jobs.
+- <CodeLink path="src/lib/rally-sync/realtime.ts" />: the hand-written Realtime client.
+- <CodeLink path="src/app/auth/callback/route.ts" />: where a Discord sign-in becomes session cookies.
+
+<TryIt>
+1. Open <CodeLink path="supabase/migrations/0001_init.sql" /> and search for `create policy`. Read one policy: which rows does it let the public see?
+2. Now search all of <CodeLink path="supabase/migrations/" /> for a policy on `kvk_plans`. There is none. Explain to yourself what the publishable key gets when it asks for that table.
+3. Run `npx vitest run tests/lib/supabase/env.test.ts --reporter=verbose` and read the four test names: they describe how the keys are found.
+</TryIt>
+
+## Interview questions
+
+<QA q="Supabase gives you two API keys. What is the difference, and where does each live?">
+"The publishable key is meant to be public. Requests made with it are subject to Row Level Security, so it can only read rows a policy allows: on my site, published content. The secret, or service-role, key bypasses those policies and can do anything, so it lives only in server-side environment variables and in the CI secrets. My code has two clients, one per key, and an architecture test fails the build if the secret-key client could be imported into browser code."
+</QA>
+
+<QA q="What is Row Level Security, and how do you use it?">
+It's a Postgres feature: with it enabled on a table, a query returns only the rows some policy allows for the role asking. I enable it on every table. Public content tables get a read policy for published rows. Sensitive tables, like the battle plans, get no policy at all, so the public key sees nothing, and the server reads them with the secret key after checking the visitor's cookie itself. It's defence in depth: even if a page had a bug, the public key could not read a plan.
+</QA>
+
+<QA q="Why not let the browser talk to Supabase directly, as many tutorials do?">
+Three reasons. The secret parts need a check the database can't do alone, such as a shared password. Server-side reads can be cached once for all visitors, which matters on a free plan. And the Supabase client library is large; keeping it on the server keeps phones fast. The one direct connection is Realtime, through a small client I wrote, and it carries no data.
+</QA>
+
+## Read more
+
+<LinkCard title="Row Level Security" description="Supabase docs: policies, and why the service key bypasses them." href="https://supabase.com/docs/guides/database/postgres/row-level-security" />
+<LinkCard title="Broadcast" description="Supabase docs: the Realtime mode Rally Sync uses, including sending from the database." href="https://supabase.com/docs/guides/realtime/broadcast" />
+<LinkCard title="Server-side auth" description="Supabase docs: how @supabase/ssr keeps a session in cookies." href="https://supabase.com/docs/guides/auth/server-side" />
