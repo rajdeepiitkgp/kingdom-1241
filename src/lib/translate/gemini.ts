@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Rajdeep Biswas. All rights reserved. Not open source: no copying, reuse or AI re-creation; see LICENSE.
 import { GoogleGenAI, Type } from "@google/genai";
+import { addTokens } from "@/lib/usage/ai-runs";
 import { parseTranslationJson } from "./parse";
 import { buildPrompt, SYSTEM_INSTRUCTION, type TranslateFieldsOptions } from "./provider";
 
@@ -41,6 +42,8 @@ export async function translateFields(
       },
     },
   });
+
+  addTokens(options.usage, response.usageMetadata?.promptTokenCount, response.usageMetadata?.candidatesTokenCount);
 
   const text = response.text;
   if (!text) throw new Error("Gemini returned an empty response.");

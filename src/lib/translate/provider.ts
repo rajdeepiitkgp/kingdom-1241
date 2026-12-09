@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Rajdeep Biswas. All rights reserved. Not open source: no copying, reuse or AI re-creation; see LICENSE.
 import { createLogger } from "@/lib/log";
 import { getLanguageInfo } from "@/lib/i18n/languages";
+import type { TokenMeter } from "@/lib/usage/ai-runs";
 import { glossaryForPrompt } from "./glossary";
 
 /**
@@ -22,6 +23,8 @@ export interface TranslateFieldsOptions {
   htmlFields?: string[];
   /** Extra context for the model, e.g. "This is a kingdom rule." */
   context?: string;
+  /** The run's token count: the provider adds every answered request to it (the Usage tab). */
+  usage?: TokenMeter;
 }
 
 export type TranslateFields = (

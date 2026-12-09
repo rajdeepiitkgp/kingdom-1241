@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Rajdeep Biswas. All rights reserved. Not open source: no copying, reuse or AI re-creation; see LICENSE.
 import Anthropic from "@anthropic-ai/sdk";
 import { createLogger } from "@/lib/log";
+import { addTokens } from "@/lib/usage/ai-runs";
 import { parseTranslationJson, translationSchema } from "./parse";
 import { buildPrompt, SYSTEM_INSTRUCTION, type TranslateFieldsOptions } from "./provider";
 
@@ -16,7 +17,8 @@ import { buildPrompt, SYSTEM_INSTRUCTION, type TranslateFieldsOptions } from "./
  * - `fallbacks: "default"` (models that have one): if a safety classifier
  *   declines a request, the API re-runs it on Anthropic's recommended fallback
  *   model instead of failing.
- * - Token usage is accumulated so the CLI can print what a run cost.
+ * - Token usage goes into the run's meter (`options.usage`), never a counter of the
+ *   process: one function instance answers several webhook calls at once.
  */
 
 export const ANTHROPIC_MODEL = process.env.ANTHROPIC_MODEL?.trim() || "claude-haiku-5-5";
@@ -34,13 +36,6 @@ function getClient(): Anthropic {
   if (!apiKey) throw new Error("ANTHROPIC_API_KEY is not set (see SETUP.md).");
   if (!client) client = new Anthropic({ apiKey });
   return client;
-}
-
-const usage = { requests: 0, inputTokens: 0, outputTokens: 0 };
-
-/** Tokens used by this process so far (for the CLI summary). */
-export function getAnthropicUsage() {
-  return { ...usage };
 }
 
 export async function translateFields(
@@ -64,9 +59,7 @@ export async function translateFields(
     messages: [{ role: "user", content: buildPrompt(fields, targetLocale, options) }],
   });
 
-  usage.requests += 1;
-  usage.inputTokens += response.usage.input_tokens;
-  usage.outputTokens += response.usage.output_tokens;
+  addTokens(options.usage, response.usage.input_tokens, response.usage.output_tokens);
   log.debug("Translated a batch", {
     model: response.model,
     locale: targetLocale,

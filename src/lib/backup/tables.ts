@@ -84,6 +84,7 @@ export const NOT_BACKED_UP: readonly string[] = [
   "rally_sync_leaders", // their leaders, deleted with the room
   "rally_sync_instances", // the browsers in a room, deleted with it
   "rally_sync_messages", // the room chat, deleted with the room
+  "ai_runs", // the Usage tab's token counts, pruned after 90 days
 ];
 
 export type Row = Record<string, unknown>;

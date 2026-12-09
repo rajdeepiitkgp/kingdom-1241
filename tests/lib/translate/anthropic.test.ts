@@ -32,3 +32,34 @@ describe("Claude models", () => {
     expect(fallbackOptions("claude-opus-5-5")).toEqual({ betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" });
   });
 });
+
+describe("Claude token count", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.doUnmock("@anthropic-ai/sdk");
+  });
+
+  it("adds each request's tokens to the meter of its own run, so two runs in one process never mix", async () => {
+    vi.resetModules();
+    vi.stubEnv("ANTHROPIC_API_KEY", "test-key");
+    const create = vi.fn(async (request: { messages: Array<{ content: string }> }) => ({
+      model: "claude-haiku-5-5",
+      stop_reason: "end_turn",
+      usage: request.messages[0].content.includes("Hello") ? { input_tokens: 900, output_tokens: 60 } : { input_tokens: 5000, output_tokens: 700 },
+      content: [{ type: "text", text: JSON.stringify({ title: "x" }) }],
+    }));
+    vi.doMock("@anthropic-ai/sdk", () => ({
+      default: class {
+        beta = { messages: { create } };
+      },
+    }));
+    const { translateFields } = await import("@/lib/translate/anthropic");
+    const first = { requests: 0, inputTokens: 0, outputTokens: 0 };
+    const second = { requests: 0, inputTokens: 0, outputTokens: 0 };
+    await Promise.all([translateFields({ title: "Hello" }, "de", { usage: first }), translateFields({ title: "A long guide" }, "de", { usage: second })]);
+    await translateFields({ title: "Hello" }, "ko", { usage: first });
+    expect(first).toEqual({ requests: 2, inputTokens: 1800, outputTokens: 120 });
+    expect(second).toEqual({ requests: 1, inputTokens: 5000, outputTokens: 700 });
+    await expect(translateFields({ title: "Hello" }, "de")).resolves.toEqual({ title: "x" });
+  });
+});

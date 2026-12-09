@@ -9,6 +9,8 @@ import { CAPACITY_MODES } from "@/lib/rally-sync/capacity";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseAdminConfigured, supabaseUrl } from "@/lib/supabase/env";
 import { isTranslationConfigured, translationProviderLabel } from "@/lib/translate/provider";
+import { type AiUsageSummary, summariseRuns } from "@/lib/usage/ai-runs";
+import { readAiRuns } from "@/lib/usage/ai-store";
 import { type Check, parseJobRun, parseUsageSnapshot, supabaseRef, type UsageReport, type UsageSnapshot, usageReport, type Verdict, verdict } from "@/lib/usage/health";
 import type { RallyCapacitySettings } from "./settings-data";
 
@@ -17,7 +19,8 @@ import type { RallyCapacitySettings } from "./settings-data";
  * check): the database's own figures (public.usage_snapshot, migration 0019),
  * the background jobs' notes in app_config, the live Rally Sync browsers and
  * the MightPulse plan the site's key is on (asked when the owner looks),
- * judged by the pure rules in src/lib/usage/health.ts. Uncached: it is read
+ * judged by the pure rules in src/lib/usage/health.ts, and the AI tokens the
+ * site counted itself (table ai_runs; information, never part of the verdict). Uncached: it is read
  * when the owner looks.
  */
 
@@ -26,6 +29,8 @@ const log = createLogger("admin");
 export interface UsageData {
   report: UsageReport;
   verdict: Verdict;
+  /** The AI tokens of the last 30 days; null when the count couldn't be read (the table is still on its way). */
+  ai: AiUsageSummary | null;
   /** When these numbers were taken (ISO). */
   checkedAt: string;
 }
@@ -51,7 +56,8 @@ async function config(key: ConfigKey): Promise<unknown> {
 }
 
 export async function usageData(rally: RallyCapacitySettings): Promise<UsageData> {
-  const [usage, alliances, giftCodes, backup, prune, translation, label, kvkRecord, plan] = await Promise.all([
+  const startedAt = Date.now();
+  const [usage, alliances, giftCodes, backup, prune, translation, label, kvkRecord, plan, aiRuns] = await Promise.all([
     snapshot(),
     config("alliance_sync"),
     config("gift_code_sync"),
@@ -62,6 +68,7 @@ export async function usageData(rally: RallyCapacitySettings): Promise<UsageData
     config("kvk_record"),
     // One call to MightPulse when the owner looks: which plan the key is on (it never throws).
     readMightPulsePlan(),
+    isSupabaseAdminConfigured() ? readAiRuns(createAdminClient(), startedAt) : null,
   ]);
   const now = Date.now();
   const report = usageReport(
@@ -84,5 +91,5 @@ export async function usageData(rally: RallyCapacitySettings): Promise<UsageData
     now,
   );
   const checks: Check[] = [...report.database, ...report.jobs];
-  return { report, verdict: verdict(checks), checkedAt: new Date(now).toISOString() };
+  return { report, verdict: verdict(checks), ai: aiRuns ? summariseRuns(aiRuns, now) : null, checkedAt: new Date(now).toISOString() };
 }

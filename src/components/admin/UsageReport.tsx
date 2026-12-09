@@ -4,7 +4,8 @@ import Link from "next/link";
 import { utcLabel } from "@/lib/admin/format";
 import type { UsageData } from "@/lib/admin/usage-data";
 import { adminPath } from "@/lib/auth/paths";
-import { type Check, formatBytes, type Level, LINKS, verdictLine } from "@/lib/usage/health";
+import { type AiUsageSummary, formatTokens, jobLabel, type TokenSum, totalTokens } from "@/lib/usage/ai-runs";
+import { ago, type Check, formatBytes, type Level, LINKS, verdictLine } from "@/lib/usage/health";
 import { AdminSection } from "./ui";
 
 /** The owner's Usage tab: one verdict, then every measure with what it means and where to act. */
@@ -61,6 +62,92 @@ function CheckRow({ check, locale }: { check: Check; locale: string }) {
   );
 }
 
+const runsLine = (sum: TokenSum) => `${sum.runs.toLocaleString("en")} ${sum.runs === 1 ? "run" : "runs"}, ${sum.requests.toLocaleString("en")} ${sum.requests === 1 ? "request" : "requests"}`;
+
+/** "12,345 in · 6,789 out": what was sent to the model and what it wrote. */
+function InOut({ sum }: { sum: TokenSum }) {
+  return (
+    <span className="tabular" dir="ltr">
+      {formatTokens(sum.inputTokens)} in · {formatTokens(sum.outputTokens)} out
+    </span>
+  );
+}
+
+/** The AI tokens the site counted itself: three windows, the jobs of the last 30 days and the latest runs. */
+function AiTokens({ ai, checkedAt }: { ai: AiUsageSummary | null; checkedAt: string }) {
+  if (!ai) {
+    return <p className="text-sm text-ink-muted">The count couldn&apos;t be read (migration 0040 may still be on its way). Reload in a minute; the bill itself is always on Anthropic&apos;s usage page.</p>;
+  }
+  const now = Date.parse(checkedAt);
+  const month = ai.windows[ai.windows.length - 1];
+  return (
+    <div className="space-y-4">
+      <ul className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        {ai.windows.map((window) => (
+          <li key={window.key} className="min-w-0 rounded-xl border border-line p-3">
+            <p className="text-xs font-bold text-ink-muted">{window.label}</p>
+            <p className="text-xl font-black wrap-break-word text-ink tabular" dir="ltr">
+              {formatTokens(totalTokens(window))}
+            </p>
+            <p className="text-xs text-ink-muted">
+              tokens: <InOut sum={window} />
+            </p>
+            <p className="text-xs text-ink-faint">{runsLine(window)}</p>
+          </li>
+        ))}
+      </ul>
+      {month.runs === 0 ? (
+        <p className="text-sm text-ink-muted">No run has called the model in the last 30 days. The count starts with the first translation after this part went live; earlier runs are only on Anthropic&apos;s page.</p>
+      ) : (
+        <>
+          <div>
+            <p className="text-sm font-bold text-ink">By job, last 30 days</p>
+            <ul className="mt-1 divide-y divide-line text-sm">
+              {ai.jobs.map((job) => (
+                <li key={job.job} className="flex flex-wrap justify-between gap-x-3 py-1.5">
+                  <span className="min-w-0 font-semibold wrap-break-word text-ink">
+                    {job.label} <span className="font-normal text-ink-faint">({runsLine(job)})</span>
+                  </span>
+                  <span className="text-ink-muted">
+                    <InOut sum={job} />
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <details className="rounded-xl border border-line p-3">
+            <summary className="cursor-pointer text-sm font-bold text-ink">Latest runs</summary>
+            <ul className="mt-2 divide-y divide-line text-sm">
+              {ai.latest.map((run, index) => (
+                <li key={`${run.at}-${index}`} className="space-y-0.5 py-1.5">
+                  <p className="flex flex-wrap justify-between gap-x-3">
+                    <span className="min-w-0 font-semibold wrap-break-word text-ink">
+                      {jobLabel(run.job)}
+                      {run.target && (
+                        <span className="font-normal text-ink-muted" dir="ltr">
+                          {" "}
+                          · {run.target}
+                        </span>
+                      )}
+                    </span>
+                    <span className="text-ink-muted">
+                      <InOut sum={{ ...run, runs: 1 }} />
+                    </span>
+                  </p>
+                  <p className="text-xs text-ink-faint">
+                    {utcLabel(run.at)} UTC ({ago(run.at, now)}) · {run.requests.toLocaleString("en")} {run.requests === 1 ? "request" : "requests"}
+                    {run.model && <> · {run.model}</>}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </details>
+        </>
+      )}
+    </div>
+  );
+}
+
 export function UsageReport({ data, locale }: { data: UsageData; locale: string }) {
   const { report, verdict } = data;
   return (
@@ -112,6 +199,17 @@ export function UsageReport({ data, locale }: { data: UsageData; locale: string 
             <CheckRow key={check.id} check={check} locale={locale} />
           ))}
         </ul>
+      </AdminSection>
+
+      <AdminSection
+        title="AI tokens"
+        tour="settings-usage-ai"
+        hint="Counted by the site for every run that called the model: a translation after an edit, the Maintenance translate run and the feedback page's two AI buttons. Tokens, not money: the bill is on Anthropic's usage page. Counts are kept for 90 days."
+      >
+        <AiTokens ai={data.ai} checkedAt={data.checkedAt} />
+        <p className="mt-3 text-xs">
+          <Destination link={{ label: "Anthropic usage", href: LINKS.anthropicUsage }} locale={locale} />
+        </p>
       </AdminSection>
 
       <AdminSection

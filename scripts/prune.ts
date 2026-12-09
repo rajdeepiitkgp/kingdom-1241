@@ -5,7 +5,8 @@
  * is available, this is the backstop), and the content editor's images that no
  * text uses any more (src/lib/content/image-store.ts), and the ministry
  * sign-ups of prep rounds that ended two weeks ago (src/lib/ministry/prune.ts)
- * and the joiner-survey answers of battles 30 days back (src/lib/joiners/prune.ts).
+ * and the joiner-survey answers of battles 30 days back (src/lib/joiners/prune.ts),
+ * and the Usage tab's AI token counts after 90 days (src/lib/usage/ai-store.ts).
  * Run daily by the Maintenance workflow.
  *
  *   npm run prune                 # delete what is due, one audit_log entry per battle
@@ -20,7 +21,7 @@ loadEnv();
 const args = parseArgs(process.argv.slice(2));
 
 async function main() {
-  const [{ createAdminClient }, { pruneExpiredResponses }, { pruneClosedRooms }, { pruneUnusedImages }, { writeConfig }, { pruneOldSignups }, { pruneOldAnswers, pruneOldGroups }] = await Promise.all([
+  const [{ createAdminClient }, { pruneExpiredResponses }, { pruneClosedRooms }, { pruneUnusedImages }, { writeConfig }, { pruneOldSignups }, { pruneOldAnswers, pruneOldGroups }, { pruneAiRuns }] = await Promise.all([
     import("@/lib/supabase/admin"),
     import("@/lib/retro/prune"),
     import("@/lib/rally-sync/prune"),
@@ -28,6 +29,7 @@ async function main() {
     import("@/lib/config/app-config"),
     import("@/lib/ministry/prune"),
     import("@/lib/joiners/prune"),
+    import("@/lib/usage/ai-store"),
   ]);
   const dryRun = Boolean(args["dry-run"]);
   const admin = createAdminClient();
@@ -44,6 +46,8 @@ async function main() {
   console.log(`${dryRun ? "Dry run: " : ""}${answers} joiner-survey answer${answers === 1 ? "" : "s"} of past battles${dryRun ? " would be" : ""} deleted.`);
   const groups = await pruneOldGroups(admin, new Date(), { dryRun });
   console.log(`${dryRun ? "Dry run: " : ""}the battle groups of ${groups} past battle${groups === 1 ? "" : "s"}${dryRun ? " would be" : ""} deleted.`);
+  const aiRuns = await pruneAiRuns(admin, new Date(), { dryRun });
+  console.log(`${dryRun ? "Dry run: " : ""}${aiRuns} AI token count${aiRuns === 1 ? "" : "s"} older than 90 days${dryRun ? " would be" : ""} deleted.`);
   if (dryRun) return;
   // When the last prune ran, for the owner's Usage tab; never fails the prune.
   try {

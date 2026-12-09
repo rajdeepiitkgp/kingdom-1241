@@ -106,7 +106,26 @@ A number that couldn't be read is not shown as zero and not as fine. It gets the
 
 Some figures exist only on the providers' side: Vercel's Active CPU, ISR writes, data transfer and deployment storage; Supabase's egress, Realtime messages and peak connections; the AI bill. The page lists them under "Measured elsewhere" with a link to each dashboard.
 
-The site holds no key for those accounts, and fetching the figures would mean storing an account token for each provider. That is a bigger secret than the site otherwise keeps, for a number the owner can read one click away. The links are generic addresses that name no account. The plan lists reading those figures through the providers' APIs as an open item, "where tokens allow".
+The site holds no key for those accounts, and fetching the figures would mean storing an account token for each provider. That is a bigger secret than the site otherwise keeps, for a number the owner can read one click away. The links are generic addresses that name no account. The plan once listed reading those figures through the providers' APIs; the owner dropped it in December 2026 for this reason.
+
+## AI tokens, counted by the site
+
+The AI bill is on Anthropic's page, but the site knows something the bill doesn't show: which of its own jobs spent the tokens. So every run that called the model leaves one row in the table `ai_runs` (migration 0040): when, which job, the provider and model, the table a translation worked on, the number of requests, and the input and output tokens. No text, no name and no row id goes in.
+
+Four jobs write a row:
+
+| Job | When it runs |
+| --- | --- |
+| `webhook` | A moderator saved a text and the database called `/api/translate`. |
+| `cli` | The Maintenance workflow's `translate` task (`npm run translate`). |
+| `feedback_translate` | "Translate answers" on a battle's feedback results. |
+| `feedback_summary` | "Translate and analyse", the owner's button. |
+
+**The count belongs to the run, not to the process.** The first version kept one counter per process, which was fine for the command-line run. On Vercel one function instance answers several webhook calls at the same time, so a shared counter would mix their tokens. Each run now creates its own small object, a `TokenMeter`, and hands it down through `translateRows` to the provider, which adds each answered request to it (`addTokens`). A test starts two runs at once in one process and checks that neither sees the other's tokens.
+
+**Noting a run never fails the run.** `recordAiRun` catches everything: a missing table (the deploy can be live before its migration), a database error, a client that throws. A run that made no request, because everything was already translated, leaves no row. The webhook notes its tokens in a `finally` block, so a run that failed half-way is still counted: the tokens were spent.
+
+The page reads the last 30 days and `summariseRuns`, a pure function, adds them up three ways: the last 24 hours, 7 days and 30 days; per job; and the latest ten runs one by one. It shows tokens, not money, and gives no level: there is no limit to compare with, and prices change on the provider's side. A count that couldn't be read says so and is never drawn as zero. The daily cleanup deletes rows older than 90 days, and the table is left out of the backup on purpose.
 
 ## Measured when the owner looks
 
@@ -116,7 +135,10 @@ Nothing here is cached and nothing runs on a schedule. `usageData` runs its read
 
 - <CodeLink path="supabase/migrations/0019_usage_snapshot.sql" />: the function, with a comment that lists every key.
 - <CodeLink path="src/lib/usage/health.ts" />: `FREE_PLAN`, the thresholds, `parseUsageSnapshot`, the checks and the verdict.
-- <CodeLink path="src/lib/admin/usage-data.ts" />: gathers the numbers; eighty lines.
+- <CodeLink path="src/lib/admin/usage-data.ts" />: gathers the numbers; ninety lines.
+- <CodeLink path="src/lib/usage/ai-runs.ts" />: the `TokenMeter`, `parseAiRun` and `summariseRuns`.
+- <CodeLink path="src/lib/usage/ai-store.ts" />: `recordAiRun`, `readAiRuns` and `pruneAiRuns`.
+- <CodeLink path="supabase/migrations/0040_ai_runs.sql" />: the table, with row level security on and no policy.
 - <CodeLink path="src/components/admin/UsageReport.tsx" />: the page, with the "Measured elsewhere" section.
 - <CodeLink path="tests/lib/usage/health.test.ts" />: the rules as test names.
 
@@ -137,7 +159,7 @@ A security definer function runs with the rights of the role that created it, no
 </QA>
 
 <QA q="Why not fetch your Vercel and Supabase usage through their APIs?">
-It would mean storing account-level tokens in the site, a bigger secret than anything it holds today, for one person looking about once a week. So the page links each provider's usage page and says what to look at there. Reading those figures through the providers' APIs is written down in the plan as an open item, where tokens allow.
+It would mean storing account-level tokens in the site, a bigger secret than anything it holds today, for one person looking about once a week. So the page links each provider's usage page and says what to look at there. What the site can count without any key it counts itself: every run that calls the AI model notes its own tokens, and the page adds them up.
 </QA>
 
 ## Read more
