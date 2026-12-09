@@ -41,7 +41,7 @@ flowchart TB
 
 "Effort" (efor), modele ne kadar akıl yürütme harcayacağını söyleyen bir istek ayarıdır. Kısa bir metni bir sözlükle çevirmek az ister; bir savaşın her cevabını okuyup temaları adlandırmak daha fazlasını.
 
-## Provider anahtarı
+## Provider seçimi
 
 `provider.ts`, hangi servisin çevireceğine süreç başına bir kez karar verir: `TRANSLATION_PROVIDER`, `anthropic`, `gemini` ya da `off` diyebilir; ayarlanmamışsa anahtarı varsa Anthropic'i, sonra Gemini'yi, sonra off'u seçer. İki provider da aynı prompt'u alır ve aynı JSON biçimini döndürmek zorundadır, yani değiştirmek başka hiçbir şeyi değiştirmez. Yeni bir provider tek bir fonksiyon yazardı: `translateFields`.
 
@@ -96,7 +96,7 @@ Usage sekmesi, Anthropic'in kullanım sayfasına orada aylık bir sınır koyma 
 
 ## Kodda nereye bakmalı
 
-- <CodeLink path="src/lib/translate/provider.ts" />: provider anahtarı, paylaşılan prompt ve `withRetry`.
+- <CodeLink path="src/lib/translate/provider.ts" />: provider seçimi, paylaşılan prompt ve `withRetry`.
 - <CodeLink path="src/lib/translate/anthropic.ts" />: `ANTHROPIC_MODEL`, düşük efor ve her isteğin token'larının çalıştırmanın sayacına nerede girdiği.
 - <CodeLink path="src/lib/translate/translate-row.ts" />: sütun başına hash'ler ve gruplama; baştaki yorumu oku.
 - <CodeLink path="src/lib/translate/pause.ts" />: duraklatma ayarı, yirmi satır.

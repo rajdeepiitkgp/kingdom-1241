@@ -12,7 +12,7 @@ import QA from "../../../../components/QA.astro";
 import CodeLink from "../../../../components/CodeLink.astro";
 
 <OneMinute>
-After a buff day's deadline its roster shows: 48 half-hours, each with a player or free. The roster exists twice. Moderators work on the appointments table, their draft; players see a published copy, which only changes when a moderator presses Publish. A player without an appointment may still take a free half-hour after the deadline, and that one write goes into both copies at once. Three SQL functions run as transactions under one lock per day, and two unique constraints in the table are the last line of defence against two players in one slot. The site appoints nobody in the game: it is a list, and a moderator does the appointing.
+After a buff day's deadline its roster shows: 48 half-hours, each with a player or free. The roster exists twice. Moderators work on the appointments table, their draft; players see a published copy, which only changes when a moderator presses Publish. A player without an appointment may still take a free half-hour after the deadline, and that one write goes into both copies at once. Seven SQL functions run as transactions under one lock per day, and two unique constraints in the table are the last line of defence against two players in one slot. The site appoints nobody in the game: it is a list, and a moderator does the appointing.
 </OneMinute>
 
 ## A day's life
@@ -98,7 +98,7 @@ A **unique constraint** makes the database refuse a second row with the same val
 
 The constraint even shapes the swap. Two rows cannot trade slots in place, because for a moment both would hold the same one. So the second player steps out, the first moves over, and the second comes back in the first's half-hour.
 
-Those are three statements, and they must not be separated: if the last one failed alone, the second player would be left without an appointment. So they live in one SQL function, `ministry_swap`, like the other three: both players moved, or nothing changed.
+Those are three statements, and they must not be separated: if the last one failed alone, the second player would be left without an appointment. So they live in one SQL function, `ministry_swap`, like the others: both players moved, or nothing changed.
 
 <Aside type="note" title="How this was found">
 Until Dec 2026 the swap was three separate calls from the server. Writing this chapter meant stating exactly what happens when the last call fails, and the honest answer was "a moderator places the player again by hand". That sentence was the bug report. While the function is missing (a deploy runs a moment ahead of its migration), the store still falls back to the three calls.
@@ -140,7 +140,7 @@ Moderators rearrange many rows before they are happy, and players should see eit
 </QA>
 
 <QA q="When do you put logic in a database function rather than in application code?">
-When a check and a write must not be separated. My server makes one network call per statement, and other requests can slip in between two calls. Inside a Postgres function the statements share one transaction and one lock. I keep the deciding in TypeScript, where it is pure and unit-tested, and hand the database only the final all-or-nothing write. I have three such functions for the roster and one for moving the buff days.
+When a check and a write must not be separated. My server makes one network call per statement, and other requests can slip in between two calls. Inside a Postgres function the statements share one transaction and one lock. I keep the deciding in TypeScript, where it is pure and unit-tested, and hand the database only the final all-or-nothing write. I have seven such functions for the roster and one for moving the buff days.
 </QA>
 
 ## Read more

@@ -11,7 +11,7 @@ import TryIt from "../../../../components/TryIt.astro";
 import QA from "../../../../components/QA.astro";
 import CodeLink from "../../../../components/CodeLink.astro";
 
-{/* en: acd8e1bca304 */}
+{/* en: 12de348bfd33 */}
 
 <OneMinute>
 Kurallar sayfası, her konu için bir tane olmak üzere bir sekme sırasıdır ve her sekmenin bir adresi vardır (`/rules#kvk`), böylece bir moderatör doğrudan ona bağlantı verebilir. Bir rehber, ortak bir metin ve ardından her ittifakın o etkinliği kendi oynama biçimini anlatan sekmelerden oluşur; oyuncunun seçtiği sekme cihazda hatırlanır ve diğer her rehberde önce o açılır. İki durumda da server metni temizler (sanitise) ve yalnızca ziyaretçinin dilini gönderir; sekmelerin kendisi küçük bir Client Component'tir. Adresler (slug'lar) başlıktan üretilir ve biri değiştiğinde ona işaret eden bağlantılar da taşınır.
@@ -105,7 +105,7 @@ Rehber sayfasının kendisi slug'ını URL'den okur. Next.js'in bu sürümünde 
 ## Mülakat soruları
 
 <QA q="Bir sekmeyi server'a gidip gelmeden nasıl bağlantı verilebilir yaparsın?">
-Sekmenin slug'ını URL hash'ine koyarım. Hash server'a asla ulaşmaz, bu yüzden server ilk sekmeyi render eder; tarayıcıda da `location.hash`'i `hashchange` olayına abone olan `useSyncExternalStore` üzerinden okurum, server snapshot'ı olarak boş bir metinle, böylece hydration eşleşir. Bir tıklama yerel state'i ayarlar ve hash'i `history.replaceState` ile günceller; bu, her sekme için geçmişe bir kayıt eklemeden adresi kopyalanabilir tutar.
+Sekmenin slug'ını URL hash'ine koyarım. Hash server'a asla ulaşmaz, bu yüzden server ilk sekmeyi render eder; tarayıcıda da `location.hash`'i `hashchange` olayına abone olan `useSyncExternalStore` üzerinden okurum, server snapshot'ı olarak boş bir metinle, böylece hydration eşleşir. Bir tıklama hash'i `history.replaceState` ile yazar; bu, her sekme için geçmişe bir kayıt eklemeden adresi kopyalanabilir tutar. `replaceState` hiçbir olay tetiklemediği için tıklama `hashchange` olayını kendisi gönderir.
 </QA>
 
 <QA q="Kullanıcıların hesabı yokken bir tercihi nerede tutarsın?">

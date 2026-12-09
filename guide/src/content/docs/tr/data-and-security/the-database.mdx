@@ -11,7 +11,7 @@ import TryIt from "../../../../components/TryIt.astro";
 import QA from "../../../../components/QA.astro";
 import CodeLink from "../../../../components/CodeLink.astro";
 
-{/* en: bc25133ce38e */}
+{/* en: 63cf90237fb1 */}
 
 <OneMinute>
 Bütün veri Supabase'teki tek bir Postgres veritabanında durur: beş gruba ayrılan 41 tablo (herkese açık içerik, savaş sayfaları, bakanlık kayıtları, Rally Sync odaları, konseyin kendi tabloları). Yapısı asla elle değiştirilmez. Her değişiklik `supabase/migrations/` içinde numaralı bir SQL dosyasıdır; şu ana kadar 40 tane var ve `main`'e ulaştığında bir GitHub workflow'u tarafından uygulanır. Bunu güvenli tutan üç kural var: bir dosya çalıştıktan sonra asla düzenlenmez, iki kez çalışsa da zarar vermez (idempotent) ve yalnızca bir şey ekler (additive), çünkü kısa bir süre yeni kod eski veritabanıyla, eski kod da yenisiyle karşılaşır.
@@ -51,7 +51,7 @@ flowchart TB
 
 ## Migration nedir
 
-Bir **migration**, veritabanının yapısını değiştiren bir SQL dosyasıdır: yeni bir tablo, yeni bir sütun, yeni bir kural. Dosyalar numaralıdır (`0001_init.sql`'den `0033_joiner_notices.sql`'e kadar) ve bu sırayla, her biri bir kez çalışır. Supabase aracı, daha önce uyguladığı dosyaların listesini veritabanının içinde tutar; bu yüzden "migration'ları uygula" her zaman "yeni olanları uygula" demektir.
+Bir **migration**, veritabanının yapısını değiştiren bir SQL dosyasıdır: yeni bir tablo, yeni bir sütun, yeni bir kural. Dosyalar numaralıdır (`0001_init.sql`'den `0040_ai_runs.sql`'e kadar) ve bu sırayla, her biri bir kez çalışır. Supabase aracı, daha önce uyguladığı dosyaların listesini veritabanının içinde tutar; bu yüzden "migration'ları uygula" her zaman "yeni olanları uygula" demektir.
 
 Alternatifi, dashboard'da tıklaya tıklaya tablo kurmaktır. Bu bir kez işe yarar, sonra veritabanının neye benzediğini kimse bilmez, test için ikinci bir kopya kurulamaz ve code review değişikliği göremez. Migration'larla veritabanının bütün geçmişi, ona ihtiyaç duyan kodun yanında, depoda durur.
 
@@ -155,7 +155,7 @@ Bir işlemi iki kez yapmak bir kez yapmakla aynı sonucu veriyorsa o işlem idem
 </QA>
 
 <QA q="'Tek aktif plan' gibi kuralları neden kod yerine veritabanına koyuyorsun?">
-Çünkü kod, başka bir isteğin aynı anda ne yaptığını göremez. Aynı anda Activate'e basan iki moderatör, koddaki bir kontrolü ikisi de geçer. Bir unique partial index'i veritabanı yazmanın içinde kontrol eder, bu yüzden ikinci yazma başarısız olur. Kod yine de önce kontrol eder ki dostça bir mesaj verebilsin, ama garantiyi veren veritabanıdır.
+Çünkü kod, başka bir isteğin aynı anda ne yaptığını göremez. Aynı anda Activate'e basan iki moderatörün ikisi de koddaki bir kontrolü geçer. Bir unique partial index'i veritabanı yazmanın içinde kontrol eder, bu yüzden ikinci yazma başarısız olur. Kod yine de önce kontrol eder ki dostça bir mesaj verebilsin, ama garantiyi veren veritabanıdır.
 </QA>
 
 ## Daha fazlası

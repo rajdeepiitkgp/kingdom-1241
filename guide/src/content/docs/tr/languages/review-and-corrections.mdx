@@ -11,7 +11,7 @@ import TryIt from "../../../../components/TryIt.astro";
 import QA from "../../../../components/QA.astro";
 import CodeLink from "../../../../components/CodeLink.astro";
 
-{/* en: 89dc9d9c66ce */}
+{/* en: 027fde5f7e61 */}
 
 <OneMinute>
 Makine çevirisi arada bir kelimeyi yanlış yapar, bu yüzden insanlar onu iki yolla düzeltebilir. Bir moderatör bir editörde bir dil seçer ve bir metni yalnızca o dil için düzeltir. Bir de ayda yaklaşık bir kez bir inceleme canlı çevirileri okur ve düzeltmeler önerir: arayüz düzeltmeleri koddaki bir dosyaya, içerik düzeltmeleri ise deponun dışındaki, site sahibinin bir komutla uyguladığı bir dosyaya gider. Bütün yollar `source_hash`'e dokunmaz ve incelemenin düzeltmeleri yalnızca metin hâlâ incelenen metinse yazılır.
@@ -114,7 +114,7 @@ export function fixDecision(current, fix): FixDecision {
 | aynı | `from`'a eşit | **uygula** |
 | aynı | başka bir şey | atla: biri o zamandan beri değiştirdi, dokunma |
 
-Bu **compare-and-swap** (karşılaştır ve değiştir) fikridir: yerine koymayı beklediği değeri belirten ve başka bir değer bulduğunda hiçbir şey yapmayan bir yazma. Kodun kendi yorumu da bu adı kullanır. Karar bir okuma üzerinden verilir, ardından güncelleme o okumanın gördüğü `updated_at`'i belirtir; böylece ikisinin arasındaki anda düşen bir kayıt hiçbir şeyle eşleşmez ve düzeltme atlanmış olarak raporlanır ("run the fixes again"). "Already" satırı komutu ayrıca **idempotent** yapar: aynı dosyayı iki kez çalıştırmak zararsızdır.
+Bu **compare-and-swap** (karşılaştır ve değiştir) fikridir: üzerine yazmayı beklediği değeri belirten ve başka bir değer bulduğunda hiçbir şey yapmayan bir yazma. Kodun kendi yorumu da bu adı kullanır. Karar bir okuma üzerinden verilir, ardından güncelleme o okumanın gördüğü `updated_at`'i belirtir; böylece ikisinin arasındaki anda düşen bir kayıt hiçbir şeyle eşleşmez ve düzeltme atlanmış olarak raporlanır ("run the fixes again"). "Already" satırı komutu ayrıca **idempotent** yapar: aynı dosyayı iki kez çalıştırmak zararsızdır.
 
 <Aside type="tip" title="Aynı fikir, üç kez">
 `ui-reviewed.ts` girdileri `en` taşır. İçerik düzeltmeleri `en` ve `from` taşır. `sync-ui` makine dillerini yalnızca İngilizce değişmediği sürece tutar. Her biri, yazma anında kontrol edilen "bir çeviri tam olarak tek bir İngilizce cümleye aittir" kuralıdır.
@@ -144,7 +144,7 @@ Pipeline yalnızca İngilizce kaynak değiştiğinde ya da bir dil eksik olduğu
 </QA>
 
 <QA q="Compare-and-swap nedir ve onu nerede kullandın?">
-Bulmayı beklediği değeri belirten ve farklı bir değer bulursa hiçbir şey yapmayan bir yazma. İncelenmiş çeviri düzeltmelerimin her biri, karşısında incelendikleri İngilizceyi ve eski çeviriyi taşır. Uygulama anında komut satırı yeniden okur: İngilizce değişmişse atla; çeviriyi başkası değiştirmişse atla; zaten yeni metinse yapacak bir şey yok; aksi halde yaz. Böylece saatler önce yazılmış bir düzeltme bir moderatörün daha yeni düzeltmesinin üzerine yazmaz ve dosyayı iki kez çalıştırmak güvenlidir. Tam söylemek gerekirse benimki check-then-write: okuma ve güncelleme tek bir atomik ifade değil, iki ayrı çağrı; bu yüzden yalnızca ikisinin arasındaki anda düşen bir kayıt aradan sızabilir.
+Bulmayı beklediği değeri belirten ve farklı bir değer bulursa hiçbir şey yapmayan bir yazma. İncelenmiş çeviri düzeltmelerimin her biri, karşısında incelendikleri İngilizceyi ve eski çeviriyi taşır. Uygulama anında komut satırı yeniden okur: İngilizce değişmişse atla; çeviriyi başkası değiştirmişse atla; zaten yeni metinse yapacak bir şey yok; aksi halde yaz. Böylece saatler önce yazılmış bir düzeltme bir moderatörün daha yeni düzeltmesinin üzerine yazmaz ve dosyayı iki kez çalıştırmak güvenlidir. Okuma ve güncelleme iki ayrı çağrıdır; bu yüzden güncelleme, satırın okunduğu andaki `updated_at`'i de belirtir: ikisinin arasındaki anda düşen bir kayıt onu hiçbir şeyle eşleşmez hale getirir ve düzeltme atlanır.
 </QA>
 
 <QA q="Depo herkese açık. Gizli savaş planı metinlerini nasıl inceliyorsun?">

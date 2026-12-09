@@ -113,7 +113,7 @@ Projenin emeğinin büyük kısmı ilk iki satıra gider; böylece üçüncüsü
 
 ## Error boundary ve digest
 
-Bir **error boundary**, React'in sayfanın hata fırlatan bir parçasının yerine gösterdiği bir bileşendir. Next.js'te bu `error.tsx` dosyasıdır; `src/app/[locale]/` içindeki her sayfayı kapsar, çevresindeki header ve menü ise yerinde kalır.
+Bir **error boundary**, React'in sayfanın hata fırlatan bir parçasının yerine gösterdiği bir bileşendir. Next.js'te bu `error.tsx` dosyasıdır; `src/app/[locale]/` içindeki dosya her sayfayı kapsar, çevresindeki header ve menü ise yerinde kalır.
 
 Production'da bir Server Component hata fırlattığında Next.js hatanın mesajını tarayıcıya göndermez: mesaj bir adres, bir sorgu ya da bir gizli anahtar içerebilir. Onun yerine bir **digest**, yani hatanın kısa bir hash'ini gönderir ve hatanın tamamını aynı digest ile server log'una yazar. Boundary onu bir "try again" [tekrar dene] düğmesinin yanında bir referans kodu olarak gösterir.
 

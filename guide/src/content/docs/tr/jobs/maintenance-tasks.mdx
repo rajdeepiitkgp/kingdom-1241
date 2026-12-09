@@ -14,7 +14,7 @@ import CodeLink from "../../../../components/CodeLink.astro";
 {/* en: 9655892fc7d3 */}
 
 <OneMinute>
-Maintenance workflow'u bir menüdür: bir görev seç, Run'a bas. Görevlerinden üçü bir zamanlamaya göre de çalışır. Tek bir satır, `TASK`, bir çalıştırmanın hangi görev olduğuna karar verir ve checkout'tan sonraki her adımda onunla karşılaştırma yapan bir `if:` bulunur. Görevler üç türdür: `scripts/` içinden veritabanıyla konuşan Node betikleri, siteye yapılan düz HTTP çağrıları ve Supabase komut satırı görevleri. Her biri iki kez çalıştırılabilir, varsayılan seçim hiçbir şey yazmaz ve GitHub'da çalışırlar, çünkü production anahtarları orada durur ve her çalıştırma geride bir log bırakır.
+Maintenance workflow'u bir menüdür: bir görev seç, Run'a bas. Görevlerinden üçü bir zamanlamaya göre de çalışır. Tek bir satır, `TASK`, bir çalıştırmanın hangi görev olduğuna karar verir ve checkout'tan sonraki her adımda onunla karşılaştırma yapan bir `if:` bulunur. Görevler üç türdür: `scripts/` içinden veritabanıyla konuşan Node betikleri, siteye yapılan düz HTTP çağrıları ve Supabase komut satırı görevleri. Her birini iki kez çalıştırmak güvenlidir, varsayılan seçim hiçbir şey yazmaz ve GitHub'da çalışırlar, çünkü production anahtarları orada durur ve her çalıştırma geride bir log bırakır.
 </OneMinute>
 
 ## Tek workflow, üç tür görev

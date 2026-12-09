@@ -35,7 +35,7 @@ flowchart TB
 
 **Bileşenler iç içe geçer.** Bir sayfa bir ağaçtır: layout header'ı ve sayfayı içerir, sayfa bir listeyi, liste kartları. Veri props üzerinden aşağı akar.
 
-**State bir bileşene hatırlatır.** Bir dokunuşa tepki veren bileşen, render'lar arasında bir değeri `useState` gibi bir **hook** ile tutar. Hook'lar yalnızca tarayıcıda çalışır; bu da bizi aşağıdaki ayrıma getiriyor.
+**State bir bileşenin hatırlamasını sağlar.** Bir dokunuşa tepki veren bileşen, render'lar arasında bir değeri `useState` gibi bir **hook** ile tutar. Hook'lar yalnızca tarayıcıda çalışır; bu da bizi aşağıdaki ayrıma getiriyor.
 
 ## Server ve Client Component'ler
 
@@ -144,7 +144,7 @@ Next.js 16 bazı şeylerin adını ve işleyişini değiştirdi. Her istekten ö
 </QA>
 
 <QA q="Cache Components, eski Next.js'e göre neyi değiştiriyor?">
-Önbellekleme açık hale gelir. `"use cache"` ile işaretlenmiş bir fonksiyon ya da bileşen önbelleğe alınır; ömrünü `cacheLife`'tan, etiketlerini `cacheTag`'den alır. Geri kalan her şeyin ön render edilebilir olması beklenir ve isteği okuyan her şey (cookie'ler, header'lar ya da şu anki saat gibi) bir Suspense sınırının içinde durmak zorundadır. Sayfa sonra, boşlukları akarak dolan bir static shell olarak sunulur. İstek anındaki bir okuma bir sınırın dışında durursa build başarısız olur, böylece hata production'dan önce yakalanır.
+Önbellekleme açık (explicit) hale gelir. `"use cache"` ile işaretlenmiş bir fonksiyon ya da bileşen önbelleğe alınır; ömrünü `cacheLife`'tan, etiketlerini `cacheTag`'den alır. Geri kalan her şeyin ön render edilebilir olması beklenir ve isteği okuyan her şey (cookie'ler, header'lar ya da şu anki saat gibi) bir Suspense sınırının içinde durmak zorundadır. Sayfa sonra, boşlukları akarak dolan bir static shell olarak sunulur. İstek anındaki bir okuma bir sınırın dışında durursa build başarısız olur, böylece hata production'dan önce yakalanır.
 </QA>
 
 <QA q="Server Action nedir ve içinde hâlâ neyi kontrol etmen gerekir?">

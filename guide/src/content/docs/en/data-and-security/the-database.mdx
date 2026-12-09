@@ -49,7 +49,7 @@ flowchart TB
 
 ## What a migration is
 
-A **migration** is a file of SQL that changes the database's structure: a new table, a new column, a new rule. The files are numbered (`0001_init.sql` to `0033_joiner_notices.sql`) and run in that order, each one once. The Supabase tool keeps a list inside the database of the files it has already applied, so "apply the migrations" always means "apply the ones that are new".
+A **migration** is a file of SQL that changes the database's structure: a new table, a new column, a new rule. The files are numbered (`0001_init.sql` to `0040_ai_runs.sql`) and run in that order, each one once. The Supabase tool keeps a list inside the database of the files it has already applied, so "apply the migrations" always means "apply the ones that are new".
 
 The alternative is clicking a table together in the dashboard. That works once, and then nobody knows what the database looks like, a second copy for testing can't be built, and a code review can't see the change. With migrations the database's whole history is in the repository, next to the code that needs it.
 

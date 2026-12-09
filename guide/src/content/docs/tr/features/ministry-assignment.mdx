@@ -64,7 +64,7 @@ const place = (candidate: Candidate, seen: Set<number>): boolean => {
 
 `owner` her slotu kimin tuttuğunu hatırlar. `place`, adayın saatlerini saat sırasıyla dener (bir oyuncunun bu aşamada kendi saatlerinden hangisini tuttuğu henüz önemli değil; buna ikinci geçiş karar verir). Boş bir slot hemen alınır. Tutulan bir slot ise kilit satıra götürür: `place(holder, seen)`, tutandan kendi saatlerinden **bir başkasını** bulmasını ister. Bu çağrı recursive'dir (özyinelemeli), yani tutan kişi de sırası gelince üçüncü bir oyuncudan yer değiştirmesini isteyebilir. Zincir boş bir slotta biterse, zincirdeki herkes bir adım kayar ve yeni gelen içeri girer. Bu zincir bir **augmenting path**'tir (artırıcı yol): eşlemeyi tam olarak bir büyütür.
 
-`seen`, bu tek arama sırasında zaten bakılmış slotları listeler; böylece arama asla daire çizmez ve bir tutandan, dışına taşındığı slot asla istenmez. Dış döngü `place`'i her oyuncu için bir kez, sıralama düzeninde ve yeni bir `seen` ile çağırır.
+`seen`, bu tek arama sırasında zaten bakılmış slotları listeler; böylece arama asla daire çizmez ve bir tutana, dışına taşındığı slot asla önerilmez. Dış döngü `place`'i her oyuncu için bir kez, sıralama düzeninde ve yeni bir `seen` ile çağırır.
 
 ## Örnek, adım adım
 

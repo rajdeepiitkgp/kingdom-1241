@@ -23,7 +23,7 @@ Ana sayfa, altı şeyi paralel yükleyip her birini bir bölüme veren tek bir S
 flowchart TB
   L["HomePage · Server Component<br/>tek Promise.all'da altı loader"]
   L --> H["Hero · krallık adı, slogan,<br/>Transfers open rozeti, ? turu"]
-  H --> C["Sunucu saati ve günlük reset<br/><i>client, her saniye tıklar</i>"]
+  H --> C["Sunucu saati ve günlük reset<br/><i>client, her saniye işler</i>"]
   C --> K["Hazırlık + savaş planı kartı"]
   K --> A["Duyurular · sabitlenen önce<br/><i>yalnızca server</i>"]
   A --> E["Sıradaki 4 etkinlik<br/><i>client, geri sayımlar</i>"]
@@ -36,7 +36,7 @@ flowchart TB
 Her bölümde tekrarlanan ve bir kez fark etmeye değer iki alışkanlık var:
 
 - **Tarayıcıya yalnızca ziyaretçinin dili gider.** Bir etkinlik adı her dilde saklanır. Bir Client Component'e verilmeden önce `eventView` bunlardan birini seçer, böylece Koreli bir ziyaretçi Arapça metni indirmez. Hediye kodları da aynısını `giftCodeView` ile yapar.
-- **Saati olmayan bölümler server'da kalır.** Duyurular ve ittifak ızgarası düz Server Component'lerdir: HTML gönderirler, JavaScript göndermezler. Yalnızca tıklayan parçalar (saat, etkinlikler, hediye kodları, hazırlık kartı) Client Component'tir.
+- **Saati olmayan bölümler server'da kalır.** Duyurular ve ittifak ızgarası düz Server Component'lerdir: HTML gönderirler, JavaScript göndermezler. Yalnızca zamanla değişen parçalar (saat, etkinlikler, hediye kodları, hazırlık kartı) Client Component'tir.
 
 Bu bölümlerin arkasındaki editörler [içerik editörü](/kingdom-1241/tr/admin/the-content-editor/) bölümünde; ittifakların ve hediye kodlarının sırada kendi bölümleri var.
 

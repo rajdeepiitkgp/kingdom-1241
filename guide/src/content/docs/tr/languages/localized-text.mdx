@@ -11,7 +11,7 @@ import TryIt from "../../../../components/TryIt.astro";
 import QA from "../../../../components/QA.astro";
 import CodeLink from "../../../../components/CodeLink.astro";
 
-{/* en: 04f270ce9907 */}
+{/* en: da4e9241661d */}
 
 <OneMinute>
 Çevrilebilen her metin bir kez saklanır: her dil kodu için bir girdisi olan küçük bir JSON nesnesi olarak. Okunurken tek bir fonksiyon kullanılır: İngilizceye geri düşen `pick`. Bir sayfanın dili, URL'sinin ilk parçasıdır (`/de/events`). Hangi dillerin sunulduğu, site sahibinin düzenlediği bir veritabanı tablosudur; her birinin nasıl çizildiği (adı, yönü, fontu) ise koddaki bir listedir. Arapça sağdan sola yazılır, bu yüzden düzen "sol" ve "sağ" yerine "başlangıç" ve "son" kullanır ve kendiliğinden aynalanır.
@@ -67,7 +67,7 @@ Her sayfa `/[locale]/…` altında yaşar. Dil gizli bir ayar değil, adresin pa
 
 Dil içermeyen bir URL (`/events`), `proxy.ts` tarafından yönlendirilir. Seçimi saf (pure) fonksiyon `negotiateLocale` yapar:
 
-1. Ziyaretçi bir dil seçtiğinde dil menüsünün bir yıllığına koyduğu `kd1241_lang` cookie'si.
+1. Dil menüsünün gösterilen her sayfada ve ziyaretçi bir dil seçtiğinde bir yıllığına koyduğu `kd1241_lang` cookie'si.
 2. Tarayıcının `Accept-Language` header'ı, en iyi eşleşme önce. `pt-BR`, gösterilen bir `pt` ile de eşleşir.
 3. İngilizce ya da gösterilen ilk dil.
 

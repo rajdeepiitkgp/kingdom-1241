@@ -47,7 +47,7 @@ Konseyin savaş başına ayarladığı şey, retrospektif satırındaki küçük
 
 ## Fail-open doğrulama
 
-**Fail-open** (hata anında açık kalma) şu demektir: kontrolün kendisi bozulduğunda insanları geçir. Tersi olan fail-closed herkesi engeller. Bir giriş (login) fail-closed olmalıdır. ID kontrolü başkasının servisine bağlı bir geri bildirim formu olmamalıdır; yoksa bir Cumartesi akşamı tek bir kesinti krallığın geri bildirimini kaybettirir.
+**Fail-open** (hata anında açık kalma) şu demektir: kontrolün kendisi bozulduğunda insanları geçir. Tersi olan fail-closed herkesi engeller. Bir giriş (login) fail-closed olmalıdır. ID kontrolü başkasının servisine bağlı bir geri bildirim formu öyle olmamalıdır; yoksa bir Cumartesi akşamı tek bir kesinti krallığın geri bildirimini kaybettirir.
 
 `mightpulse.ts` içindeki `lookupGovernor` üç cevaptan birini döndürür ve asla hata fırlatmaz:
 
@@ -143,7 +143,7 @@ Bir modelin çıktısı, bir form gibi **untrusted input**'tur (güvenilmeyen gi
 ## Mülakat soruları
 
 <QA q="Formun bir oyuncuyu üçüncü taraf bir API üzerinden doğruluyor. O API çöktüğünde ne olur?">
-Form çalışmaya devam eder. Sorgu fonksiyonu üç değerden birini döndürür, found, unknown ya da unavailable, ve asla hata fırlatmaz. Zaman aşımları, istek sınırları, eksik bir anahtar ve beklenmedik cevapların hepsi unavailable olur; o zaman oyuncu adını ve ittifakını kendisi yazar. Yalnızca net bir 404 ya da başka bir krallıktan bir oyuncu engellenir. Bu fail-open'dır: geri bildirim için doğru, bir giriş için yanlış. Saklanan her cevabın bir verified bayrağı vardır, böylece konsey hangi adların kontrol edildiğini bilir.
+Form çalışmaya devam eder. Sorgu fonksiyonu üç değerden birini döndürür, found, unknown ya da unavailable, ve asla hata fırlatmaz. Zaman aşımları, istek sınırları, eksik bir anahtar ve beklenmedik cevapların hepsi unavailable olur; o zaman oyuncu adını ve ittifakını kendisi yazar. Yalnızca net bir 404 ya da başka bir krallıktan bir oyuncu engeller. Bu fail-open'dır: geri bildirim için doğru, bir giriş için yanlış. Saklanan her cevabın bir verified bayrağı vardır, böylece konsey hangi adların kontrol edildiğini bilir.
 </QA>
 
 <QA q="Daha önce doğruladığın bir şeye, API'yi yeniden çağırmadan, gönderim anında nasıl güvenirsin?">

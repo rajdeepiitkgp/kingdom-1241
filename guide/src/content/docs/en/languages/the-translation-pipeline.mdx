@@ -145,7 +145,7 @@ Each row stores a SHA-256 fingerprint of every translatable column's English tex
 </QA>
 
 <QA q="A translation takes seconds. What if the text is edited again during that time?">
-I re-read the row right before writing and compare the English hashes with the ones the run started from. If they differ, the run writes nothing, because the newer edit has triggered its own run. If they match, I merge only the languages this run produced into the current value, so a manual correction made meanwhile survives. That is optimistic concurrency: no lock, a check right before the write. The check and the write are two calls, not one atomic compare-and-swap, so it narrows the window to an instant and does not close it.
+I re-read the row right before writing and compare the English hashes with the ones the run started from. If they differ, the run writes nothing, because the newer edit has triggered its own run. If they match, I merge only the languages this run produced into the current value, so a manual correction made meanwhile survives. That is optimistic concurrency: no lock, a check right before the write. The check and the write are two calls, so the write also names the `updated_at` the row was read with: a save that lands in between leaves nothing to match, and the run writes nothing.
 </QA>
 
 <QA q="What happens when the AI service is down or rate-limited?">

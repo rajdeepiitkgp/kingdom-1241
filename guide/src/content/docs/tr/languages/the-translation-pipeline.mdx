@@ -11,7 +11,7 @@ import TryIt from "../../../../components/TryIt.astro";
 import QA from "../../../../components/QA.astro";
 import CodeLink from "../../../../components/CodeLink.astro";
 
-{/* en: 98d450d9e4b2 */}
+{/* en: 998b48f8c597 */}
 
 <OneMinute>
 Bir içerik satırı her değiştiğinde bir veritabanı trigger'ı `POST /api/translate`'i çağırır. Route hemen cevap verir ve çeviriyi sonra yapar. Her sütunun İngilizce metninin satırın `source_hash`'inde tutulan bir hash'i, pipeline'a hangi sütunların değiştiğini söyler; böylece modele yalnızca onlar gider. İstek, oyun terimlerinden oluşan bir sözlük ve her dil için bir üslup kuralı taşır. Hatalar büyüyen aralarla yeniden denenir. Yazmadan önce pipeline satırı yeniden okur ve İngilizce bu arada değiştiyse kenara çekilir. Hiçbir sayfa render edilirken çeviri yapmaz ve hiç provider olmasa bile site İngilizce olarak çalışmaya devam eder.
@@ -147,7 +147,7 @@ Her satır, çevirilerin yanında, çevrilebilen her sütunun İngilizce metnini
 </QA>
 
 <QA q="Bir çeviri saniyeler sürüyor. Metin bu sürede yeniden düzenlenirse ne olur?">
-Yazmadan hemen önce satırı yeniden okur ve İngilizce hash'lerini çalıştırmanın başladığı hash'lerle karşılaştırırım. Farklıysa çalıştırma hiçbir şey yazmaz, çünkü daha yeni düzenleme kendi çalıştırmasını tetikledi. Eşleşiyorsa yalnızca bu çalıştırmanın ürettiği dilleri mevcut değerle birleştiririm, böylece bu arada yapılan elle düzeltme hayatta kalır. Bu optimistic concurrency'dir: kilit yok, yazmadan hemen önce bir kontrol. Kontrol ve yazma tek bir atomik compare-and-swap değil, iki ayrı çağrıdır; bu yüzden aralığı bir ana kadar daraltır ama kapatmaz.
+Yazmadan hemen önce satırı yeniden okur ve İngilizce hash'lerini çalıştırmanın başladığı hash'lerle karşılaştırırım. Farklıysa çalıştırma hiçbir şey yazmaz, çünkü daha yeni düzenleme kendi çalıştırmasını tetikledi. Eşleşiyorsa yalnızca bu çalıştırmanın ürettiği dilleri mevcut değerle birleştiririm, böylece bu arada yapılan elle düzeltme hayatta kalır. Bu optimistic concurrency'dir: kilit yok, yazmadan hemen önce bir kontrol. Kontrol ve yazma iki ayrı çağrıdır; bu yüzden yazma, satırın okunduğu andaki `updated_at`'i de belirtir: araya düşen bir kayıt eşleşecek bir şey bırakmaz ve çalıştırma hiçbir şey yazmaz.
 </QA>
 
 <QA q="Yapay zekâ servisi çökmüşse ya da hız sınırına takılmışsa ne olur?">

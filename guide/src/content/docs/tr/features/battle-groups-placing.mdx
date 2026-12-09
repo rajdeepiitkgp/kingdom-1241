@@ -143,7 +143,7 @@ Konsey savaşı tam sayılara geçirmediyse, miktarlar tam binliklere aşağı y
 
 ### Saat saat
 
-1. adım oyuncuları her saat kapalı olacak şekilde yerleştirdi; bu, bir grubun genellikle yerinden daha çok yürüyüş tuttuğu anlamına gelir. Bu yüzden sayılar da aynı şekilde hesaplanır: bir saati oynayabilen oyuncular onu doldurduğunda ralli doludur, **her saatte**.
+1. adım oyuncuları her saat karşılanacak şekilde yerleştirdi; bu, bir grubun genellikle yerinden daha çok yürüyüş tuttuğu anlamına gelir. Bu yüzden sayılar da aynı şekilde hesaplanır: bir saati oynayabilen oyuncular onu doldurduğunda ralli doludur, **her saatte**.
 
 ```ts
 const lacks = (at: number) => Math.max(0, ...hours.filter((hour) => there(at, hour)).map((hour) => open - (filled.get(hour) ?? 0)));
@@ -277,7 +277,7 @@ Anketin bir son başvuru anı olduğunda, o an geçince oyuncu listesi değişme
 ## Mülakat soruları
 
 <QA q="Hangi oyuncunun hangi ralliye katılacağına nasıl karar veriyorsun?">
-Bir greedy covering (açgözlü örtme) algoritmasıyla. Gruplar öncelik sırasıyla işlenir. Her biri için, savaşın her saatinde o saat oynayabilen yerleştirilmiş oyuncuların kaç asker getirdiğini takip ederim. Bir adım dolmaktan en uzak saati seçer ve onun için mevcut en iyi oyuncuyu ekler: önce henüz yeri olmayan, sonra en büyük yürüyüş, sonra oranın hâlâ eksik olduğu türün en iyi askerleri, sonra en çok saat. Her saat kapandığında ya da grup planlanan boyutuna ulaştığında durur. Yedekler bütün gruplar üzerinden ikinci bir turda seçilir, böylece bir yedek, düzenli yerlerin artakaldığı biridir.
+Bir greedy covering (açgözlü örtme) algoritmasıyla. Gruplar öncelik sırasıyla işlenir. Her biri için, savaşın her saatinde o saat oynayabilen yerleştirilmiş oyuncuların kaç asker getirdiğini takip ederim. Bir adım dolmaktan en uzak saati seçer ve onun için mevcut en iyi oyuncuyu ekler: önce henüz yeri olmayan, sonra en büyük yürüyüş, sonra oranın hâlâ eksik olduğu türün en iyi askerleri, sonra en çok saat. Her saat karşılandığında ya da grup planlanan boyutuna ulaştığında durur. Yedekler bütün gruplar üzerinden ikinci bir turda seçilir, böylece bir yedek, düzenli yerlerin artakaldığı biridir.
 </QA>
 
 <QA q="Neden saat başına sayıyorsun da sadece kapasiteye kadar toplamıyorsun?">

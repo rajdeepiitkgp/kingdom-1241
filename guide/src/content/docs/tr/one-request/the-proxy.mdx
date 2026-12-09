@@ -41,7 +41,7 @@ flowchart TB
 
 Hepsi değil. Dosyanın altındaki `matcher`, sayfa olmayan her şeyi dışarıda bırakan tek bir düzenli ifadedir (regular expression): `/api/…` ve `/auth/…`, Next.js'in `/_next/` altındaki kendi dosyaları, `robots.txt`, ikonlar ve `.png`, `.webp` ya da `.css` gibi bir dosya uzantısıyla biten her şey. Bir resim asla `/de/items/wood.webp` adresine yönlendirilmemeli.
 
-Matcher yolun bütün parçalarına bakar; yani `/authors` adlı bir sayfa yine de proxy'den geçer ve adresin ortasındaki bir nokta (`v1.2-notes` adlı bir rehber) onu dosya yapmaz.
+Matcher yolun parçalarını bütün olarak kontrol eder; yani `/authors` adlı bir sayfa yine de proxy'den geçer ve adresin ortasındaki bir nokta (`v1.2-notes` adlı bir rehber) onu dosya yapmaz.
 
 ## 1. iş: her adreste bir dil
 

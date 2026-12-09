@@ -59,7 +59,7 @@ export function parseGiftCodeFeed(value: unknown): FeedCode[] | null {
 }
 ```
 
-`null`, "bir liste okuyamadım" demektir. Çağıran o zaman hiçbir şey planlamaz ve hiçbir şey yazmaz. İyi biçimlenmiş boş bir liste bile `null`'dır: her zaman birkaç çalışan kod olmuştur, bu yüzden "hiç yok" gerçekten çok bir aksaklık olma ihtimali taşır ve bir sonraki saat yeniden soracaktır.
+`null`, "bir liste okuyamadım" demektir. Çağıran o zaman hiçbir şey planlamaz ve hiçbir şey yazmaz. İyi biçimlenmiş boş bir liste bile `null`'dır: her zaman birkaç çalışan kod olmuştur, bu yüzden "hiç yok" gerçek olmaktan çok daha büyük ihtimalle bir aksaklıktır ve bir sonraki saat yeniden soracaktır.
 
 Genel adı **fail-safe**'tir (güvenli hata): şüphedeysen zararsız olanı yap. Burada zararsız olan, dünkü kodları göstermeye devam etmektir.
 
@@ -75,7 +75,7 @@ Genel adı **fail-safe**'tir (güvenli hata): şüphedeysen zararsız olanı yap
 | Listede bizimkinden farklı bir bitiş var | Bitişi **güncelle**. Moderatörün yazdığı bitiş, listede bitiş olmadıkça kalır |
 | Bizimki `kingshot`, listeden gitmiş | **Bitir** (`ended_at` = şimdi) |
 | Bizimki `manual`, listede yok | Hiçbir şey. Onu bitirmek moderatöre düşer |
-| 30 gün ya da daha önce bitirilmiş veya süresi dolmuş | **Sil** |
+| En az 30 gün önce bitirilmiş veya süresi dolmuş | **Sil** |
 
 ### Çözümlü bir örnek
 

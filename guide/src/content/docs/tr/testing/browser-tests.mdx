@@ -45,14 +45,14 @@ Bir test, kendi dışındaki hiçbir şeye bağlı olmadığında **hermetic**'t
 
 Site zaten anahtarsız çalışır: içerik loader'ları paketle gelen seed içeriğine düşer. Üç özelliğin *yazması* gerekir ve KvK durum sayfaları başka bir siteyi okur; bu yüzden bu dördünün her birinin aynı arayüzün arkasında, bir ortam değişkeniyle seçilen ikinci bir store'u vardır:
 
-| Özellik | Anahtar | Bellek içi store'un sundukları |
+| Özellik | Ayar | Bellek içi store'un sundukları |
 | --- | --- | --- |
 | Rally Sync | `RALLY_SYNC_STORE=memory` | `E2R`, `E2G` ya da `E2C` ile başlayan her kod yeni bir ralli, garnizon ya da karşı ralli odası açar. |
 | Katılımcı anketi | `JOINER_STORE=memory` | Seed planın anketi altı demo oyuncu ve dört demo kahramanla açıktır. |
 | Bakanlık kayıtları | `MINISTRY_STORE=memory` | Sonraki tur altı demo oyuncuyla açıktır ve eğitim günü son başvuru anını çoktan geçmiştir, bu yüzden bir randevu çizelgesi görünür. |
 | KvK durumu | `KVK_RECORD_STORE=memory` | İki krallığın sayılarıyla uydurma bir KvK geçmişi, böylece durum sayfalarının gösterecek bir şeyi olur. |
 
-Bu, **in-memory fake**'tir (bellek içi sahte): verisini veritabanı yerine bir `Map` içinde tutan gerçek, çalışan bir uygulama. Bu anahtarlar Vercel'de yok sayılır, böylece canlı site kazara bir sahteye yönlendirilemez.
+Bu, **in-memory fake**'tir (bellek içi sahte): verisini veritabanı yerine bir `Map` içinde tutan gerçek, çalışan bir uygulama. Bu ayarlar Vercel'de yok sayılır, böylece canlı site kazara bir sahteye yönlendirilemez.
 
 <Aside type="note" title="Testler paralel, odalar ayrı">
 Testler yan yana çalışır. İkisi bir Rally Sync odasını paylaşsaydı, biri diğerinin vuruş zamanını değiştirirdi. Bu yüzden her test kendi oda kodunu, kendi worker'ının numarasından ve bir sayaçtan kurar (`freshRoom`). Test takımının testler birbirini rahatsız etmeden paralel çalışabilmesini sağlayan şey bu yalıtımdır.
@@ -138,7 +138,7 @@ Dördünden ikisi sitedeki hatalardı. Kuralın gerekçesi budur.
 ## Mülakat soruları
 
 <QA q="Uçtan uca testlerin production'a dokunmasını nasıl önlüyorsun?">
-Test takımı hermetiktir. Branch'in her anahtarı boşa ayarlanmış bir production build'ine karşı çalışır, bu yüzden ulaşılacak bir veritabanı ya da API yoktur. Herkese açık sayfalar paketle gelen seed içeriğine düşer ve yazan özellikler (canlı odalar, katılımcı anketi, kayıtlar) ile KvK geçmişi aynı arayüzün arkasındaki bellek içi bir store'a geçer. Bu anahtarlar barındırma platformunda yok sayılır, böylece gerçek site asla bir sahte üzerinde çalışamaz. Aynı kurulum, test takımının hiç gizli anahtara ihtiyaç duymaması demektir; bu da herkese açık bir depoda önemlidir.
+Test takımı hermetiktir. Branch'in her anahtarı boşa ayarlanmış bir production build'ine karşı çalışır, bu yüzden ulaşılacak bir veritabanı ya da API yoktur. Herkese açık sayfalar paketle gelen seed içeriğine düşer ve yazan özellikler (canlı odalar, katılımcı anketi, kayıtlar) ile KvK geçmişi aynı arayüzün arkasındaki bellek içi bir store'a geçer. Bu ayarlar barındırma platformunda yok sayılır, böylece gerçek site asla bir sahte üzerinde çalışamaz. Aynı kurulum, test takımının hiç gizli anahtara ihtiyaç duymaması demektir; bu da herkese açık bir depoda önemlidir.
 </QA>
 
 <QA q="Kararsız testler için ne yapıyorsun?">

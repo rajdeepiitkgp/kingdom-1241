@@ -103,7 +103,7 @@ The guide page itself reads its slug from the URL. In this version of Next.js th
 ## Interview questions
 
 <QA q="How do you make a tab linkable without a server round trip?">
-I put the tab's slug in the URL hash. The hash never reaches the server, so the server renders the first tab, and in the browser I read `location.hash` through `useSyncExternalStore`, subscribed to the `hashchange` event, with an empty string as the server snapshot so hydration matches. A click sets local state and updates the hash with `history.replaceState`, which keeps the address copyable without adding a history entry per tab.
+I put the tab's slug in the URL hash. The hash never reaches the server, so the server renders the first tab, and in the browser I read `location.hash` through `useSyncExternalStore`, subscribed to the `hashchange` event, with an empty string as the server snapshot so hydration matches. A click writes the hash with `history.replaceState`, which keeps the address copyable without adding a history entry per tab, and sends the `hashchange` event itself, since `replaceState` fires none.
 </QA>
 
 <QA q="Where do you keep a preference when users have no accounts?">

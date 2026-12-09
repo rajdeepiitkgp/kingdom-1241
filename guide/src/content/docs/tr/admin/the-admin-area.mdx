@@ -51,7 +51,7 @@ Bu yüzden `admin/(gated)/` içindeki layout yalnızca çerçeveyi çizer (menü
 2. **Her sayfa** `const user = await requireEditor(locale); if (!user) return null;` ile başlar. Kullanıcıyı yalnızca moderatör ya da üstü için döndürür.
 3. `src/lib/admin/*-data.ts` içindeki **her loader** `checkAccess`'i kendisi çağırır ve yetki yoksa boş bir liste döndürür. **Her Server Action** da formu okumadan önce aynısını yapar.
 
-Bu **defence in depth** (derinlemesine savunma) yaklaşımıdır: her katman, kendinden öncekinin eksik olabileceğini varsayar. Yazarı 2. adımı unutan yeni bir sayfa, 3. adım sayesinde yine de veri göstermez. Oturumun ve rollerin nasıl çalıştığı [Konseyin girişi](/kingdom-1241/tr/data-and-security/council-sign-in/) bölümünde.
+Bu **defence in depth** (katmanlı savunma) yaklaşımıdır: her katman, kendinden öncekinin eksik olabileceğini varsayar. Yazarı 2. adımı unutan yeni bir sayfa, 3. adım sayesinde yine de veri göstermez. Oturumun ve rollerin nasıl çalıştığı [Konseyin girişi](/kingdom-1241/tr/data-and-security/council-sign-in/) bölümünde.
 
 <Aside type="caution" title="Bir action herkese açık bir endpoint'tir">
 Bir Server Action fonksiyon çağrısı gibi görünür ama herkesin elle gönderebileceği bir HTTP POST'tur. Gizlenmiş bir düğme hiçbir şeyi korumaz. Sayfalar formları zaten gizlese de `saveTransfers`'in `checkAccess("admin")` istemesi ve her ayar action'ının `checkOwner()` istemesi bu yüzdendir.

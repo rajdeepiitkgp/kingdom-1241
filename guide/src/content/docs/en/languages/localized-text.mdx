@@ -65,7 +65,7 @@ Every page lives under `/[locale]/…`. The language is part of the address, not
 
 A URL without a language (`/events`) is redirected by `proxy.ts`. The choice is the pure function `negotiateLocale`:
 
-1. The `kd1241_lang` cookie, which the language menu sets for a year when the visitor picks a language.
+1. The `kd1241_lang` cookie, which the language menu sets for a year on every page shown and when the visitor picks a language.
 2. The browser's `Accept-Language` header, best match first. `pt-BR` also matches a shown `pt`.
 3. English, or the first shown language.
 

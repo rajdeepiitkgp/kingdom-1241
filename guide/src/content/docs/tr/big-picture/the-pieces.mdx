@@ -11,7 +11,7 @@ import TryIt from "../../../../components/TryIt.astro";
 import QA from "../../../../components/QA.astro";
 import CodeLink from "../../../../components/CodeLink.astro";
 
-{/* en: 17b9059fd3ec */}
+{/* en: 7d7b1ab51ff1 */}
 
 <OneMinute>
 Vercel sitenin kodunu çalıştırır, sayfalarının kopyalarını tutar ve ziyaretçilerini sayar; Supabase verileri, konseyin oturum açmasını, görselleri ve Rally Sync'in canlı ping'lerini tutar. İkisi de Frankfurt'ta, yan yana durur. Anthropic'in Claude'u çevirir ve özetler. MightPulse ve kingshot.net oyun verisi sağlar. Discord konseyin oturumunu açar ve uyarıları alır. GitHub kodu barındırır ve zamanlanmış her işi çalıştırır. Tarayıcı siteyle konuşur; site de geri kalan her şeyle konuşur, böylece hiçbir gizli anahtar tarayıcıya ulaşmaz.
@@ -49,7 +49,7 @@ flowchart TB
 | Parça | Bu site için ne yapar | Neden bu |
 | --- | --- | --- |
 | **Vercel** | Next.js uygulamasını derler, sayfaları CDN'inden sunar, sunucu kodunu (sayfalar, Server Action'lar, yedi API rotası) Frankfurt'ta çalıştırır; ziyaretçileri ve sayfa görüntülemelerini (Web Analytics, istek ve gün başına bir hash, cookie yok) ve sayfaların ne kadar hızlı hissettirdiğini (Speed Insights) sayar. | Next.js'i yazanların ürünü; hobi projeleri için ücretsiz plan; her pull request için bir önizleme sitesi. |
-| **Supabase** | Bütün veriler için Postgres (37 tablo), konseyin Discord ile oturum açması için Auth, editör görselleri için Storage, Rally Sync'in ping'leri için Realtime. | Oturum açma ve depolama dahil gerçek bir Postgres veritabanı, ücretsiz planda. |
+| **Supabase** | Bütün veriler için Postgres (41 tablo), konseyin Discord ile oturum açması için Auth, editör görselleri için Storage, Rally Sync'in ping'leri için Realtime. | Oturum açma ve depolama dahil gerçek bir Postgres veritabanı, ücretsiz planda. |
 | **Anthropic** | Claude Haiku her metni diğer dokuz dile çevirir ve istendiğinde savaş geri bildirimlerini özetler. Yerine Google'ın Gemini'si geçebilir. | Ayda yaklaşık bir dolara iyi çeviri kalitesi. |
 | **MightPulse** | Oyun istatistikleri: ittifakların gücü, liderleri ve üyeleri (günlük) ve bir Governor ID'nin var olup olmadığı (geri bildirim formu ve bakanlık kayıtları). | Krallığın sayılarını zaten topluyor ve anahtarlı bir API üzerinden sunuyor. |
 | **kingshot.net** | Bir hayran sitesinin çalışan hediye kodları listesi, saatte bir okunur. | Ücretsiz, anahtar yok, zaten bakımı yapılıyor. |
@@ -137,6 +137,6 @@ Her biri yumuşak biçimde hata verir. Anthropic çalışmıyorsa: İngilizce me
 
 ## Daha fazlası
 
-<LinkCard title="after()" description="Next.js belgeleri: bir rota önce nasıl yanıt verir, işini sonra nasıl bitirir (diyagramın 7. adımı)." href="https://nextjs.org/docs/app/api-reference/functions/after" />
+<LinkCard title="after()" description="Next.js belgeleri: bir rota önce nasıl yanıt verir, işini sonra nasıl bitirir (şemanın 7. adımı)." href="https://nextjs.org/docs/app/api-reference/functions/after" />
 <LinkCard title="Row Level Security" description="Supabase belgeleri. “Bypassing Row Level Security” bölümünü oku: gizli anahtar neden asla bir tarayıcıya ulaşmamalı." href="https://supabase.com/docs/guides/database/postgres/row-level-security#bypassing-row-level-security" />
 <LinkCard title="Regions" description="Vercel belgeleri: bölge nedir ve bölge listesi şehirlerle nasıl eşleşir." href="https://vercel.com/docs/regions" />

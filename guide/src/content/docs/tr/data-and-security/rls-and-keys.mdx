@@ -43,7 +43,7 @@ flowchart TB
 
 ## Row Level Security nedir
 
-Normalde bir veritabanı, şifresini elinde tutan herkese bir tablonun bütün satırlarıyla güvenir. **Row Level Security** bunu değiştirir: RLS açıkken bir tablo, bir **policy** (kural) bazı satırlara izin verene kadar **hiç satır** vermez. Bir policy tek cümlelik SQL'dir: hangi işlem için, kime, hangi koşulla.
+Normalde bir veritabanı, şifresini elinde tutan herkese bir tablonun bütün satırlarını emanet eder. **Row Level Security** bunu değiştirir: RLS açıkken bir tablo, bir **policy** (kural) bazı satırlara izin verene kadar **hiç satır** vermez. Bir policy tek cümlelik SQL'dir: hangi işlem için, kime, hangi koşulla.
 
 ```sql
 alter table public.announcements enable row level security;

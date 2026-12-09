@@ -11,10 +11,10 @@ import TryIt from "../../../../components/TryIt.astro";
 import QA from "../../../../components/QA.astro";
 import CodeLink from "../../../../components/CodeLink.astro";
 
-{/* en: c843104cd20b */}
+{/* en: 0eb4bc7540df */}
 
 <OneMinute>
-Bir buff gününün son başvuru anından sonra randevu çizelgesi görünür: 48 yarım saat, her birinde bir oyuncu ya da boş. Randevu çizelgesi iki kez vardır. Moderatörler randevu tablosu üzerinde, yani taslakları üzerinde çalışır; oyuncular ise yalnızca bir moderatör Publish'e bastığında değişen yayınlanmış bir kopyayı görür. Randevusu olmayan bir oyuncu son başvuru anından sonra da boş bir yarım saati alabilir ve bu tek yazma iki kopyaya birden gider. Üç SQL fonksiyonu gün başına tek bir kilit altında transaction olarak çalışır ve tablodaki iki unique constraint, tek bir slotta iki oyuncuya karşı son savunma hattıdır. Site oyunda kimseyi atamaz: bu bir listedir, atamayı bir moderatör yapar.
+Bir buff gününün son başvuru anından sonra randevu çizelgesi görünür: 48 yarım saat, her birinde bir oyuncu ya da boş. Randevu çizelgesi iki kez vardır. Moderatörler randevu tablosu üzerinde, yani taslakları üzerinde çalışır; oyuncular ise yalnızca bir moderatör Publish'e bastığında değişen yayınlanmış bir kopyayı görür. Randevusu olmayan bir oyuncu son başvuru anından sonra da boş bir yarım saati alabilir ve bu tek yazma iki kopyaya birden gider. Yedi SQL fonksiyonu gün başına tek bir kilit altında transaction olarak çalışır ve tablodaki iki unique constraint, tek bir slotta iki oyuncuya karşı son savunma hattıdır. Site oyunda kimseyi atamaz: bu bir listedir, atamayı bir moderatör yapar.
 </OneMinute>
 
 ## Bir günün yaşamı
@@ -56,7 +56,7 @@ Yayınlanmış kopya bir **snapshot**'tır (anlık görüntü): tek bir anda al�
 
 Son başvuru anını geçmiş bir gün, bir yarım saat boş olduğu sürece, o gün randevusu olmayan oyuncular için formdaki kartını korur. Bunu güvenli tutan kural: **geç bir oyuncu asla bir taslağa dokunmaz**. `lateSlots` yalnızca yayınlanmış kopyada **ve** taslakta boş olan ve başlamamış yarım saatleri sunar. Taslağın doldurduğu bir saat sunulmaz; taslağın boşalttığı bir saat Publish'ini bekler.
 
-Oyuncu alabileceği boş yarım saatlere dokunur ve dokunduğu sırayla, bunlardan hâlâ boş olan ilkini alır. Bir oyuncu geç bir randevuyu geri veremediği için (bunu bir moderatör yapar), kayıt önce bir pop-up `<dialog>` içinde sorar.
+Oyuncu alabileceği boş yarım saatlere dokunur ve dokunduğu sırayla, bunlardan hâlâ boş olan ilkini alır. Bir oyuncu geç bir randevuyu geri veremediği için (bunu bir moderatör yapar), kaydetme önce bir pop-up `<dialog>` içinde sorar.
 
 ## İki oyuncu, bir slot
 
@@ -100,7 +100,7 @@ Bir **unique constraint**, kim yazarsa yazsın ve kod oraya nasıl gelirse gelsi
 
 Constraint takasın biçimini bile belirler. İki satır slotlarını yerinde değiş tokuş edemez, çünkü bir anlığına ikisi de aynı slotu tutardı. Bu yüzden ikinci oyuncu dışarı çıkar, ilki kayar ve ikincisi ilkinin yarım saatine geri gelir.
 
-Bunlar üç ifadedir ve birbirlerinden ayrılmamaları gerekir: sonuncusu tek başına başarısız olsaydı ikinci oyuncu randevusuz kalırdı. Bu yüzden diğer üçü gibi tek bir SQL fonksiyonunda, `ministry_swap` içinde yaşarlar: ya iki oyuncu da taşındı ya da hiçbir şey değişmedi.
+Bunlar üç ifadedir ve birbirlerinden ayrılmamaları gerekir: sonuncusu tek başına başarısız olsaydı ikinci oyuncu randevusuz kalırdı. Bu yüzden diğerleri gibi tek bir SQL fonksiyonunda, `ministry_swap` içinde yaşarlar: ya iki oyuncu da taşındı ya da hiçbir şey değişmedi.
 
 <Aside type="note" title="Bu nasıl bulundu">
 Aralık 2026'ya kadar takas, server'dan üç ayrı çağrıydı. Bu bölümü yazmak, son çağrı başarısız olduğunda tam olarak ne olduğunu söylemek demekti ve dürüst cevap "bir moderatör oyuncuyu elle yeniden yerleştirir"di. O cümle hata raporuydu. Fonksiyon eksikken (bir deploy, migration'ından bir an önde koşar), store hâlâ üç çağrıya geri döner.
@@ -142,7 +142,7 @@ Moderatörler memnun kalana kadar birçok satırı yeniden düzenler ve oyuncula
 </QA>
 
 <QA q="Mantığı ne zaman uygulama kodu yerine bir veritabanı fonksiyonuna koyarsın?">
-Bir kontrol ve bir yazma birbirinden ayrılmaması gerektiğinde. Server'ım ifade başına bir ağ çağrısı yapar ve iki çağrı arasına başka istekler sızabilir. Bir Postgres fonksiyonunun içinde ifadeler tek bir transaction'ı ve tek bir kilidi paylaşır. Karar vermeyi saf ve birim testli olduğu TypeScript'te tutarım ve veritabanına yalnızca son, ya hep ya hiç yazmayı bırakırım. Randevu çizelgesi için böyle üç fonksiyonum ve buff günlerini taşımak için bir tane var.
+Bir kontrol ve bir yazma birbirinden ayrılmaması gerektiğinde. Server'ım ifade başına bir ağ çağrısı yapar ve iki çağrı arasına başka istekler sızabilir. Bir Postgres fonksiyonunun içinde ifadeler tek bir transaction'ı ve tek bir kilidi paylaşır. Karar vermeyi saf ve birim testli olduğu TypeScript'te tutarım ve veritabanına yalnızca son, ya hep ya hiç yazmayı bırakırım. Randevu çizelgesi için böyle yedi fonksiyonum ve buff günlerini taşımak için bir tane var.
 </QA>
 
 ## Daha fazlası

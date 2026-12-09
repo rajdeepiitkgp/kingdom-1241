@@ -36,7 +36,7 @@ flowchart LR
 | Ayda **200 bin ISR yazması** | İçerik günde bir kez yenilenir ve her düzenlemede süresi doldurulur. Hikâyeyi [ISR yazmaları](/kingdom-1241/tr/caching/isr-writes/) bölümü anlatır. |
 | **10 GB deployment depolaması**; bir build yaklaşık 150 MB | Prune deployments workflow'u, canlı olan, ondan önceki ve her açık pull request'in en yeni önizlemesi dışındaki bitmiş her deployment'ı siler. |
 | Server kodu için **tek bölge** | `vercel.json`, veritabanının yanındaki Frankfurt'u (`fra1`) seçer. |
-| Aktif CPU, veri aktarımı | İsteklerin çoğu CDN'in önbellekteki sayfalarından cevaplanır ve hiç kod çalıştırmaz. Site sahibinin Usage sekmesi bu rakamları sayar ve Vercel'in kendi sayfasına bağlantı verir. |
+| Aktif CPU, veri aktarımı | İsteklerin çoğu CDN'in önbellekteki sayfalarından cevaplanır ve hiç kod çalıştırmaz. Site sahibinin Usage sekmesi bu rakamları anar ve Vercel'in kendi sayfasına bağlantı verir. |
 | Web Analytics ve Speed Insights kotaları | İkisi de ücretsiz kotalarının üstünde kendiliğinden durur. Giriş yapmış konsey üyeleri ve günlük canlı kontrol sayılmaz. |
 
 Build temizliğinin arkasındaki hesap: build başına yaklaşık 150 MB ile 10 GB kabaca 66 build tutar ve Vercel her deployment'ı kendiliğinden 30 gün saklar. Pull request'lerle dolu bir hafta onu doldururdu. `KEEP_PRODUCTION` 2'dir: canlı deployment ve rollback için ondan önceki.

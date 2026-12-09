@@ -90,7 +90,7 @@ const feedbackHref = retro && isOpenNow(retro, new Date()) ? … : null;
 
 Geri sayımlar, "3 saat sonra başlıyor" ve yerel saatler, server'ın bilmediği ziyaretçinin saatine ve saat dilimine bağlıdır. Bunlar `useNow()` çağıran Client Component'lerde yaşar. O, server'da ve hydration sırasında `null`, sonrasında gerçek bir `Date` döndürür; böylece server ve tarayıcı aynı ilk HTML'i çizer.
 
-Server'ın HTML'inin parçası olan tarihler `timeZone: "UTC"` ile biçimlendirilir. Nedeni yalnızca production'da görünen bir hata: Vercel UTC'de render eder, ziyaretçinin tarayıcısı kendi saat diliminde, ve gece yarısına yakın ikisi günde anlaşamaz. React sonra #418 hydration hatasını bildirir. 5. Kısım bunu [Server ve client](/kingdom-1241/tr/one-request/server-and-client/) bölümünde sonuna kadar izler.
+Server'ın HTML'inin parçası olan tarihler `timeZone: "UTC"` ile biçimlendirilir. Nedeni yalnızca production'da görünen bir hata: Vercel UTC'de render eder, ziyaretçinin tarayıcısı kendi saat diliminde, ve gece yarısına yakın ikisi gün konusunda anlaşamaz. React sonra #418 hydration hatasını bildirir. 5. Kısım bunu [Server ve client](/kingdom-1241/tr/one-request/server-and-client/) bölümünde sonuna kadar izler.
 
 ## Asla önbelleğe alınmayan okumalar
 

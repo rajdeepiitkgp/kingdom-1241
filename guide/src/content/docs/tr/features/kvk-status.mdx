@@ -124,7 +124,7 @@ Hazırlık aşaması sürerken çubuğun her iki tarafı boyunca bir ışık, ik
 
 Binlerce krallık var ve kingshot.net bir seferde yalnızca biri için cevap verir (her krallığın KvK'lerinin listesi yaklaşık 14.000 satırdır). Bu yüzden "öbür krallıklar" komşulardır: numarasına göre bizimkinin beş altındaki ve beş üstündeki krallıklar (`neighbourKingdoms`). Krallıklar açılış sırasına göre numaralandırılır, yani komşular aşağı yukarı bizim yaşımızdaki krallıklardır. Her biri için tek bir çağrı bütün geçmişini verir; site bundan onun sicilini (`tally`) ve en yeni KvK'sini, *onun* tarafından görüldüğü haliyle tutar. Bizim de karşılaştığımız bir komşu, o KvK'nin sayfasına bağlantı verir.
 
-`neighbourDue` bir krallığı bir kez okur ve her sezondan sonra, bizim kale sonucumuz listelenir listelenmez bir kez daha (kingshot.net bir sezonun sonuçlarını birlikte doldurur). `NEIGHBOURS_PER_LOOK` üçtür, böylece on komşu dört saatlik bakış alır ve sonra bir sonraki KvK'ye kadar hiçbir şey olmaz.
+`neighbourDue` bir krallığı bir kez okur ve her sezondan sonra, bizim kale sonucumuz listelenir listelenmez bir kez daha (kingshot.net bir sezonun sonuçlarını birlikte doldurur). `NEIGHBOURS_PER_LOOK` üçtür, böylece on komşu saatlik dört bakış alır ve sonra bir sonraki KvK'ye kadar hiçbir şey olmaz.
 
 Bir tuzak: hiç oynamamış bir krallık geçerli, boş bir listeyle cevap verir. Ana ayrıştırıcı buna `null` ("hiçbir şey yazma") der; bu da burada sonsuza dek her saat yeniden sormak demek olurdu. Bu yüzden `isMatchList`, "içinde hiçbir şey olmayan bir liste"yi "liste değil"den ayırır: ilki KvK'si olmayan bir komşu olarak saklanır (ve gösterilmez), ikincisi yeniden denenir.
 

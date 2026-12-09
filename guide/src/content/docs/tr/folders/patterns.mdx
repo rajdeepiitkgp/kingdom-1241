@@ -120,7 +120,7 @@ Yanlış şifre kuralı `tries`'ı ele al: varsayılan 5, izin verilen 3 ile 20 
 Aynı ayarı *kaydeden* form ise katıdır (`parseNumberForm`): aralık dışı bir değer, site sahibine gösterilen bir hatadır. Bu, **robustness principle**'dır (sağlamlık ilkesi): yazdığında katı, okuduğunda hoşgörülü ol.
 
 <Aside type="caution" title="Hoşgörülü olmak tahmin etmek demek değildir">
-`parseGiftCodeFeed`, cevap beklediği liste değilse ve liste boşsa da boş bir liste değil `null` döndürür. Göründüğü gibi kabul edilen boş bir liste, ana sayfadaki her kodu bir anda bitirirdi. Yanlış bir okuma zarar verecekse, hoşgörülü cevap "bilmiyorum"dur.
+`parseGiftCodeFeed`, cevap beklediği liste değilse, ayrıca liste boşsa da, boş bir liste değil `null` döndürür. Göründüğü gibi kabul edilen boş bir liste, ana sayfadaki her kodu bir anda bitirirdi. Yanlış bir okuma zarar verecekse, hoşgörülü cevap "bilmiyorum"dur.
 </Aside>
 
 ## 6. Asla hata fırlatmayan fonksiyonlar

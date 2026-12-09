@@ -142,7 +142,7 @@ The pipeline only acts when the English source changed or a language is missing;
 </QA>
 
 <QA q="What is compare-and-swap, and where did you use it?">
-A write that states the value it expects to find and does nothing if it finds a different one. My reviewed translation fixes each carry the English and the old translation they were reviewed against. At apply time the command re-reads the row: English changed, skip; translation changed by someone else, skip; already the new text, nothing to do; otherwise write. So a fix written hours earlier does not overwrite a moderator's newer correction, and running the file twice is safe. To be exact, mine is check-then-write: the read and the update are two calls, not one atomic statement, so only a save in the instant between them could slip through.
+A write that states the value it expects to find and does nothing if it finds a different one. My reviewed translation fixes each carry the English and the old translation they were reviewed against. At apply time the command re-reads the row: English changed, skip; translation changed by someone else, skip; already the new text, nothing to do; otherwise write. So a fix written hours earlier does not overwrite a moderator's newer correction, and running the file twice is safe. The read and the update are two calls, so the update also names the `updated_at` the row was read with: a save in the instant between them makes it match nothing, and the fix is skipped.
 </QA>
 
 <QA q="The repository is public. How do you review secret battle-plan texts?">

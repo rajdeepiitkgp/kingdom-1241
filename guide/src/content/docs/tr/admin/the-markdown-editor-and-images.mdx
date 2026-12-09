@@ -105,7 +105,7 @@ Sayılar `images.ts` içinde, tarayıcı ve server'ın paylaştığı sabitlerdi
 
 5'ten 7'ye kadar olan adımlar (0,64, 0,5 ve 0,4 ölçekleri) hiç denenmez. Hiçbir adım 600 KB'a inemezse, 900 KB'ın altında olduğu sürece en küçük sonuç kullanılır; yoksa moderatörden görseli kırpması istenir. 1170 × 2532'lik bir ekran görüntüsü zaten kutuya sığar ve yalnızca yeniden kodlanır.
 
-Tarayıcıda küçültmek siteye hiçbir şeye mal olmaz: server zamanı yok, görsel servisi yok ve telefon bağlantısında küçük bir yükleme. Bir tarayıcıda canvas özellikleri eksikse `canShrinkImages` false olur ve görsel düğmesi hiç çizilmez.
+Tarayıcıda küçültmek siteye hiçbir maliyet çıkarmaz: server zamanı yok, görsel servisi yok ve telefon bağlantısında küçük bir yükleme. Bir tarayıcıda canvas özellikleri eksikse `canShrinkImages` false olur ve görsel düğmesi hiç çizilmez.
 
 ### Server'da yeniden kontrol
 
@@ -139,7 +139,7 @@ Savaş sayfaları şifrelerin arkasındadır ama görsel bucket'ı herkese açı
 
 ### Temizlik
 
-Bir görsel, metin kaydedilmeden önce, eklendiği anda yüklenir. Moderatör onu kaldırırsa ya da hiç kaydetmezse görsel öksüz kalır. Günlük prune (`pruneUnusedImages`) görsel tutabilecek her metni her dilde okur ve hiçbirinin başvurmadığı, bir günden eski görselleri siler. İçindeki iki kuralı bilmeye değer: herhangi bir tablo okunamadıysa hatayla durur (eksik bir resme bakarak asla silme) ve dosyayı satırdan önce siler (dosyasız bir satır yalnızca alanı yanlış sayar; satırsız bir dosya ise bir daha asla bulunamazdı). Gerisi [Temizlik](/kingdom-1241/tr/jobs/cleaning-up/) bölümünde.
+Bir görsel, metin kaydedilmeden önce, eklendiği anda yüklenir. Moderatör onu kaldırırsa ya da hiç kaydetmezse görsel öksüz kalır. Günlük prune (`pruneUnusedImages`) görsel tutabilecek her metni her dilde okur ve hiçbirinin başvurmadığı, bir günden eski görselleri siler. İçindeki iki kuralı bilmeye değer: herhangi bir tablo okunamadıysa hatayla durur (eksik bilgiyle asla silme) ve dosyayı satırdan önce siler (dosyasız bir satır yalnızca alanı yanlış sayar; satırsız bir dosya ise bir daha asla bulunamazdı). Gerisi [Temizlik](/kingdom-1241/tr/jobs/cleaning-up/) bölümünde.
 
 ## Kodda nereye bakmalı
 
