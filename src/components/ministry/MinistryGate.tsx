@@ -33,9 +33,10 @@ export async function MinistryGate({ dict, locale }: { dict: Dictionary; locale:
     return (
       <div className="space-y-4">
         <Note text={dict["ministry.none"]} />
-        <p className="text-center">
+        {/* A div: the lock button is a form, which a paragraph can't hold. */}
+        <div className="text-center">
           <LockButton label={dict["kvk.lock"]} />
-        </p>
+        </div>
       </div>
     );
   }

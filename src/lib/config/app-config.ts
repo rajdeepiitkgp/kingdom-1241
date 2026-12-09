@@ -23,6 +23,8 @@ export type ConfigKey =
   | "ministry"
   /** The joiner survey: per battle plan, whether it is open and which heroes it asks about (set by moderators on /admin/joiners). */
   | "joiner_survey"
+  /** The battle groups: per battle plan, who joins whose rally or garrison (set by moderators on /admin/joiners/groups). */
+  | "joiner_groups"
   /** The KvK status page: the kingdom's pairings from kingshot.net and both kingdoms' numbers from MightPulse (src/lib/kvk/record). */
   | "kvk_record";
 

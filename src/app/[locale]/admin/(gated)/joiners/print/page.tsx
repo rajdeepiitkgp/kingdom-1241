@@ -15,6 +15,7 @@ import { getJoinersAdmin } from "@/lib/admin/joiners-data";
 import { adminPath } from "@/lib/auth/paths";
 import { requireEditor } from "@/lib/auth/server";
 import { pick } from "@/lib/i18n/localized";
+import { marchText, troopsText } from "@/lib/joiners/groups";
 import { takesAnswers } from "@/lib/joiners/state";
 import { cantPlay, hourRuns, type JoinerResponse, parsePrintView, printOrder, printViewQuery, summarise, type TgLevel, tgName, type Tier, TIER_NAME, TROOP_TYPES } from "@/lib/joiners/survey";
 
@@ -143,7 +144,7 @@ async function PrintView({ locale, searchParams }: { locale: string; searchParam
               <section className="space-y-3">
                 <h2 className="break-after-avoid text-lg font-extrabold">Players who can play ({playing.length}, by alliance)</h2>
                 <p className="text-xs font-semibold text-ink-muted">
-                  Per troop type: tier · Truegold level. &lt;T10 is below T10, &lt;TG5 is below TG5. Auto-Help: Alliance Auto-Help. ✓ after a name: the Governor ID was confirmed.
+                  Per troop type: tier · Truegold level. &lt;T10 is below T10, &lt;TG5 is below TG5. Auto-Help: Alliance Auto-Help. Troops per rally: the deployment capacity the player typed, and what it comes to with the buff they plan to use. Leads a rally: the rally capacity of a player who can lead one. ✓ after a name: the Governor ID was confirmed.
                 </p>
                 <div className="overflow-x-auto">
                   <table className="w-full border-collapse text-xs">
@@ -159,6 +160,8 @@ async function PrintView({ locale, searchParams }: { locale: string; searchParam
                         ))}
                         {heroes.length > 0 && <th className="px-2 py-1.5 text-start">Heroes ready</th>}
                         <th className="px-2 py-1.5 text-start">Auto-Help</th>
+                        <th className="px-2 py-1.5 text-end">Troops per rally</th>
+                        <th className="px-2 py-1.5 text-end">Leads a rally</th>
                         <th className="py-1.5 ps-2 text-start">Note</th>
                       </tr>
                     </thead>
@@ -188,6 +191,12 @@ async function PrintView({ locale, searchParams }: { locale: string; searchParam
                             ))}
                             {heroes.length > 0 && <td className="px-2 py-1.5">{ready.length > 0 ? ready.map((hero) => hero.name).join(", ") : "None"}</td>}
                             <td className="px-2 py-1.5">{response.autoHelp ? "Yes" : "No"}</td>
+                            <td className="px-2 py-1.5 text-end whitespace-nowrap tabular" dir="ltr">
+                              {response.marchCapacity ? marchText(response.marchCapacity, response.marchBuff) : ""}
+                            </td>
+                            <td className="px-2 py-1.5 text-end whitespace-nowrap tabular" dir="ltr">
+                              {response.rallyCapacity ? troopsText(response.rallyCapacity) : ""}
+                            </td>
                             <td className="py-1.5 ps-2 wrap-break-word whitespace-pre-line text-ink-muted" dir="auto">
                               {response.note}
                             </td>

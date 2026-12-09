@@ -8,7 +8,7 @@ import { battleMinutes } from "@/lib/kvk/battle-window";
 import { createLogger } from "@/lib/log";
 import { MINUTE } from "@/lib/time";
 import { type JoinerStore, joinerStore } from "./store";
-import { type BattleHours, battleHours, CLOSED_SURVEY, type SurveySettings } from "./survey";
+import { beforeDeadline, type BattleHours, battleHours, CLOSED_SURVEY, type SurveySettings } from "./survey";
 
 /**
  * What the joiner survey's pages and actions work on (server only): the
@@ -76,8 +76,8 @@ export function battleOver(battle: SurveyBattle): number | null {
   return Number.isNaN(start) ? null : start + battleMinutes(battle.battleAt, battle.battleEndAt) * MINUTE;
 }
 
-/** Players can answer: the council opened the survey and the battle isn't over. */
+/** Players can answer: the council opened the survey, its deadline (if it has one) hasn't passed and the battle isn't over. */
 export function takesAnswers(survey: Survey, now: Date): boolean {
   const over = battleOver(survey.battle);
-  return survey.settings.open && (over === null || now.getTime() < over);
+  return survey.settings.open && beforeDeadline(survey.settings, now) && (over === null || now.getTime() < over);
 }

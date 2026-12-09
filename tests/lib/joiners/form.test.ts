@@ -15,6 +15,7 @@ function form(overrides: Record<string, string | string[] | null> = {}): FormDat
     [FIELD.hours]: ["720", "780"],
     [FIELD.heroes]: ["b"],
     [FIELD.autoHelp]: "yes",
+    [FIELD.march]: "150,000",
     [FIELD.note]: "",
     ...Object.fromEntries(TROOP_TYPES.flatMap((type) => [[FIELD.tier(type), "t10"], [FIELD.tg(type), "6"]])),
     ...overrides,
@@ -40,6 +41,9 @@ describe("parseJoinerForm", () => {
         troops: { infantry: { tier: "t11", tg: 8 }, cavalry: { tier: "t10", tg: 6 }, archers: { tier: "t10", tg: 0 } },
         heroes: ["b"],
         autoHelp: true,
+        marchCapacity: 150000,
+        marchBuff: 0,
+        rallyCapacity: null,
         note: "line one\nline two",
         locale: "de",
       },
@@ -81,6 +85,27 @@ describe("parseJoinerForm", () => {
     expect(no.ok && no.value.autoHelp).toBe(false);
     const away = parseJoinerForm(form({ [FIELD.away]: "on", [FIELD.autoHelp]: "yes" }), options);
     expect(away.ok && away.value.autoHelp).toBe(false);
+  });
+
+  it("wants the troops a player can send in one rally, typed with or without separators", () => {
+    expect(parseJoinerForm(form({ [FIELD.march]: null }), options)).toMatchObject({ ok: false, errors: { [FIELD.march]: "required" } });
+    expect(parseJoinerForm(form({ [FIELD.march]: " " }), options)).toMatchObject({ ok: false, errors: { [FIELD.march]: "required" } });
+    for (const typed of ["150k", "-5", "999", "2000001", "1.5e5"]) expect(parseJoinerForm(form({ [FIELD.march]: typed }), options), typed).toMatchObject({ ok: false, errors: { [FIELD.march]: "invalid" } });
+    for (const typed of ["150000", "150 000", "150.000", "150,000"]) expect(parseJoinerForm(form({ [FIELD.march]: typed }), options), typed).toMatchObject({ ok: true, value: { marchCapacity: 150000 } });
+    // The buff the player plans to use: the 12-hour +20 %; the 2-hour +10 % and anything else is none.
+    expect(parseJoinerForm(form({ [FIELD.marchBuff]: "20" }), options)).toMatchObject({ ok: true, value: { marchBuff: 20 } });
+    expect(parseJoinerForm(form({ [FIELD.marchBuff]: "10" }), options)).toMatchObject({ ok: true, value: { marchBuff: 0 } });
+    expect(parseJoinerForm(form({ [FIELD.away]: "on", [FIELD.marchBuff]: "20" }), options)).toMatchObject({ ok: true, value: { marchBuff: 0 } });
+    // "I can't play" isn't asked.
+    expect(parseJoinerForm(form({ [FIELD.away]: "on", [FIELD.march]: "150000" }), options)).toMatchObject({ ok: true, value: { marchCapacity: null } });
+    expect(parseJoinerForm(form({ [FIELD.away]: "on", [FIELD.march]: null }), options)).toMatchObject({ ok: true, value: { marchCapacity: null } });
+    // A rally leader types what their rally holds; without the tick nothing is read, and "I can't play" asks nothing.
+    expect(parseJoinerForm(form({}), options)).toMatchObject({ ok: true, value: { rallyCapacity: null } });
+    expect(parseJoinerForm(form({ [FIELD.rally]: "1,400,000" }), options)).toMatchObject({ ok: true, value: { rallyCapacity: null } });
+    expect(parseJoinerForm(form({ [FIELD.lead]: "on", [FIELD.rally]: "1,400,000" }), options)).toMatchObject({ ok: true, value: { rallyCapacity: 1400000 } });
+    expect(parseJoinerForm(form({ [FIELD.lead]: "on" }), options)).toMatchObject({ ok: false, errors: { [FIELD.rally]: "required" } });
+    for (const typed of ["1.4m", "999", "10000000"]) expect(parseJoinerForm(form({ [FIELD.lead]: "on", [FIELD.rally]: typed }), options), typed).toMatchObject({ ok: false, errors: { [FIELD.rally]: "invalid" } });
+    expect(parseJoinerForm(form({ [FIELD.away]: "on", [FIELD.lead]: "on", [FIELD.rally]: "1400000" }), options)).toMatchObject({ ok: true, value: { rallyCapacity: null } });
   });
 
   it("with heroes listed, wants a hero or None of these; without a list it asks nothing", () => {

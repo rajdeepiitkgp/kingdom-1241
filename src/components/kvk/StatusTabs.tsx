@@ -27,7 +27,10 @@ const readServerHash = () => "";
  * hidden, not removed, so switching is instant and needs no request. With one
  * tab there is nothing to switch and no bar.
  */
-export function StatusTabs({ label, tabs }: { label: string; tabs: StatusTab[] }) {
+/** The tab bar's marker for the KvK status tours; a page with its own tour passes its own. */
+const STATUS = { tour: "record-tabs" };
+
+export function StatusTabs({ label, tabs, tour = STATUS.tour }: { label: string; tabs: StatusTab[]; tour?: string }) {
   const hash = useSyncExternalStore(subscribeHash, readHash, readServerHash);
   const buttons = useRef<Record<string, HTMLButtonElement | null>>({});
   const list = useRef<HTMLDivElement | null>(null);
@@ -61,7 +64,7 @@ export function StatusTabs({ label, tabs }: { label: string; tabs: StatusTab[] }
 
   return (
     <div>
-      <div ref={list} role="tablist" aria-label={label} onKeyDown={onKeyDown} data-tour="record-tabs" className="-mx-4 no-scrollbar flex gap-2 overflow-x-auto px-4 pb-3 md:mx-0 md:flex-wrap md:px-0">
+      <div ref={list} role="tablist" aria-label={label} onKeyDown={onKeyDown} data-tour={tour} className="-mx-4 no-scrollbar flex gap-2 overflow-x-auto px-4 pb-3 md:mx-0 md:flex-wrap md:px-0">
         {tabs.map((tab) => {
           const selected = tab.id === active.id;
           return (

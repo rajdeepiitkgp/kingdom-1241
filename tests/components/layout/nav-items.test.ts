@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { activeChildHref, isActivePath, NAV_ITEMS } from "@/components/layout/nav-items";
+import { menuGroups } from "@/components/layout/NavMenu";
 
 describe("isActivePath", () => {
   it("matches home only exactly", () => {
@@ -35,6 +36,25 @@ describe("activeChildHref", () => {
       if (!item.children) continue;
       expect(new Set(item.children.map((c) => c.href)).size).toBe(item.children.length);
       for (const child of item.children) expect(isActivePath(child.href, item.href), child.href).toBe(!child.shortcut);
+    }
+  });
+});
+
+describe("menuGroups", () => {
+  const entry = (label: string, group?: string) => ({ href: `/en/${label}`, section: `/${label}`, label, hint: "", group });
+  it("cuts the entries into runs that share a heading", () => {
+    expect(menuGroups([entry("a", "One"), entry("b", "One"), entry("c", "Two")]).map((group) => [group.heading, group.entries.map((e) => e.label)])).toEqual([
+      ["One", ["a", "b"]],
+      ["Two", ["c"]],
+    ]);
+    expect(menuGroups([entry("a"), entry("b")])).toHaveLength(1);
+    expect(menuGroups([])).toEqual([]);
+  });
+  it("lists each heading of a dropdown once: its pages stand together", () => {
+    for (const item of NAV_ITEMS) {
+      if (!item.children) continue;
+      const headings = menuGroups(item.children.map((child) => entry(child.href, child.group))).map((group) => group.heading);
+      expect(new Set(headings).size, item.href).toBe(headings.length);
     }
   });
 });

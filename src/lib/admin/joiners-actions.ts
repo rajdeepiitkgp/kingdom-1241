@@ -5,6 +5,8 @@ import { revalidatePath } from "next/cache";
 import { adminPath } from "@/lib/auth/paths";
 import { checkAccess, type CurrentUser } from "@/lib/auth/server";
 import { getHeroes } from "@/lib/data";
+import { detachResponses } from "@/lib/joiners/groups";
+import { changeGroups } from "@/lib/joiners/groups-store";
 import { saveNotice } from "@/lib/joiners/notice-store";
 import { joinerMemory, joinerStore } from "@/lib/joiners/store";
 import { CLOSED_SURVEY, parseSurveyForm, withPlanSettings } from "@/lib/joiners/survey";
@@ -33,6 +35,15 @@ async function record(actor: CurrentUser, action: string, rowId: string | null, 
 }
 
 const problem = (error: unknown): { message: string } => ({ message: error instanceof Error ? error.message : String((error as { message?: string })?.message ?? error) });
+
+/** A removed answer's player stays in their battle group as a name added by hand. Never fails the removal. */
+async function keepInGroups(planId: string, ids: ReadonlySet<string> | null, log: Awaited<ReturnType<typeof actionLogger>>): Promise<void> {
+  try {
+    await changeGroups(planId, (plan) => detachResponses(plan, ids));
+  } catch (error) {
+    log.warn("Could not update the battle groups after removing answers", { plan: planId, error: problem(error).message });
+  }
+}
 
 function changed(formData: FormData) {
   revalidatePath(adminPath(localeField(formData), "/joiners"));
@@ -82,6 +93,7 @@ export async function removeJoinerAnswer(_previous: ActionState, formData: FormD
     const existing = await store.get(id);
     if (existing) {
       await store.remove(id);
+      await keepInGroups(existing.planId, new Set([id]), log);
       await record(access.user, "joiners.answer_remove", id, { plan: existing.planId });
       log.info("Joiner survey answer removed", { plan: existing.planId });
     }
@@ -104,6 +116,7 @@ export async function removeAllJoinerAnswers(_previous: ActionState, formData: F
   if (formData.get("plan") !== battle.planId) return OTHER_PLAN;
   try {
     const removed = await store.removeAll(battle.planId);
+    await keepInGroups(battle.planId, null, log);
     await record(access.user, "joiners.answer_remove_all", null, { plan: battle.planId, removed });
     log.info("Joiner survey emptied", { plan: battle.planId, removed });
     changed(formData);

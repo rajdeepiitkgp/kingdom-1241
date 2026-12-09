@@ -14,6 +14,7 @@ import { AdminSection, EmptyRow } from "@/components/admin/ui";
 import { SectionTitle } from "@/components/ui/SectionTitle";
 import { getJoinersAdmin } from "@/lib/admin/joiners-data";
 import { introSourceFor, parseEditLang, pendingNote } from "@/lib/admin/translation";
+import { marchText, troopsText } from "@/lib/joiners/groups";
 import { adminPath } from "@/lib/auth/paths";
 import { hasRole } from "@/lib/auth/roles";
 import { requireEditor } from "@/lib/auth/server";
@@ -82,6 +83,8 @@ async function Joiners({ locale, searchParams }: { locale: string; searchParams:
     troops: response.troops,
     heroes: response.heroes,
     autoHelp: response.autoHelp,
+    march: response.marchCapacity ? marchText(response.marchCapacity, response.marchBuff) : null,
+    rally: response.rallyCapacity ? troopsText(response.rallyCapacity) : null,
     note: response.note,
   }));
 
@@ -147,6 +150,16 @@ async function Joiners({ locale, searchParams }: { locale: string; searchParams:
           />
         </AdminSection>
       )}
+
+      <section className="card flex flex-wrap items-center justify-between gap-3 p-5" data-tour="joiners-admin-groups">
+        <div className="min-w-0">
+          <h2 className="text-lg font-extrabold text-ink">Battle groups</h2>
+          <p className="mt-1 text-sm text-ink-muted">Sort the players into rallies and garrisons, add the ones who only answered in the game chat, and publish the groups to the players.</p>
+        </div>
+        <Link href={adminPath(locale, "/joiners/groups")} className="btn-primary btn-sm">
+          Open the groups
+        </Link>
+      </section>
 
       <AdminSection title="Survey settings" tour="joiners-admin-settings">
         <SurveySettingsForm

@@ -9,8 +9,8 @@ const BAR_COLORS: Record<TroopType, string> = {
   archers: "bg-emerald-400",
 };
 
-/** Legend pills tinted with their troop colour so they stand out from the card in both themes. */
-const PILL_COLORS: Record<TroopType, string> = {
+/** Pills tinted with their troop colour (infantry blue, cavalry amber, archers green) so they stand out from the card in both themes; the battle groups use the same. */
+export const TROOP_PILL: Record<TroopType, string> = {
   infantry: "bg-sky-400/15 ring-sky-400/50 dark:bg-sky-400/20",
   cavalry: "bg-amber-400/15 ring-amber-400/50 dark:bg-amber-400/20",
   archers: "bg-emerald-400/15 ring-emerald-400/50 dark:bg-emerald-400/20",
@@ -34,7 +34,7 @@ export function TroopRatioBar({ ratio, labels }: { ratio: Record<TroopType, numb
             key={type}
             className={clsx(
               "flex min-w-0 items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs ring-1",
-              PILL_COLORS[type],
+              TROOP_PILL[type],
               ratio[type] === 0 && "opacity-60",
             )}
           >

@@ -14,9 +14,10 @@ import { type GovernorProfile, signGovernor, verifyGovernor } from "@/lib/retro/
 import { lookupGovernor as fetchGovernor, mightPulseConfigured } from "@/lib/retro/mightpulse";
 import { HOUR } from "@/lib/time";
 import { FIELD, type JoinerErrors, parseJoinerForm } from "./form";
+import { readGroups } from "./groups-store";
 import { joinerAccess, type Survey, surveyOf, takesAnswers } from "./state";
 import { type JoinerStore, joinerStore, type StoredResponse } from "./store";
-import { cantPlay, type HeroAnswers, hoursIn, MAX_RESPONSES_PER_PLAN, type Troops } from "./survey";
+import { cantPlay, type HeroAnswers, hoursIn, type MarchBuff, MAX_RESPONSES_PER_PLAN, type Troops } from "./survey";
 
 /**
  * Server Actions of the joiner survey page. All are reachable by a direct
@@ -48,6 +49,9 @@ export interface MyAnswer {
   troops: Troops;
   heroes: HeroAnswers;
   autoHelp: boolean;
+  marchCapacity: number | null;
+  marchBuff: MarchBuff;
+  rallyCapacity: number | null;
   note: string;
 }
 
@@ -94,6 +98,9 @@ function mineOf(rows: readonly StoredResponse[], survey: Survey): MyAnswer[] {
     troops: row.troops,
     heroes: row.heroes.filter((id) => asked.includes(id)),
     autoHelp: row.autoHelp,
+    marchCapacity: row.marchCapacity,
+    marchBuff: row.marchBuff,
+    rallyCapacity: row.rallyCapacity,
     note: row.note,
   }));
 }
@@ -129,6 +136,26 @@ export async function lookupJoinerGovernor(rawId: string): Promise<LookupState> 
     return { status: "unknown" };
   }
   return { status: "found", name: result.profile.name, allianceTag: result.profile.allianceTag, token: signGovernor(result.profile, tokenScope(planId), now, kvkSessionSecret()) };
+}
+
+/**
+ * Where this browser's survey answers sit in the published groups, as `<group id>:<position>`, so the page can mark
+ * them without the list carrying an id of an answer. Never throws: on any problem nothing is marked.
+ */
+export async function myGroupPlaces(deviceKey: string): Promise<string[]> {
+  if (!isDeviceKey(deviceKey)) return [];
+  try {
+    const access = await joinerAccess();
+    const store = joinerStore();
+    if (!access.battle || !access.unlocked || !store) return [];
+    const groups = await readGroups(access.battle.planId);
+    if (!groups.published) return [];
+    const own = new Set((await store.byDevice(access.battle.planId, deviceHash(deviceKey))).map((row) => row.id));
+    return groups.groups.flatMap((group) => group.members.flatMap((member, index) => (member.responseId && own.has(member.responseId) ? [`${group.id}:${index}`] : [])));
+  } catch (error) {
+    baseLog.warn("Could not read a browser's places in the battle groups", { error: problem(error) });
+    return [];
+  }
 }
 
 /** This browser's answers for the active battle. Never throws: on any problem the page shows the empty form. */
@@ -216,6 +243,9 @@ export async function submitJoinerAnswer(_previous: SubmitState, formData: FormD
       troops: answer.troops,
       heroes: answer.heroes,
       autoHelp: answer.autoHelp,
+      marchCapacity: answer.marchCapacity,
+      marchBuff: answer.marchBuff,
+      rallyCapacity: answer.rallyCapacity,
       note: answer.note,
       locale: answer.locale,
     };

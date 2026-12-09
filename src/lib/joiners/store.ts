@@ -5,7 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseAdminConfigured } from "@/lib/supabase/env";
 import { memoryJoinerStore } from "./memory-store";
 import type { JoinerStore, NewResponse, ResponsePatch, StoredResponse } from "./store-types";
-import { MAX_RESPONSES_PER_PLAN, parseAutoHelp, parseHeroAnswers, parseHours, parseSurveySettings, parseTroops } from "./survey";
+import { MAX_RESPONSES_PER_PLAN, parseAutoHelp, parseMarchBuff, parseMarchCapacity, parseRallyCapacity, parseHeroAnswers, parseHours, parseSurveySettings, parseTroops } from "./survey";
 
 export * from "./store-types";
 
@@ -24,7 +24,7 @@ export function joinerStore(): JoinerStore | null {
 
 export const joinerMemory = (): boolean => process.env.JOINER_STORE === "memory" && !process.env.VERCEL;
 
-/** Every column: a deploy may run ahead of migration 0034, and a list that names `auto_help` would fail until it lands. Server only; nothing of a row leaves it unmapped. */
+/** Every column: a deploy may run ahead of migration 0034 or 0039, and a list that names `auto_help` or `march_capacity` would fail until it lands. Server only; nothing of a row leaves it unmapped. */
 const COLUMNS = "*";
 /** PostgREST and Postgres for "no such column". */
 const columnMissing = (error: { code?: string }): boolean => error.code === "PGRST204" || error.code === "42703";
@@ -47,6 +47,9 @@ export function mapResponseRow(row: Row): StoredResponse {
     troops: parseTroops(row.troops),
     heroes: parseHeroAnswers(row.heroes),
     autoHelp: parseAutoHelp(row.auto_help),
+    marchCapacity: parseMarchCapacity(row.march_capacity),
+    marchBuff: parseMarchBuff(row.march_buff),
+    rallyCapacity: parseRallyCapacity(row.rally_capacity),
     note: text(row.note),
     deviceHash: typeof row.device_hash === "string" && row.device_hash ? row.device_hash : null,
     locale: text(row.locale) || "en",
@@ -67,6 +70,9 @@ function columnsOf(patch: ResponsePatch | NewResponse): Row {
   if (patch.troops !== undefined) columns.troops = patch.troops;
   if (patch.heroes !== undefined) columns.heroes = patch.heroes;
   if (patch.autoHelp !== undefined) columns.auto_help = patch.autoHelp;
+  if (patch.marchCapacity !== undefined) columns.march_capacity = patch.marchCapacity;
+  if (patch.marchBuff !== undefined) columns.march_buff = patch.marchBuff;
+  if (patch.rallyCapacity !== undefined) columns.rally_capacity = patch.rallyCapacity;
   if (patch.note !== undefined) columns.note = patch.note;
   if (patch.locale !== undefined) columns.locale = patch.locale;
   if (patch.deviceHash !== undefined) columns.device_hash = patch.deviceHash;
@@ -111,9 +117,12 @@ function supabaseStore(supabase: SupabaseClient): JoinerStore {
       const columns = columnsOf(row);
       let { data, error } = await supabase.from(TABLE).insert(columns).select(COLUMNS).single();
       if (error && columnMissing(error)) {
-        // Before migration 0034: the answer is stored without the Auto-Help pick rather than refused.
-        const rest = Object.fromEntries(Object.entries(columns).filter(([name]) => name !== "auto_help"));
-        ({ data, error } = await supabase.from(TABLE).insert(rest).select(COLUMNS).single());
+        // Before migration 0039 (or 0034): the answer is stored without the newer questions' columns rather than refused, the newest left out first.
+        for (const missing of [["march_capacity", "march_buff", "rally_capacity"], ["march_capacity", "march_buff", "rally_capacity", "auto_help"]]) {
+          const rest = Object.fromEntries(Object.entries(columns).filter(([name]) => !missing.includes(name)));
+          ({ data, error } = await supabase.from(TABLE).insert(rest).select(COLUMNS).single());
+          if (!error || !columnMissing(error)) break;
+        }
       }
       if (error) {
         if (error.code === "23505") return "duplicate";

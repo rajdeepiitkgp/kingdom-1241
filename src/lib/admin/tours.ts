@@ -18,6 +18,7 @@ export type AdminPage =
   | "ministry"
   | "joiners"
   | "joinersPrint"
+  | "joinerGroups"
   | "leaders"
   | "checklist"
   | "feedback"
@@ -335,7 +336,7 @@ export const ADMIN_TOURS: Record<AdminPage, Tour> = {
   },
   joiners: {
     id: "admin-joiners",
-    version: 1,
+    version: 2,
     steps: [
       step(
         null,
@@ -347,7 +348,9 @@ export const ADMIN_TOURS: Record<AdminPage, Tour> = {
         "The battle",
         "The survey always belongs to the active battle plan. Its hours are the battle's start to its end in one-hour steps, so set the battle's times in the plan first. When another plan becomes active, a fresh survey starts for it and players answer again.",
       ),
+      step("joiners-admin-groups", "Battle groups", "Opens the page where you sort the players into rallies and garrisons and publish the groups to the players. Use it once enough answers are in."),
       step("joiners-admin-open", "Open the survey", "Tick it and save, then tell players in Discord. Players need the battle plan's password, nothing else. It closes by itself when the battle ends; untick it to close it earlier. The answers stay either way."),
+      step("joiners-admin-deadline", "Answers until", "A deadline for the answers, in UTC, like the ministry sign-ups have. After it the survey takes no more, so you plan the battle groups from a list that no longer changes. Players see it with a countdown in their own time. Empty means open until the battle ends."),
       step(
         "joiners-admin-heroes",
         "The joiner heroes",
@@ -436,6 +439,87 @@ export const ADMIN_TOURS: Record<AdminPage, Tour> = {
         "Newer and Older move through the pages; Per page shows 5, 15 or 25 answers at a time. The summary above always counts every answer.",
       ),
       step("results-delete", "Delete all", "Removes every answer now instead of waiting for the retention period. Export first: it can't be undone."),
+    ],
+  },
+  joinerGroups: {
+    id: "admin-joiner-groups",
+    version: 2,
+    steps: [
+      step("groups-admin-tabs", "Four tabs", "The page is split in four: the groups and their players, the leaders and new groups, automatic placing, and placing by hand. This guide explains the tab that is open; open it again on another tab for that one."),
+      step("groups-admin-deadline", "At the survey's deadline", "Once the deadline has passed, the first look at this page places the players once by itself, as a draft. Have the leaders, their order, capacities, ratios and least troop quality ready before. Players see nothing until you publish."),
+      step(
+        "groups-admin-list",
+        "The groups",
+        "Every rally and garrison of this battle with its players, in the order players see them. The arrows move a group up or down. Edit or remove opens a group's name, kind and note. A gold name was added by hand; the others come from the joiner survey.",
+      ),
+      step(
+        "groups-admin-publish",
+        "Publish to players",
+        "Until you publish, only the council sees the groups. Once published, players with the battle plan unlocked see them under KvK → Battle groups, names and alliance tags only, and every later change shows to them at once. Hide from players takes them away again. Copy for game chat copies the groups as text, one line per group.",
+      ),
+      step("groups-admin-exact", "Exact numbers", "Normally a player's numbers are rounded down to whole thousands. Tick this and save, and each player sends all their deployment capacity allows, to the troop, so no march is left partly unused. It applies the next time you press Work out the numbers or place players automatically."),
+      step("groups-admin-teams", "Places per battle alliance", "How many places the groups of [KvK] and of [TMP] hold, so you see while planning whether one of the two is left short of players. A player who is in two groups counts in both."),
+      step(
+        "groups-admin-new",
+        "Add a group",
+        "One group per rally and per garrison. Say what it is (rally or garrison), where (castle or turret) and which battle alliance plays it, and name it after its leader. The note is one short line, shown as written. The troop ratio is what the whole group should add up to, in percent; players see all of it on the card.",
+      ),
+      step(
+        "groups-admin-hours",
+        "Who can play when",
+        "Per hour of the battle, how many of the group's players can play it by their survey answer, and how many reserves after the plus sign. The weakest hour is red. A name added by hand counts for every hour, since the survey knows nothing of it.",
+      ),
+      step(
+        "groups-admin-auto",
+        "Place players automatically",
+        "Fills every group that says how many troops it holds, top of the list first, with the biggest marches, so each needs few joiners. A player gets one regular group and is a reserve in up to two more, unless you change it. At most 12 regulars per group (the game takes 15 with the leader). Players already placed stay.",
+      ),
+      step("groups-admin-skip", "Leave out", "Tick the survey players who lead a rally themselves: automatic placing never puts them into a group. You can still place them by hand. The ticks are saved when you press the button."),
+      step("groups-admin-leaders", "A group for each rally leader", "Makes one group for every rally on the battle plan's rally-leader page that has none yet, named after its leader: defenders get a garrison, everyone else a rally. Players never see the leader page itself."),
+      step("groups-admin-heroes", "Joiner heroes", "The game counts the first hero of a rally's four best joiners. Pick up to four heroes for an attack and for a defence; the same hero twice is fine. In every group one regular player per hero is then told to put it first. A hero the survey asks about goes to a player who ticked it."),
+      step("groups-admin-own-heroes", "A group's own heroes", "The joiner heroes on the Leaders tab go for every group. Fill these in when one group should bring others: the top rallies the rare defence heroes, the rest a line-up they can fill. A line left empty follows the battle's."),
+      step("groups-admin-hold", "A rally that then defends", "When a rally succeeds its players often stay to defend. Give the rally a second ratio here: Work out the numbers then gives everyone two sets of troops, one for the attack and one for the defence, for the same capacity. Players see both."),
+      step("groups-admin-governor", "A leader by Governor ID", "Adding a leader yourself? Type their Governor ID: the name and alliance are filled in from MightPulse. If they answered the survey, the group is tied to that answer, takes its capacity where you typed none, and the leader is never placed in it. The ID isn't kept."),
+      step("groups-admin-survey-leaders", "Who leads a rally", "Players who ticked that they can lead typed their rally's capacity. Tick who really leads in this battle and save: each gets a rally with that capacity, biggest first. Unticked players stay joiners. A leader never joins their own rally, but may join others."),
+      step("groups-admin-place", "Put players into a group", "Pick the group, then tick players, type names, or both, and press the button. A player can be in several groups, for example a rally early and the garrison later; within one group they are listed once."),
+      step(
+        "groups-admin-place-filter",
+        "Find the right players",
+        "Narrows the survey's players by what they have. Pick Infantry, T11 and TG8 and only players with T11 infantry at TG8 stay. Tick all shown ticks the whole list, and a tick stays when you change the filter. Untick the box to see players who are in a group already.",
+      ),
+      step("groups-admin-place-survey", "From the joiner survey", "Every player who answered that they can play, with all three troop types and their hours, so you can see what each has best. Players who can't play are never listed."),
+      step("groups-admin-place-hand", "Add by hand", "For players who only answered in the game chat. One name per line; write the alliance in square brackets in front, exactly as in the game, if you want it shown. Nothing is checked, so type the names as players know them."),
+      step(
+        "groups-admin-place-send",
+        "What these players send",
+        "Leave it empty when everyone sends the group's ratio. Fill it in when these players should send what they have best: 0, 0 and 100 for strong archers. It shows next to each of their names. Percentages say nothing about how many troops: for numbers, see the next steps.",
+      ),
+      step(
+        "groups-admin-place-only",
+        "Troop types and reserves",
+        "Say when these players should send only some troop types, such as only infantry from a player with T11 TG8 infantry: Work out the numbers keeps to it. Tick the reserve box and they are placed as reserves, who step in when someone is missing and get no numbers.",
+      ),
+      step(
+        "groups-admin-minimum",
+        "Only the best troops",
+        "Optional, for the top rallies: pick T11 and TG8 and automatic placing puts in only players who have such troops of a type the ratio asks for, and Work out the numbers gives each of them only those types. Left on Any, a group takes the best players there are, top of the list first.",
+      ),
+      step(
+        "groups-admin-numbers",
+        "Numbers, not only percentages",
+        "A ratio alone doesn't settle the total. Type how many troops the rally holds, the most one joiner sends, and the leader's deployment capacity with the +20% tick: the leader's troops are then filled in at the ratio, and you can change them. These are for the council; players see their own numbers.",
+      ),
+      step(
+        "groups-admin-share",
+        "Work out the numbers",
+        "Fills what the leader's troops leave with as few joiners as possible: the biggest marches first, each sending all they can, never above the limit or their survey capacity, buff included. The best troops of each type go first (Truegold level, then tier), so the whole rally meets the ratio. Numbers typed by hand are replaced.",
+      ),
+      step(
+        "groups-admin-sums",
+        "The totals of a group",
+        "Once players have numbers, the card adds them up per troop type and shows each type's share, what the ratio asks for at that total, and the gap: a green tick when it fits. It also says when the total is above the group's room, when a player is above the limit, and how many players have no numbers yet.",
+      ),
+      step("groups-admin-move", "Change a player's place", "Pick the player in the group you mean and where that place goes: another group, or out of this group. Or leave it where it is and type what the player sends there, as troops or as a ratio; the tick box takes both away again. A survey player taken out of every group is back among those in no group; a name added by hand is gone."),
     ],
   },
   joinersPrint: {
@@ -976,7 +1060,7 @@ export function adminPageFor(pathname: string): AdminPage | null {
   if (section === "feedback") return parts.length === 1 ? "feedback" : parts.length === 2 && id ? "results" : parts.length === 3 && sub === "print" ? "print" : null;
   if (parts.length === 1 && section === "prep") return "prep";
   if (parts.length === 1 && section === "ministry") return "ministry";
-  if (section === "joiners") return parts.length === 1 ? "joiners" : parts.length === 2 && id === "print" ? "joinersPrint" : null;
+  if (section === "joiners") return parts.length === 1 ? "joiners" : parts.length === 2 && id === "print" ? "joinersPrint" : parts.length === 2 && id === "groups" ? "joinerGroups" : null;
   if (parts.length === 1 && section === "rally-sync") return "rallySync";
   if (section === "announcements") return parts.length === 1 ? "announcements" : parts.length === 2 ? "announcement" : null;
   if (section === "kvk-recaps") return parts.length === 1 ? "recaps" : parts.length === 2 ? "recap" : null;

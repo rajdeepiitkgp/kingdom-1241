@@ -55,6 +55,7 @@ The settings are one value in `app_config`, `joiner_survey`: `{ plans: { "<plan 
 | Troops | Per troop type a tier (below T10, T10, T11) and a Truegold level (below TG5, TG5 to TG8) | `troops`, JSON |
 | Heroes | The listed joiner heroes they have at 4 stars or more with the top-right skill at level 5, or "None of these" | `heroes`, a JSON list of hero ids |
 | Alliance Auto-Help | Yes or no: whether they have the game's Alliance Auto-Help, which comes with the Ultra Value Monthly Card and helps allies by itself while the player is online | `auto_help`, true or false; an answer from before the question counts as no |
+| Troops per rally | A number: how many troops they can send when they join one rally (the deployment capacity the game shows). The battle groups never ask a player for more. | `march_capacity`, a whole number; null for an answer from before the question. `march_buff` (0 or 20) is the 12-hour capacity buff the player plans to use |
 | Note | Up to 500 characters | `note` |
 
 Tier and Truegold level are two separate picks, because they are two separate things in the game: a player can have T10 troops at TG8.
@@ -64,6 +65,14 @@ Tier and Truegold level are two separate picks, because they are two separate th
 `battleHours` cuts the battle into one-hour steps from the plan's start to its end (the kingdom's usual 12:00–17:00 UTC while the plan has no times, and at most twelve steps). The obvious way to store a tick would be "hour number 2 of the battle". But the council sometimes moves a battle's start after players have answered, and then "hour 2" would silently mean another time of day.
 
 So an hour is stored as its start in minutes after 00:00 UTC of the battle's day: 12:00 is 720. When the start moves from 12:00 to 13:00, an answer of `[720, 780]` still means 12:00 and 13:00; the first is no longer part of the battle and is left out (`hoursIn`), the second still counts.
+
+### Rally leaders answer in the same form
+
+A leader is a player like any other: they have hours, troops and a deployment capacity, and between their own rallies they join other leaders' rallies. So there is no second form. The survey has one more card, "Rally leader", with a tick ("I can lead a rally"); only with the tick the form asks how many troops their rally holds in the battle. The game adds up many buffs for that number, so the site doesn't try to work it out: the player types the total the game shows (`rally_capacity`, 10,000 to 9,999,999; null without the tick and for "I can't play"; `parseRallyCapacity` in `survey.ts`).
+
+A tick in the survey is an offer, not a decision: some joiners tick it whom the council doesn't want to lead. So the groups page lists these players with a tick box each (*Rally leaders of the survey*, on the Leaders tab), and the council saves who really leads (`confirmLeaders`, pure). The unticked ones are remembered with the groups (`declined`) and stay joiners; a later tick still makes their rally. For each ticked player who has none, `groupsFromSurvey` makes one rally, biggest first: its capacity is the typed rally capacity, and the leader's own troops are suggested from their deployment capacity and buff once the council gives the rally a ratio. The group remembers the leader's answer (`leaderId`), which is what keeps one person from being leader and joiner of the same rally: the automatic placing passes over them for that group, and placing or moving them there by hand is refused (`LEADS_IT`). In every other group they are a joiner like anyone else. The id is never part of what players get (`publicGroups` copies named fields only), and it is dropped when the answer is removed.
+
+A leader the council adds by hand can be tied to their answer too. The group form has an optional field for the leader's Governor ID: on leaving it, `lookupGroupLeader` asks MightPulse for the name and alliance (the same lookup as a ministry entry a moderator adds, and like it it never blocks: without an answer the council types the name) and looks for a survey answer with that ID. On save, `linkLeader` (pure) stores the answer's id on the group and fills what the council left empty from the answer. The Governor ID itself is only used to find the answer and is never stored with the groups.
 
 ### The heroes are the council's list
 
@@ -97,6 +106,105 @@ The Auto-Help question was added while a survey was running, which shows how a q
 
 *Print or save as PDF* opens `/admin/joiners/print`: the same overview tables (one component, `JoinerOverview`, draws them on both pages) and under them every player on one sheet, for the people who plan the rallies but don't sign in to the admin area. `printOrder` sorts the players alliance by alliance, then by name, with players without an alliance last; those who can play come as a table (hours as runs in UTC, each troop type as tier and Truegold level, the heroes ready, the note), those who can't as a short list at the end. Names are on the sheet; Governor IDs only after *Show Governor IDs*. That switch and the paper (light or dark) travel in the URL (`parsePrintView`, `printViewQuery`), and the ID is left out on the server, so a sheet printed without IDs has none in it. The paper classes and the print button are the feedback printout's; the browser's print dialog makes the PDF.
 
+## From answers to groups
+
+The answers tell the council who can play; the next question is who joins whose rally or garrison. That is the **battle groups** page (`/admin/joiners/groups`, linked from the survey's admin page), and it had one requirement that shaped everything: not every player answers on the site. Some only write in the game chat. So a group holds two kinds of players: one that came from a survey answer (it remembers the answer's id) and one a moderator typed by hand (a name, with the alliance in front as `[TAG]` if they like). Whoever is in no group is placed on the day.
+
+A group has a kind (rally or garrison), and two more settings that are independent of it: where it happens (castle or turret, since both rallies and garrisons happen at either) and which battle alliance plays it ([KvK] or [TMP]). Both are optional. It also has a name (usually the leader's), an optional one-line note and its players. The admin page adds up the places per battle alliance (`teamCounts`), because the feedback after the KvK of 5 December 2026 was that players were pulled between the two and one was left short. Moderators add groups one at a time, or press one button that makes a group for every rally on the plan's rally-leader page (`groupsFromLeaders`: defenders get a garrison, everyone else a rally; a second press adds nothing). They tick survey players and type names into one form, change a player's place with a second form, and reorder groups with arrows. There is one form for the whole page per job, never a form per player, so the page stays short with forty groups.
+
+### One small value, written with compare-and-swap
+
+All of a battle's groups are one JSON value in `app_config` (`joiner_groups`, keyed by plan id), not tables. Forty groups with a few hundred names are a few kilobytes, they are always read and shown together, and they need no migration. The cost of one value is that two moderators could overwrite each other, so every change follows the same three steps (`changeGroups` in `groups-store.ts`): read the value with its `updated_at`, apply one pure function from `groups.ts` (`addGroup`, `placeMembers`, `moveMember`, …), and write it back only while `updated_at` is still the one that was read (`writeConfigIf`). The loser of a race is told to reload; nothing is merged and nothing is lost silently. This is the same compare-and-swap the prep days' save uses.
+
+Because every rule is a pure function from the old groups to the new ones, the tests need no database: they build groups, apply changes and compare.
+
+### Rules worth knowing
+
+- **A player may be in several groups, once in each.** A rally early and the garrison later is normal. Placing an answer into a group it is in already keeps its place and only updates what it sends; `moveMember` refuses a move onto a group the player is in. Typed names are taken as they come: two players may share a name.
+- **The name comes from the stored answer, never from the form.** The form posts only the ids of the ticked answers; the action reads those rows and takes name and tag from them.
+- **A removed answer keeps its player.** When a moderator removes a survey answer, the player stays in their group as a name added by hand (`detachResponses`), so a new answer by the same player shows up to be placed again.
+- **Players see nothing until Publish.** After that every change shows to them at once: there is no draft copy, unlike the ministry roster, because groups are a working list that changes until the battle.
+- **Names and tags only.** `publicGroups` builds what the browser gets, and it carries no id of an answer or a player (a test searches the JSON for them).
+
+### Finding the right players, and telling them what to send
+
+A rally is strongest when each joiner sends the troops they have best. So the placing form does two things beyond ticking names.
+
+It **narrows the list** by troop type, tier, Truegold level, hour and name. This is the survey's own `matchesFilter`, run in the browser over the rows already sent: pick Infantry, T11 and TG8 and only players whose infantry is T11 at TG8 stay. Ticks are held in a `Set` in component state and posted as hidden inputs, so a tick survives a changed filter and a moderator can collect players from several searches. "Only players who are in no group yet" (`groupCounts`) is on by default.
+
+It takes an optional **troop ratio**: three whole percentages for infantry, cavalry and archers that add up to 100 (`TroopRatio`, `parseRatioFields`; an empty field next to a number counts as 0, so "archers only" is one number). A group has one for the whole rally or garrison; each place of a player can have its own, given to everyone placed in one go. Players see the group's ratio on its card and their own next to their name.
+
+### From percentages to numbers
+
+A percentage alone doesn't settle a rally: every player's march holds a different number of troops, so "50 % infantry" from a small march and from a large one are different amounts. A group can therefore also carry numbers of the council's: how many troops the whole rally or garrison holds (`capacity`), the leader's own troops in it (`leader`, typed by the council: rally leaders aren't joiners, so the survey knows nothing about them), and the most one joiner sends (`maxEach`, such as 150,000). Each place of a player can then hold numbers (`troops`, a `TroopCount`) instead of, or next to, percentages; where both are set, players are shown the numbers.
+
+*Work out the numbers* runs `shareTroops`, a pure function:
+
+1. What the leader's troops leave of the capacity is filled with as few joiners as possible: a rally with few joiners fills quickly, and the players it doesn't need are free for another rally. Each player has a limit: the smaller of `maxEach` and the deployment capacity they typed in the survey, with the game's capacity buff they said they plan to use added (`marchWithBuff`: only the +20 % that lasts 12 hours is asked, since the 2-hour +10 % and pet skills would leave a player short for the rest of the battle). The players are visited biggest limit first and each sends all they can, until the rally is full; whoever comes after that gets no numbers, and the council makes them a reserve or moves them. Players whose limit nobody knows (a name typed by hand in a group without `maxEach`) share what is left evenly. Every amount is rounded down to whole thousands (`TROOP_STEP`). The council can switch a battle to exact numbers instead (`exact` on the plan's groups, set by `setExact` from the Groups tab): every march is then used to the troop, 163,450 and not 163,000, since players set their formation up beforehand and a rounded number leaves part of each march unused.
+2. The sum of those amounts, plus the leader's troops, is what is really in the rally; `neededTroops` says how many of each type the joiners still have to bring for the whole to meet the ratio (a type the leader alone overfills needs none, and the others share the rest as they lack). Without a leader's troops this is simply the ratio of what is sent; the ratio turns it into a target per troop type (the last type takes what rounding leaves, so the three add up exactly).
+3. Every pair of a player and a troop type gets a quality from the survey (`troopQuality`: the Truegold level first, then the tier: TG8 T11, TG8 T10, TG7 T11, TG7 T10 and so on; a name added by hand is unknown, 0). The pairs are sorted best first, and each in turn takes as much as the player still has room for and the type still needs.
+
+Because the players' room and the types' targets add up to the same total and every pair is visited, nothing is left over: the totals meet the ratio to the troop. A test checks that on 200 random groups. This is a greedy rule, not a search for the best possible placing; it is easy to explain to a council ("the best archers send archers first"), and a moderator can change any player's numbers by hand afterwards.
+
+For numbers typed by hand the site does the sum the council would otherwise do in a spreadsheet: `troopTotals` adds a group's numbers up per type and the card shows the share of each, what the ratio asks for at that total and the gap, and says when the total is above the group's room, a player is above the limit, or players have no numbers yet.
+
+Numbers are written "120,000" in every language (`troopsText`, a regular expression, not `Intl`): a number formatted by the server's and the browser's `Intl` can differ (Arabic digits, for one) and would fail hydration.
+
+
+### Which troop types, and reserves
+
+Two settings sit on a player's place in a group, next to what they send.
+
+- **Allowed troop types** (`only`). The council may want only the infantry of a player whose infantry is T11 at TG8. A place can be held to one or two of the three types; `shareTroops` then gives that player nothing else, and serves the players with the fewest allowed types first, or the others would have taken their type's share already. When the limits make the ratio impossible, players send what fits and the totals table shows the gap: the site never bends a limit the council set.
+- **A little tolerance.** The list of players is volatile, so a troop type may be off the ratio by 2% of the rally (`RATIO_TOLERANCE`). Players held to a type that is already full may send that much more, and the totals table shows a gap inside the tolerance in gold, a larger one in red.
+- **The leader's troops are suggested.** Leaders are not in the survey. The council types the leader's deployment capacity and ticks the +20% buff, and `parseGroupForm` fills the leader's troops at the group's ratio (`suggestedLeader`) when the three fields are empty; typed numbers win.
+- **Reserve** (`reserve`). A reserve steps in when a player of the group is missing. The rally is filled without them, and *Work out the numbers* then tells each reserve what to bring when they step in: as much as the biggest regular player sends, never more than they can, split by the group's ratio over the troop types they may send. Those numbers are left out of the totals, and players see them marked "Reserve".
+
+### A rally that then defends, and the joiner heroes
+
+Two more things a group can say, both optional.
+
+**A defence ratio** (`holdRatio`). When a rally takes its target, its players often stay and defend it, and a defence wants another mix of troops. A rally can carry a second ratio for that. *Work out the numbers* then runs the same sharing twice (`sharesOf`, once per ratio): the capacity and the players are the same, the leader's troops are split anew by the defence ratio, and every player gets a second set of numbers (`hold`). Players see both, the second one labelled "Defence". A defence by other players is simply a garrison group of its own.
+
+**Joiner heroes** (`heroes` on the battle's groups: up to four hero ids for an attack and four for a defence). The game counts the first hero of a rally's four best joiners, so the council names the heroes it wants there, the same one twice for "2 Chenko, 2 Amane". `assignHeroes` (pure) then tells one regular player per wanted hero to put it first (`hero`, and `holdHero` for the defence of a rally that has a defence ratio). Who has a hero? The survey only asks about the heroes the council listed, so a hero it asks about goes only to a player who ticked it, and any other hero is taken as owned by everyone. Players who can play more hours are picked first, reserves never. Every other player of the group, reserves last, then gets a hero of the same line-up in its proportion (two and two of four stays half and half over twelve players): when one of the first players is absent, whoever moves up brings the right hero. A player who can bring none of them gets none, and the page tells such players to put any attack hero first in a rally and any defence hero in a garrison. The card lists the wanted heroes nobody brings (`heroGaps`), and the council can pick a player itself. It runs with *Work out the numbers*, with automatic placing and when the heroes are saved. Players get the hero's name in their language, resolved on the server. The battle's heroes go for every group; a group can name its own for a side (`heroNeeds`, in the group's form), since the rare defence heroes are too few for every rally: the top rallies get those, the others a line-up they can fill, and a side left empty follows the battle's (`heroesWanted`).
+
+### Placing automatically
+
+With twenty groups and a few hundred answers, ticking names is slow, so one button does a first draft that the council corrects by hand (`autoPlace` in `groups.ts`, pure). The rules came from how the battle is played:
+
+- **The order of the list is the priority.** The strongest rally leaders go on top and are filled first, so they get the best troops.
+- **A group must be full in every hour.** Players said in the survey which hours they can play. So a group is not full when its players add up to its capacity, but when, in each hour of the battle, the players who can play that hour could fill what the leader's own troops leave. Each step looks at the hour furthest from full and adds, from the players who can play then, the one with the best troops of the type the group's ratio still lacks most. Ties go to whoever can play more hours, then to whoever is in fewer groups.
+- **Unused players first, and reserves last.** A player joins one rally at a time, so a player without a place is always taken before a second place for someone who has one; the size of the march decides among those. And the run goes over the list twice: every group's regular players, then every group's reserves. Picking a group's reserve right after its regulars made that reserve the best player still free, who was then the next group's regular; in the second round a reserve is someone the regular places left over, as long as there is one.
+- **One main group, and standing by for others.** A player joins one rally at a time, so the run counts a player's regular places and reserve places apart: by default one group as a regular player and two more as a reserve, three groups at most (`AUTO_DEFAULTS`; the form can change both numbers).
+- **Fifteen in a rally or garrison.** The game lets 15 players in, the leader included. So a group is planned for at most 12 regular players (the council can pick 8 to 14) and never holds more than 14 joiners with its reserves (`GROUP_JOINERS`).
+- **As few joiners as possible.** Among the players who can play the hour in question, the one who can send the most troops is taken first (marches within the same 10,000 count as equal, and then the better troops decide). Fewer joiners per rally means more rallies.
+- **Only the best, where the council says so.** A group may carry a least tier and Truegold level (`minTier`, `minTg`: "T11 and TG8" for the top rally). Then only players who have such troops of a type the ratio asks for are placed in it, each held to the types that meet it (`meetingTypes` fills the place's `only`), and `shareTroops` gives them nothing else. Without one, a group simply takes the best players there are, top of the list first.
+- **Reserves.** After the regular players, each group gets one more (the council can pick up to 5) for the hours it is weakest in. One extra player also fills the room a leader's 2-hour pet buff adds.
+- **Some joiners lead a rally themselves.** They answer the survey like everyone, so the form has a "Leave out" list, stored with the groups (`skip`); placing by hand still takes them.
+- **Battle alliances are ignored.** Leaders move between [KvK] and [TMP], and their joiners move with them.
+
+Players already in a group keep their place (a "fresh start" tick takes the survey's players out first; names typed by hand stay). A group that doesn't say how many troops it holds is left alone, since nothing says when it is full. Afterwards the action works the numbers of every group out, and each card shows how many of its players can play each hour (`hourCover`), the weakest hour in red.
+
+This is a greedy method: it never goes back on a choice, so it is not the best possible placing, only a good and predictable one. That is on purpose. The council reads the result and moves people, and a method they can follow ("top group first, weakest hour first, best troops first") is worth more to them than a better one they can't.
+
+### A deadline for the answers
+
+Planning from a list that still changes is hard, so the survey may have a deadline (`deadline` in its settings, typed in UTC on the admin page). Players see it on the survey with a countdown in their own time (`SurveyDeadline`, a Client Component that shows UTC until it is hydrated), and `takesAnswers` refuses an answer once it has passed (`beforeDeadline`). Without one the survey stays open until the battle ends, as before.
+
+### Placed once at the deadline, published by hand
+
+This follows the ministry's roster. Once the survey's deadline has passed, the list of players no longer changes, so the first look at the groups page after it places the players once by itself (`deadlineRun`, pure; called by the page's loader through the same compare-and-swap as every change), with the default numbers, and works the numbers out. The result is a draft: nothing is published by it, and the council corrects it and presses Publish when the list is right. The run marks the battle (`autoAt`) and never happens twice. Three cases are marked as done without moving anyone: groups that are already published (players would see them change), no group that says how many troops it holds (there is nothing to fill), and no player. The council's own *Place players automatically* button works before and after, so the groups can be prepared while answers still come in or after the deadline.
+
+### Four tabs
+
+The page had grown long, so it is split with the same tab bar as the KvK status page (`StatusTabs`: the open tab is the address's hash, and the closed ones stay in the HTML, hidden): Groups (the list, its cards and Publish), Leaders (who leads, and adding groups), Place automatically, and Place by hand. A form's message appears on its own tab, and the page guide explains the tab that is open, since a tour leaves out steps whose part isn't drawn.
+
+### The players' view
+
+Published groups have a page of their own, `/kvk/groups`, behind the same cookie (`GroupsGate`, then the client `BattleGroups`): on the survey page they made it long, so that page only carries one line with a button while groups are out. The page has two parts. "Where do I go?" answers for one player (`playerPlaces`, pure): the accounts this browser answered for and, from two typed letters on (`FIND_MIN`), everyone whose tag and name contain them, one card per player with every group they are in, the troops for the attack and for the defence, and the hero to put first, drawn with its portrait (`PublicHero`: the name in the visitor's language and the picture, never an id). Under it every group: One card per group, two dropdowns (one group; rallies or garrisons), a filter that runs in the browser (`matchesGroupFilter`: part of a name, a tag or the group's name), the players per alliance (`allianceCounts`), and the accounts this browser answered for marked "You". With more than six groups (`OPEN_GROUPS_MAX`) the cards start closed and a tap opens one, so twenty rallies stay one screen; a card with the visitor's own account, and whatever a search shows, is open. The marking is the one part that needs the server: the list has no ids, so the page sends its device key to `myGroupPlaces`, which answers with positions (`<group id>:<position>`), not with anything about a player.
+
+The daily prune deletes the groups of a battle 30 days after it, with the answers (`pruneOldGroups`), and the groups of a plan that was deleted.
+
 ## Where to look in the code
 
 - <CodeLink path="src/lib/joiners/survey.ts" />: the hours, the stored values, the settings, `summarise`, `matchesFilter`, the sheet's rows. Pure and unit-tested.
@@ -105,10 +213,13 @@ The Auto-Help question was added while a survey was running, which shows how a q
 - <CodeLink path="src/lib/joiners/state.ts" />: the active battle, the cookie check, `takesAnswers`.
 - <CodeLink path="src/lib/joiners/store.ts" /> and <CodeLink path="src/lib/joiners/memory-store.ts" />: the table, or an in-memory stand-in for local review and the browser tests.
 - <CodeLink path="src/components/joiners/JoinerSurvey.tsx" />: the form.
+- <CodeLink path="src/lib/joiners/groups.ts" />: the battle groups' rules, pure and unit-tested; <CodeLink path="src/lib/joiners/groups-store.ts" /> reads and writes the one value.
+- <CodeLink path="src/lib/admin/joiner-groups-actions.ts" /> and <CodeLink path="src/components/admin/JoinerGroupsAdmin.tsx" />: the moderators' groups page; <CodeLink path="src/components/joiners/GroupsGate.tsx" /> and <CodeLink path="src/components/joiners/BattleGroups.tsx" />: what players see.
 - <CodeLink path="src/lib/admin/joiners-actions.ts" /> and <CodeLink path="src/components/admin/JoinersAdmin.tsx" />: the council's side.
 - <CodeLink path="supabase/migrations/0032_joiner_survey.sql" />: the table.
 - <CodeLink path="supabase/migrations/0033_joiner_notices.sql" />: the translated copy of the council's note.
 - <CodeLink path="supabase/migrations/0034_joiner_auto_help.sql" />: the column of the Alliance Auto-Help question.
+- <CodeLink path="supabase/migrations/0039_joiner_march_capacity.sql" />: the columns of the troops-per-rally and the rally-capacity questions.
 
 <TryIt>
 1. Open <CodeLink path="tests/lib/joiners/survey.test.ts" /> and find the test "an answer keeps meaning the same clock time when the battle's start moves". Work out by hand what `hoursIn([720, 780], …)` returns for a battle from 13:00 to 18:00.

@@ -9,7 +9,8 @@ import { format, type Dictionary } from "@/lib/i18n/dictionary";
 import { emphasisParts } from "@/lib/i18n/emphasis";
 import { lookupJoinerGovernor, myJoinerAnswers, submitJoinerAnswer, type LookupState, type MyAnswer, type SubmitState } from "@/lib/joiners/actions";
 import { FIELD, type JoinerErrorCode, troopError } from "@/lib/joiners/form";
-import { type BattleHours, hourRuns, type HourSlot, NOTE_MAX, slotLabel, TG_LEVELS, type TgLevel, type Tier, TIERS, TROOP_TYPES } from "@/lib/joiners/survey";
+import { troopsText } from "@/lib/joiners/groups";
+import { type BattleHours, hourRuns, type HourSlot, MARCH_BUFFS, marchWithBuff, NOTE_MAX, slotLabel, TG_LEVELS, type TgLevel, type Tier, TIERS, TROOP_TYPES } from "@/lib/joiners/survey";
 import { GAME_NAME_MAX } from "@/lib/retro/config";
 import { isGovernorId, NO_ALLIANCE, normalizeGovernorId } from "@/lib/retro/form";
 import { formatLocalTime, MINUTE } from "@/lib/time";
@@ -196,6 +197,23 @@ function MineRow({ row, hours, heroes, dict }: Common & { row: MyAnswer }) {
             <dd className="font-extrabold wrap-break-word text-ink">{dict[row.autoHelp ? "joiners.autoHelp.yes" : "joiners.autoHelp.no"]}</dd>
           </div>
         )}
+        {!row.away && row.rallyCapacity !== null && (
+          <div className="min-w-0 sm:col-span-2">
+            <dt className="font-bold text-ink-faint">{dict["joiners.lead.mine"]}</dt>
+            <dd className="font-extrabold text-ink tabular" dir="ltr">
+              {troopsText(row.rallyCapacity)}
+            </dd>
+          </div>
+        )}
+        {!row.away && row.marchCapacity !== null && (
+          <div className="min-w-0 sm:col-span-2">
+            <dt className="font-bold text-ink-faint">{dict["joiners.march.title"]}</dt>
+            <dd className="font-extrabold text-ink tabular" dir="ltr">
+              {troopsText(row.marchCapacity)}
+              {row.marchBuff > 0 && ` +${row.marchBuff}% = ${troopsText(marchWithBuff(row.marchCapacity, row.marchBuff) ?? row.marchCapacity)}`}
+            </dd>
+          </div>
+        )}
         {row.note && (
           <div className="min-w-0 sm:col-span-2">
             <dt className="font-bold text-ink-faint">{dict["joiners.note.title"]}</dt>
@@ -243,10 +261,10 @@ function SurveyForm({
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
-    // An answer that still lacks its hours, heroes or Auto-Help pick goes straight to the server's messages: the question comes with a whole answer.
+    // An answer that still lacks its hours, heroes, Auto-Help pick or troops per rally goes straight to the server's messages: the question comes with a whole answer.
     const troopsPicked = TROOP_TYPES.every((type) => data.get(FIELD.tier(type)) !== null && data.get(FIELD.tg(type)) !== null);
     const heroesAnswered = heroes.length === 0 || data.get(FIELD.noHeroes) === "on" || data.getAll(FIELD.heroes).length > 0;
-    const whole = data.get(FIELD.away) === "on" || (data.getAll(FIELD.hours).length > 0 && troopsPicked && heroesAnswered && data.get(FIELD.autoHelp) !== null);
+    const whole = data.get(FIELD.away) === "on" || (data.getAll(FIELD.hours).length > 0 && troopsPicked && heroesAnswered && data.get(FIELD.autoHelp) !== null && String(data.get(FIELD.march) ?? "").trim() !== "" && (data.get(FIELD.lead) !== "on" || String(data.get(FIELD.rally) ?? "").trim() !== ""));
     if (armed || !whole) return send(data);
     const element = dialog.current;
     if (element && typeof element.showModal === "function") {
@@ -271,7 +289,8 @@ function SurveyForm({
   const touch = (...keys: string[]) => setTouched((previous) => (keys.every((key) => previous.has(key)) ? previous : new Set([...previous, ...keys])));
   const touchField = (event: React.FormEvent<HTMLFormElement>) => {
     const name = (event.target as { name?: string }).name ?? "";
-    if (name === FIELD.away) touch(FIELD.hours, FIELD.heroes, FIELD.autoHelp, ...TROOP_TYPES.map(troopError));
+    if (name === FIELD.away) touch(FIELD.hours, FIELD.heroes, FIELD.autoHelp, FIELD.march, FIELD.rally, ...TROOP_TYPES.map(troopError));
+    else if (name === FIELD.lead) touch(FIELD.rally);
     else if (name === FIELD.noHeroes) touch(FIELD.heroes);
     else if (name.startsWith("tier.") || name.startsWith("tg.")) touch(troopError(name.slice(name.indexOf(".") + 1) as TroopType));
     else if (name) touch(name);
@@ -323,6 +342,7 @@ function SurveyForm({
   const whole = hours.slots.length > 0 && hours.slots.every((slot) => picked.has(slot.start));
   // "I can't play in this battle": the hours, troops and heroes aren't asked then.
   const [away, setAway] = useState(false);
+  const [lead, setLead] = useState(false);
   // The heroes are held here too: "None of these" and a hero can't both be ticked.
   const [ready, setReady] = useState<ReadonlySet<string>>(() => new Set());
   const [noHeroes, setNoHeroes] = useState(false);
@@ -706,6 +726,90 @@ function SurveyForm({
             <p className="text-xs font-bold text-danger" role="alert">
               {dict["joiners.error.autoHelp"]}
             </p>
+          )}
+        </section>
+      )}
+
+      {!away && (
+        <section className={clsx("card space-y-3 p-5", errors[FIELD.march] && "border-2 border-danger")} data-tour="joiners-march">
+          <div>
+            <h2 className="text-lg font-extrabold text-ink">{dict["joiners.march.title"]}</h2>
+            <p className="mt-1 text-sm font-semibold text-ink-muted">
+              {emphasisParts(dict["joiners.march.hint"]).map((part, index) =>
+                part.strong ? (
+                  <strong key={index} className="font-black text-gold-strong">
+                    {part.text}
+                  </strong>
+                ) : (
+                  part.text
+                ),
+              )}
+            </p>
+          </div>
+          {/* Text with a numeric keypad: "150,000" and "150 000" are fine, and no `required`, so a missing number gets the card's message. */}
+          <input
+            name={FIELD.march}
+            type="text"
+            inputMode="numeric"
+            autoComplete="off"
+            maxLength={11}
+            placeholder="150000"
+            aria-label={dict["joiners.march.label"]}
+            aria-invalid={errors[FIELD.march] ? true : undefined}
+            className="input max-w-60 tabular"
+            dir="ltr"
+          />
+          {errors[FIELD.march] && (
+            <p className="text-xs font-bold text-danger" role="alert">
+              {dict["joiners.error.march"]}
+            </p>
+          )}
+          <div className="border-t border-line pt-3">
+            <h3 className="text-sm font-extrabold text-ink">{dict["joiners.march.buff.title"]}</h3>
+            <p className="mt-1 text-sm font-semibold text-ink-muted">{dict["joiners.march.buff.hint"]}</p>
+            <div className="mt-2 grid grid-cols-2 gap-2" role="radiogroup" aria-label={dict["joiners.march.buff.title"]}>
+              {MARCH_BUFFS.map((buff) => (
+                <label key={buff} className={PILL} data-march-buff={buff}>
+                  <input type="radio" name={FIELD.marchBuff} value={buff} defaultChecked={buff === 0} className="sr-only" />
+                  <span className="wrap-break-word">{dict[buff === 0 ? "joiners.march.buff.none" : "joiners.march.buff.yes"]}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {!away && (
+        <section className={clsx("card space-y-3 p-5", errors[FIELD.rally] && "border-2 border-danger")} data-tour="joiners-lead">
+          <div>
+            <h2 className="text-lg font-extrabold text-ink">{dict["joiners.lead.title"]}</h2>
+            <p className="mt-1 text-sm font-semibold text-ink-muted">{dict["joiners.lead.hint"]}</p>
+          </div>
+          <label className={clsx(PILL_BASE, "justify-start gap-3 px-4 py-3 text-start")}>
+            <input type="checkbox" name={FIELD.lead} className="size-5 shrink-0 accent-(--primary)" checked={lead} onChange={(event) => setLead(event.target.checked)} />
+            <span className="min-w-0 wrap-break-word">{dict["joiners.lead.tick"]}</span>
+          </label>
+          {lead && (
+            <div className="space-y-2">
+              <p className="text-sm font-semibold text-ink-muted">{dict["joiners.lead.capacity"]}</p>
+              <input
+                name={FIELD.rally}
+                type="text"
+                inputMode="numeric"
+                autoComplete="off"
+                maxLength={11}
+                placeholder="1400000"
+                aria-label={dict["joiners.lead.label"]}
+                aria-invalid={errors[FIELD.rally] ? true : undefined}
+                className="input max-w-60 tabular"
+                dir="ltr"
+              />
+              {errors[FIELD.rally] && (
+                <p className="text-xs font-bold text-danger" role="alert">
+                  {dict["joiners.error.rally"]}
+                </p>
+              )}
+            </div>
           )}
         </section>
       )}

@@ -3,7 +3,7 @@ import type { TroopType } from "@/lib/data/types";
 import { isLocaleCode } from "@/lib/i18n/languages";
 import { GAME_NAME_MAX } from "@/lib/retro/config";
 import { isGovernorId, NO_ALLIANCE, normalizeGovernorId } from "@/lib/retro/form";
-import { type HeroAnswers, type HourSlot, isTgLevel, isTier, NO_TROOPS, NOTE_MAX, type TgLevel, type Tier, TROOP_TYPES, type Troops } from "./survey";
+import { type HeroAnswers, type HourSlot, isTgLevel, isTier, NO_TROOPS, NOTE_MAX, type TgLevel, type Tier, TROOP_TYPES, type Troops, type MarchBuff, parseMarchBuff, typedMarchCapacity, typedRallyCapacity } from "./survey";
 
 /**
  * Parsing of a player's survey answer (pure, unit-tested). Errors are codes,
@@ -36,6 +36,13 @@ export const FIELD = {
   noHeroes: "noHeroes",
   /** "yes" or "no": Alliance Auto-Help (the game's Ultra Value Monthly Card). */
   autoHelp: "autoHelp",
+  /** How many troops the player can send in one rally, typed with or without separators. */
+  march: "march",
+  /** "0" or "20": the 12-hour deployment capacity buff the player plans to use; nothing posted counts as none. */
+  marchBuff: "marchBuff",
+  /** "I can also lead a rally", and the troops that rally holds. */
+  lead: "lead",
+  rally: "rally",
   note: "note",
 } as const;
 
@@ -52,6 +59,12 @@ export interface JoinerSubmission {
   heroes: HeroAnswers;
   /** false with "I can't play": not asked then. */
   autoHelp: boolean;
+  /** null with "I can't play": not asked then. */
+  marchCapacity: number | null;
+  /** 0 with "I can't play". */
+  marchBuff: MarchBuff;
+  /** Null unless the player ticked that they can lead a rally. */
+  rallyCapacity: number | null;
   note: string;
   locale: string;
 }
@@ -125,10 +138,22 @@ export function parseJoinerForm(fd: FormData, options: ParseJoinerOptions): Join
   const autoHelp = !away && helpRaw === "yes";
   if (!away && helpRaw !== "yes" && helpRaw !== "no") errors[FIELD.autoHelp] = helpRaw ? "invalid" : "required";
 
+  // Asked of everyone who can play: the council's battle groups never ask a player for more troops than this.
+  const march = away ? null : typedMarchCapacity(text(fd, FIELD.march));
+  if (!away && march === null) errors[FIELD.march] = "required";
+  else if (march === "invalid") errors[FIELD.march] = "invalid";
+  const marchCapacity = typeof march === "number" ? march : null;
+  const marchBuff = away ? 0 : parseMarchBuff(text(fd, FIELD.marchBuff));
+  // A rally leader types the troops their rally holds; without the tick nothing is asked or stored.
+  const rally = !away && fd.get(FIELD.lead) === "on" ? typedRallyCapacity(text(fd, FIELD.rally)) : "none";
+  if (rally === null) errors[FIELD.rally] = "required";
+  else if (rally === "invalid") errors[FIELD.rally] = "invalid";
+  const rallyCapacity = typeof rally === "number" ? rally : null;
+
   const note = text(fd, FIELD.note).replace(/\r\n/g, "\n");
   if (note.length > NOTE_MAX) errors[FIELD.note] = "tooLong";
 
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   const locale = text(fd, FIELD.locale);
-  return { ok: true, value: { governorId, gameName, allianceTag, hours, troops, heroes, autoHelp, note, locale: isLocaleCode(locale) ? locale : "en" } };
+  return { ok: true, value: { governorId, gameName, allianceTag, hours, troops, heroes, autoHelp, marchCapacity, marchBuff, rallyCapacity, note, locale: isLocaleCode(locale) ? locale : "en" } };
 }
