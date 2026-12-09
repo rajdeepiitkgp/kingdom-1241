@@ -60,7 +60,7 @@ async function memoryGroups(): Promise<GroupsMap> {
               ...member(0, { troops: { infantry: 100_000, cavalry: 0, archers: 0 }, hold: { infantry: 100_000, cavalry: 0, archers: 0 }, hero: DEMO_HEROES[1] }),
               ...member(1, { troops: { infantry: 0, cavalry: 10_000, archers: 90_000 }, hold: { infantry: 30_000, cavalry: 10_000, archers: 60_000 }, hero: DEMO_HEROES[1], holdHero: DEMO_HEROES[2] }),
               // Everyone carries a hero of the line-up, in its proportion, so the mix holds when one of the first players is absent.
-              byHand("Greta", "NAM", { troops: { infantry: 50_000, cavalry: 50_000, archers: 0 }, hero: DEMO_HEROES[2] }),
+              byHand("Greta", "NAM", { troops: { infantry: 50_000, cavalry: 50_000, archers: 0 }, hold: { infantry: 50_000, cavalry: 30_000, archers: 20_000 }, hero: DEMO_HEROES[2] }),
               // A reserve steps in when someone is missing, and knows what to bring then.
               byHand("Ingrid", "NAM", { reserve: true, troops: { infantry: 50_000, cavalry: 20_000, archers: 30_000 }, hold: { infantry: 60_000, cavalry: 20_000, archers: 20_000 }, hero: DEMO_HEROES[2] }),
             ],

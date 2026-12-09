@@ -671,6 +671,9 @@ describe("a rally that becomes a defence, and the joiner heroes", () => {
     const shown = publicGroups({ ...NO_GROUPS, groups: [made] })[0];
     expect(shown.holdRatio).toEqual(DEFENCE);
     expect(shown.members[0].hold).toEqual(made.members[0].hold);
+    // Without the defence ratio nothing of a defence is shown, even while the numbers are still stored.
+    const attackOnly = publicGroups({ ...NO_GROUPS, groups: [{ ...made, holdRatio: null }] })[0];
+    expect(attackOnly.members.every((entry) => entry.hold === null && entry.holdHero === null)).toBe(true);
   });
 
   it("tells one player per wanted hero to put it first", () => {

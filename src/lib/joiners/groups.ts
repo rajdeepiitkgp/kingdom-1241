@@ -1252,9 +1252,10 @@ export function publicGroups(plan: PlanGroups, mine: ReadonlySet<string> = new S
       troops: member.troops,
       reserve: member.reserve,
       mine: member.responseId !== null && mine.has(member.responseId),
-      hold: member.hold ?? null,
+      // Only a group with a defence ratio has a defence: numbers left from an earlier setting are never shown.
+      hold: group.holdRatio ? (member.hold ?? null) : null,
       hero: member.hero ? heroName(member.hero) : null,
-      holdHero: member.holdHero ? heroName(member.holdHero) : null,
+      holdHero: group.holdRatio && member.holdHero ? heroName(member.holdHero) : null,
     })),
   }));
 }
@@ -1302,8 +1303,6 @@ export function playerPlaces(groups: readonly PublicGroup[], mine: ReadonlySet<s
   return [...found.values()].sort((one, other) => Number(other.mine) - Number(one.mine));
 }
 
-/** With more groups than this, the players' cards start closed (a tap opens one), so twenty rallies stay one screen. */
-export const OPEN_GROUPS_MAX = 6;
 
 /** Players per alliance tag over all groups, most first (then by tag); players without a tag are left out. Tags are case-sensitive. */
 export function allianceCounts(groups: ReadonlyArray<{ members: ReadonlyArray<{ tag: string | null }> }>): Array<{ tag: string; count: number }> {

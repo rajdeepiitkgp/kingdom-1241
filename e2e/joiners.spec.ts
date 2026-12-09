@@ -259,7 +259,13 @@ test("JS-08 a player sees the battle groups the council published, and filters t
   await expect(cards.nth(0).locator("[data-reserve]")).toHaveText(t("joiners.groups.reserve"));
   await expect(groups.locator("[data-legend]")).toContainText(t("joiners.groups.reserveHint"));
   // A rally whose players defend what it takes: a second set of troops, and who puts which hero first, with the portrait.
-  await expect(cards.nth(0).locator("[data-hold]")).toHaveCount(3);
+  await expect(cards.nth(0).locator("[data-hold]")).toHaveCount(4);
+  // A group without a defence ratio shows no defence, and its players' troops aren't headed "Attack".
+  await expect(cards.nth(1).locator("[data-hold]")).toHaveCount(0);
+  // A rally that then defends is a garrison too, and says so next to "Rally"; one that only attacks doesn't.
+  await expect(cards.nth(0).locator("[data-also-garrison]")).toHaveText(t("joiners.groups.garrison"));
+  await expect(cards.nth(1).locator("[data-also-garrison]")).toHaveCount(0);
+  await expect(cards.nth(1)).not.toContainText(t("joiners.groups.attack"));
   // A reserve knows what to bring when they step in.
   await expect(cards.nth(0).locator("li").filter({ hasText: "Ingrid" }).locator("[data-troops]").first()).toContainText("50,000");
   await expect(cards.nth(0).locator("[data-hold]").first()).toContainText("100,000");
@@ -322,11 +328,12 @@ test("JS-08 a player sees the battle groups the council published, and filters t
   await groups.getByLabel(t("joiners.groups.team")).selectOption("tmp");
   await expect(cards).toHaveCount(1);
   await expect(cards.first()).toContainText("Demo rally two");
-  // A tap on a card closes it and opens it again.
-  await cards.first().getByRole("button").click();
+  // The cards start closed: a tap on a card opens it and another closes it again.
   await expect(cards.first().getByText("Dmitri")).toBeHidden();
   await cards.first().getByRole("button").click();
   await expect(cards.first().getByText("Dmitri")).toBeVisible();
+  await cards.first().getByRole("button").click();
+  await expect(cards.first().getByText("Dmitri")).toBeHidden();
   await groups.getByLabel(t("joiners.groups.group"), { exact: true }).selectOption("");
   // How many players each alliance has in the groups (tags are case-sensitive: [NAM] and [Nam] are two).
   await expect(groups).toContainText(t("joiners.groups.byAlliance"));
