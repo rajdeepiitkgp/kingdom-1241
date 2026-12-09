@@ -7,7 +7,7 @@ import Image from "next/image";
 import { useEffect, useState, useTransition } from "react";
 import { format, type Dictionary } from "@/lib/i18n/dictionary";
 import { myGroupPlaces } from "@/lib/joiners/actions";
-import { allianceCounts, type GroupKind, type GroupTeam, isGroupTeam, FIND_MIN, matchesGroupFilter, OPEN_GROUPS_MAX, playerPlaces, type PublicGroup, type PublicHero, type PublicMember, TEAM_TAG, type TroopCount, type TroopRatio, troopsText } from "@/lib/joiners/groups";
+import { allianceCounts, type GroupKind, type GroupTeam, isGroupTeam, FIND_MIN, matchesGroupFilter, playerPlaces, type PublicGroup, type PublicHero, type PublicMember, TEAM_TAG, type TroopCount, type TroopRatio, troopsText } from "@/lib/joiners/groups";
 import { TROOP_TYPES } from "@/lib/joiners/survey";
 import { TROOP_ICONS } from "../kvk/HeroAvatar";
 import { TROOP_PILL } from "../kvk/TroopRatioBar";
@@ -55,15 +55,16 @@ function TroopCells({ ratio, troops, dict }: { ratio: TroopRatio | null; troops:
 }
 
 /**
- * A player's orders in one group, one block per situation: what to send (headed "Attack" when a defence follows)
+ * A player's orders in one group, one block per situation: what to send (headed "Attack" for every player of a
+ * group that has a defence ratio, "Send" in a group that only attacks or only defends, which never shows a defence)
  * and the hero to put first, then the same for the defence of what the rally took. Each block is a heading line
  * (the hero at its end) over the three troop cells. `fallback` is the group's ratio, shown where the player has
  * no numbers of their own ("Where do I go?").
  */
-function Orders({ member, fallback = null, dict, className }: { member: PublicMember; fallback?: TroopRatio | null; dict: Dictionary; className?: string }) {
+function Orders({ member, both, fallback = null, dict, className }: { member: PublicMember; /** The group has a defence after its attack: every player's block is then headed "Attack", whether or not they have defence numbers yet. */ both: boolean; fallback?: TroopRatio | null; dict: Dictionary; className?: string }) {
   const send = member.send ?? fallback;
   const attack = member.troops || send || member.hero;
-  const defence = member.hold || member.holdHero;
+  const defence = both && (member.hold || member.holdHero);
   if (!attack && !defence) return null;
   const heading = "text-[0.6875rem] font-black tracking-wide text-ink-faint uppercase";
   const line = "flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1";
@@ -71,9 +72,9 @@ function Orders({ member, fallback = null, dict, className }: { member: PublicMe
     <span className={clsx("flex min-w-0 flex-col gap-2 text-xs", className)}>
       {attack && (
         <span className="flex min-w-0 flex-col gap-1">
-          {(defence || member.hero) && (
+          {(both || member.hero) && (
             <span className={line}>
-              <span className={heading}>{dict[defence ? "joiners.groups.attack" : "joiners.groups.send"]}</span>
+              <span className={heading}>{dict[both ? "joiners.groups.attack" : "joiners.groups.send"]}</span>
               {member.hero && <HeroTag hero={member.hero} dict={dict} marker="hero" />}
             </span>
           )}
@@ -107,6 +108,13 @@ function GroupChips({ group, dict }: { group: PublicGroup; dict: Dictionary }) {
         <Icon className="size-3.5" aria-hidden />
         {dict[`joiners.groups.${group.kind}`]}
       </span>
+      {/* A rally that then defends its target is a garrison too: the chips say what the numbers below show. */}
+      {group.kind === "rally" && group.holdRatio && (
+        <span className="chip bg-primary-soft text-primary" data-also-garrison>
+          <Shield className="size-3.5" aria-hidden />
+          {dict["joiners.groups.garrison"]}
+        </span>
+      )}
       {group.place && <span className="chip bg-card text-ink">{dict[`joiners.groups.${group.place}`]}</span>}
     </>
   );
@@ -117,7 +125,7 @@ function GroupChips({ group, dict }: { group: PublicGroup; dict: Dictionary }) {
  * go?" answers for one player: the accounts this browser answered the survey for (looked up on the server by the
  * device key; the list carries no ids) and whoever the typed name finds, each with every group they are in, the
  * troops to send and the hero to put first. Under it every group with its players; one group, one kind or the
- * typed name narrows them in the browser, and with many groups the cards start closed, so twenty rallies stay
+ * typed name narrows them in the browser, and the cards start closed (the owner, 9 Dec 2026), so twenty rallies stay
  * one screen.
  */
 export function BattleGroups({ groups, battle, dict }: { groups: PublicGroup[]; battle: string; dict: Dictionary }) {
@@ -141,8 +149,10 @@ export function BattleGroups({ groups, battle, dict }: { groups: PublicGroup[]; 
   const filled = groups.filter((group) => group.members.length > 0);
   const searching = query.trim() !== "";
   const narrowed = searching || only !== "";
+  // Closed until tapped; a search or a picked group opens what it shows. The visitor's own tap wins.
+  const isOpen = (id: string) => toggled[id] ?? narrowed;
   const shown = filled
-    .filter((group) => (!only || group.id === only) && (!kind || group.kind === kind) && (!team || group.team === team))
+    .filter((group) => (!only || group.id === only) && (!kind || group.kind === kind || (kind === "garrison" && group.holdRatio !== null)) && (!team || group.team === team))
     .map((group) => ({ group, members: group.members.map((member, index) => ({ ...member, mine: mine.has(`${group.id}:${index}`) })).filter((member) => matchesGroupFilter(group, member, query)) }))
     .filter(({ members }) => members.length > 0);
   const found = playerPlaces(filled, mine, query);
@@ -204,7 +214,7 @@ export function BattleGroups({ groups, battle, dict }: { groups: PublicGroup[]; 
                             {group.note}
                           </span>
                         )}
-                        <Orders member={member} fallback={group.ratio} dict={dict} className="mt-2" />
+                        <Orders member={member} both={group.holdRatio !== null} fallback={group.ratio} dict={dict} className="mt-2" />
                       </li>
                     ))}
                   </ol>
@@ -277,13 +287,13 @@ export function BattleGroups({ groups, battle, dict }: { groups: PublicGroup[]; 
         {shown.length === 0 ? (
           <p className="rounded-xl bg-card-soft px-4 py-3 text-sm font-semibold text-ink-muted">{dict["joiners.groups.noMatch"]}</p>
         ) : (
-          <ul className="grid grid-cols-1 items-start gap-3 md:grid-cols-2 xl:grid-cols-3">
+          // While every card is closed they share their row's height; an open one would stretch its closed neighbours.
+          <ul className={clsx("grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3", shown.some(({ group }) => isOpen(group.id)) && "items-start")}>
             {shown.map(({ group, members }) => {
-              // Open: few groups, a search or a picked group, or a card with the visitor's own account; the visitor's own tap wins.
-              const open = toggled[group.id] ?? (narrowed || shown.length <= OPEN_GROUPS_MAX || members.some((member) => member.mine));
+              const open = isOpen(group.id);
               return (
-                <li key={group.id} className="min-w-0 overflow-hidden rounded-2xl bg-card-soft ring-1 ring-line" data-group={group.kind}>
-                  <button type="button" className="flex w-full min-w-0 items-start gap-2 p-3 text-start" aria-expanded={open} onClick={() => setToggled((current) => ({ ...current, [group.id]: !open }))}>
+                <li key={group.id} className="flex min-w-0 flex-col overflow-hidden rounded-2xl bg-card-soft ring-1 ring-line" data-group={group.kind}>
+                  <button type="button" className={clsx("flex w-full min-w-0 items-start gap-2 p-3 text-start", !open && "flex-1")} aria-expanded={open} onClick={() => setToggled((current) => ({ ...current, [group.id]: !open }))}>
                     <span className="min-w-0 flex-1">
                       <span className="flex min-w-0 flex-wrap items-center gap-1.5">
                         <GroupChips group={group} dict={dict} />
@@ -345,7 +355,7 @@ export function BattleGroups({ groups, battle, dict }: { groups: PublicGroup[]; 
                           )}
                         </span>
                         {/* A reserve without numbers of their own is shown the group's ratio: what to bring when they step in. */}
-                        <Orders member={member} fallback={member.reserve ? group.ratio : null} dict={dict} className="mt-2" />
+                        <Orders member={member} both={group.holdRatio !== null} fallback={member.reserve ? group.ratio : null} dict={dict} className="mt-2" />
                       </li>
                     ))}
                   </ul>

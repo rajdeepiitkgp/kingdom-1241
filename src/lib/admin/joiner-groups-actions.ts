@@ -313,7 +313,7 @@ export async function shareGroupTroops(_previous: ActionState, formData: FormDat
     return failed(await actionLogger(), "Reading the survey's answers", problem(error));
   }
   return apply(formData, "troops_share", "Worked out. Check the totals on the group's card; a player's numbers can still be changed by hand.", (groups) => {
-    const shared = shareTroops(groups, groupId(formData, "id"), survey.known);
+    const shared = shareTroops(groups, groupId(formData, "id"), survey.known, survey.slots);
     return shared.ok ? { ok: true, value: assignHeroes(shared.value, survey.asked, survey.known) } : shared;
   });
 }
@@ -325,14 +325,14 @@ export async function saveGroupNumbers(_previous: ActionState, formData: FormDat
 }
 
 /** The survey's players who can play, as the placing and the joiner heroes need them, and the heroes the survey asks about. Throws when the answers can't be read. */
-async function surveyPlayers(battle: NonNullable<Awaited<ReturnType<typeof activeBattle>>>): Promise<{ players: AutoPlayer[]; known: Map<string, KnownPlayer>; asked: Set<string> }> {
+async function surveyPlayers(battle: NonNullable<Awaited<ReturnType<typeof activeBattle>>>): Promise<{ players: AutoPlayer[]; known: Map<string, KnownPlayer>; asked: Set<string>; slots: number[] }> {
   const store = joinerStore();
   const players: AutoPlayer[] = [];
   for (const row of (await store?.list(battle.planId)) ?? []) {
     if (!cantPlay(row)) players.push({ id: row.id, name: row.gameName, tag: row.allianceTag, hours: row.hours, troops: row.troops, march: marchWithBuff(row.marchCapacity, row.marchBuff), heroes: row.heroes });
   }
   const { survey } = await surveyOf(battle, store);
-  return { players, known: new Map(players.map((player) => [player.id, player])), asked: new Set(survey.settings.heroes) };
+  return { players, known: new Map(players.map((player) => [player.id, player])), asked: new Set(survey.settings.heroes), slots: survey.hours.slots.map((slot) => slot.start) };
 }
 
 /** The joiner heroes every attack and every defence of the battle should have (up to four each), and who brings which in every group. */

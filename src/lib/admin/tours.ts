@@ -470,6 +470,11 @@ export const ADMIN_TOURS: Record<AdminPage, Tour> = {
         "Per hour of the battle, how many of the group's players can play it by their survey answer, and how many reserves after the plus sign. The weakest hour is red. A name added by hand counts for every hour, since the survey knows nothing of it.",
       ),
       step(
+        "groups-admin-hour-troops",
+        "Troops in each hour",
+        "Once the numbers are worked out: the troops in the group in each hour, when only the players who can play it come. Gold means the regular players leave a gap that the reserves fill. Red says how many troops the hour stays short by: place another player who can play then.",
+      ),
+      step(
         "groups-admin-auto",
         "Place players automatically",
         "Fills every group that says how many troops it holds, top of the list first, with the biggest marches, so each needs few joiners. A player gets one regular group and is a reserve in up to two more, unless you change it. At most 12 regulars per group (the game takes 15 with the leader). Players already placed stay.",
