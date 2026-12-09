@@ -12,7 +12,7 @@ import QA from "../../../components/QA.astro";
 import CodeLink from "../../../components/CodeLink.astro";
 
 <OneMinute>
-Three questions are answered one after the other, each by a pure function in `groups.ts`. **Who joins which group?** `autoPlace` fills the groups in the order of the list; a group is full when its players could fill it in every hour of the battle, so each step looks at the weakest hour and adds the free player with the biggest march who can play then. **How many troops of which type does each player send?** `shareTroops` fills the group with as few players as possible, biggest march first, and then hands out the troop types best troops first, so the whole group, the leader's troops included, meets its ratio. **Which hero does each player put first?** `assignHeroes` gives one player per wanted hero that hero, then spreads the same line-up over everyone else in its proportion. All three are greedy: they never undo a choice. That makes them predictable, and the result is a draft the council corrects by hand.
+Three questions are answered one after the other, each by a pure function in `groups.ts`. **Who joins which group?** `autoPlace` fills the groups in the order of the list; a group is full when its players could fill it in every hour of the battle, so each step looks at the weakest hour and adds the free player with the biggest march who can play then. **How many troops of which type does each player send?** `shareTroops` fills every hour of the battle with as few players as possible, biggest march first, and then hands out the troop types best troops first, so the whole group, the leader's troops included, meets its ratio. **Which hero does each player put first?** `assignHeroes` gives one player per wanted hero that hero, then spreads the same line-up over everyone else in its proportion. All three are greedy: they never undo a choice. That makes them predictable, and the result is a draft the council corrects by hand.
 </OneMinute>
 
 ## The pipeline
@@ -35,7 +35,7 @@ What each step reads:
 | Step | From the survey | From the group |
 | --- | --- | --- |
 | `autoPlace` | the hours a player can play, their march (deployment capacity with the +20 % buff they plan to use), their troops' tier and Truegold level | `capacity`, the leader's troops, `ratio`, `maxEach`, a least quality (`minTier`, `minTg`) |
-| `shareTroops` | march and troops | the same, plus each place's `only` and `reserve` |
+| `shareTroops` | march, troops and hours | the same, plus each place's `only` and `reserve` |
 | `assignHeroes` | the heroes ticked, the number of hours | the wanted heroes of the battle or of the group |
 
 ## Step 1: who joins which group
@@ -139,9 +139,41 @@ With a room of 250,000 and r3 at 50,000, the same test gives 200,000 to r2, 50,0
 
 Amounts are rounded down to whole thousands (`TROOP_STEP`), unless the council switched the battle to exact numbers.
 
-<Aside type="caution" title="The numbers do not look at hours">
-Step 1 fills a group for every hour, so a group usually holds more marches than its room. Step 2 then gives numbers to the biggest marches until the room is full, whichever hours those players can play. In the worked example above, A and B fill the 300,000 and get numbers, while C and D get none, although they were placed for 13:00, when B is away. The card's hour table (`hourCover`) shows who can play when, and the council gives such players numbers by hand or makes them reserves.
-</Aside>
+### Hour by hour
+
+Step 1 placed players so that every hour is covered, which means a group usually holds more marches than its room. So the numbers are worked out the same way: the rally is full when the players who can play an hour fill it, **in every hour**.
+
+```ts
+const lacks = (at: number) => Math.max(0, ...hours.filter((hour) => there(at, hour)).map((hour) => open - (filled.get(hour) ?? 0)));
+for (const at of order.filter((index) => limits[index] < TROOPS_MAX)) give(at, whole(Math.floor(Math.min(limits[at], lacks(at)))));
+```
+
+`filled` holds the troops per hour so far. Going down the players, biggest march first, each sends what the **emptiest of their own hours** still lacks, never more than they can, and that amount is added to every hour they play. A player whose hours are all full gets nothing.
+
+The four players of step 1 again, with a room of 300,000 (a unit test):
+
+| Player | March | Can play | Emptiest hour lacks | Sends | 12:00 after | 13:00 after |
+| --- | --- | --- | --- | --- | --- | --- |
+| A | 150,000 | both | 300,000 | 150,000 | 150,000 | 150,000 |
+| B | 150,000 | 12:00 | 150,000 | 150,000 | 300,000 | 150,000 |
+| D | 140,000 | both | 150,000 (13:00) | 140,000 | 440,000 | 290,000 |
+| C | 100,000 | 13:00 | 10,000 | 10,000 | 440,000 | 300,000 |
+
+At 13:00, with B away, the rally fills exactly. At 12:00 everyone but C is there and 440,000 troops want into a room of 300,000. That is fine: the game lets in whoever comes first and turns the rest back, and no hour is left short.
+
+Without any known hour (this chapter's other two troop examples, where the survey's hours play no part) the whole battle counts as one hour, and the rule is the old one: fill once, biggest first.
+
+### What the council sees per hour
+
+`hourTroops` adds up, for each battle hour, the leader's troops and the numbers of the regular players who can play it. The card shows the line "Troops, per hour" in three colours:
+
+| Colour | Meaning |
+| --- | --- |
+| plain | The regular players fill the hour. |
+| gold, "reserves fill it" | The regulars leave a gap, and the reserves who can play that hour bring at least that many troops. |
+| red, "short by …" | Even with the reserves the hour stays short, by the number shown. |
+
+Since all players together now send more than the group holds, the totals table says so in a quiet note; the red "more than the rally holds" warning is kept for a group whose emptiest hour is already above its capacity.
 
 ### Then, which troop types
 
@@ -229,8 +261,8 @@ Three cases are marked as done without moving anyone: groups that are already pu
 
 ## Where to look in the code
 
-- <CodeLink path="src/lib/joiners/groups.ts" />: `autoPlace`, `shareTroops` with `sharesOf` and `neededTroops`, `troopQuality`, `assignHeroes`, `heroesWanted`, `autoPlaceAndShare`, `deadlineRun`. All pure.
-- <CodeLink path="tests/lib/joiners/groups.test.ts" />: the two troop examples of this chapter, the 200 random groups, the hero line-up, and random battles that check nobody is placed twice in a group or beyond their limit.
+- <CodeLink path="src/lib/joiners/groups.ts" />: `autoPlace`, `shareTroops` with `sharesOf` and `neededTroops`, `hourTroops`, `troopQuality`, `assignHeroes`, `heroesWanted`, `autoPlaceAndShare`, `deadlineRun`. All pure.
+- <CodeLink path="tests/lib/joiners/groups.test.ts" />: the three troop examples of this chapter, the 200 random groups, the hero line-up, and random battles that check nobody is placed twice in a group or beyond their limit.
 - <CodeLink path="src/lib/joiners/groups-store.ts" />: `changeGroups`, the read, change, write-if-unchanged around every step.
 - <CodeLink path="src/lib/admin/joiner-groups-actions.ts" />: the actions behind the buttons.
 
@@ -247,11 +279,11 @@ With a greedy covering algorithm. Groups are processed in priority order. For ea
 </QA>
 
 <QA q="Why count per hour and not just add up to the capacity?">
-Because players are not there for the whole battle. A rally whose players add up to its capacity can still be half empty at an hour when two of them are away. Counting cover per hour and always working on the weakest hour makes the group viable for the whole battle. The price is that a group holds more marches than its room, and the troop numbers then go to the biggest marches; the players who are in for their hours need a manual decision. I state that limit in the documentation and show the hour table on each card.
+Because players are not there for the whole battle. A rally whose players add up to its capacity can still be half empty at an hour when two of them are away. Counting cover per hour and always working on the weakest hour makes the group viable for the whole battle. The troop numbers follow the same idea: each player sends what the emptiest of their own hours still lacks, so whoever covers an hour that others are away for gets numbers too. An hour with everyone present then has more troops than the rally takes, which is harmless because the game admits whoever arrives first. The card shows the troops per hour, and says where reserves fill a gap or an hour stays short.
 </QA>
 
 <QA q="How do the troop numbers come out exactly at the ratio?">
-In two stages. First I fix how many troops each player sends: biggest march first until the room is full. Their sum plus the leader's troops is the real size of the rally, and from the ratio I compute how many of each type the joiners still have to bring. Then I sort every pair of player and troop type by troop quality and let each pair take the minimum of the player's remaining room and the type's remaining need. Room and need have the same total, so both reach zero together. A property test checks it on 200 random groups.
+In two stages. First I fix how many troops each player sends: biggest march first, each sending what the emptiest of their hours still lacks. Their sum plus the leader's troops is the real size of the rally, and from the ratio I compute how many of each type the joiners still have to bring. Then I sort every pair of player and troop type by troop quality and let each pair take the minimum of the player's remaining room and the type's remaining need. Room and need have the same total, so both reach zero together. A property test checks it on 200 random groups.
 </QA>
 
 <QA q="Why a greedy algorithm instead of an optimal one?">

@@ -8,6 +8,7 @@ import {
   type AutoPlayer,
   autoPlace,
   hourCover,
+  hourTroops,
   hasMinimum,
   meetingTypes,
   GROUP_JOINERS,
@@ -500,6 +501,36 @@ describe("troop numbers", () => {
     expect(troopTotals(shared.groups[0]).sent).toEqual({ infantry: 150000, cavalry: 60000, archers: 90000 });
     // With "most one player sends" at 100,000 the rally stays short of its total: 260,000.
     expect(sums(value(shareTroops(group(3, 300000, 100000), "g1", known)))).toEqual([60000, 100000, 100000]);
+  });
+
+  it("fills the rally hour by hour: whoever covers an hour others are away for gets numbers too", () => {
+    const any = troops(["t10", 5], ["t10", 5], ["t10", 5]);
+    // A rally of 300,000 over two hours: r1 and r4 play both, r2 only the first, r3 only the second.
+    const known = new Map<string, KnownPlayer>([
+      ["r1", { troops: any, march: 150000, hours: [720, 780] }],
+      ["r2", { troops: any, march: 150000, hours: [720] }],
+      ["r3", { troops: any, march: 100000, hours: [780] }],
+      ["r4", { troops: any, march: 140000, hours: [720, 780] }],
+    ]);
+    const sums = (plan: PlanGroups) => plan.groups[0].members.map((member) => (member.troops ? member.troops.infantry + member.troops.cavalry + member.troops.archers : null));
+    const shared = value(shareTroops(group(4, 300000, null), "g1", known, [720, 780]));
+    // The two biggest fill the first hour; in the second r2 is away, so r4 sends all and r3 the 10,000 still missing.
+    expect(sums(shared)).toEqual([150000, 150000, 10000, 140000]);
+    const hours = new Map([...known].map(([id, player]) => [id, player.hours!]));
+    expect(hourTroops(shared.groups[0], hours, [720, 780])).toEqual([
+      { start: 720, troops: 440000, reserves: 0, short: 0 },
+      { start: 780, troops: 300000, reserves: 0, short: 0 },
+    ]);
+    // The hours the players named are used when the battle's aren't given, and an hour nobody can fill is said so.
+    expect(sums(value(shareTroops(group(4, 300000, null), "g1", known)))).toEqual([150000, 150000, 10000, 140000]);
+    const two = value(shareTroops(group(2, 300000, null), "g1", known, [720, 780])).groups[0];
+    expect(hourTroops(two, hours, [720, 780])).toEqual([
+      { start: 720, troops: 300000, reserves: 0, short: 0 },
+      { start: 780, troops: 150000, reserves: 0, short: 150000 },
+    ]);
+    // A player all of whose hours are full gets no numbers; without numbers or a capacity there is nothing to show.
+    expect(sums(value(shareTroops(group(3, 300000, null), "g1", new Map([...known, ["r3", { troops: any, march: 100000, hours: [720] }]]), [720, 780])))).toEqual([150000, 150000, null]);
+    expect(hourTroops(group(2, 300000, null).groups[0], hours, [720, 780])).toEqual([]);
   });
 
   it("counts the leader's own troops: the joiners share the rest, and the whole rally meets the ratio", () => {

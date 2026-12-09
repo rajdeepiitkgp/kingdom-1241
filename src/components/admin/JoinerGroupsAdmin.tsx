@@ -29,6 +29,8 @@ import {
   type HeroNeeds,
   HERO_SLOTS,
   hourCover,
+  hourTroops,
+  type HourTroops,
   MAX_HAND_NAMES,
   memberLabel,
   ONLY_CHOICES,
@@ -121,9 +123,12 @@ function CountChip({ count, className }: { count: TroopCount; className?: string
  * A group's numbers added up, held against its ratio: per troop type what the players send, what the ratio
  * asks for at this total, and the gap. Drawn once a player has numbers.
  */
-function TroopSums({ group }: { group: BattleGroup }) {
+function TroopSums({ group, hourly }: { group: BattleGroup; hourly: HourTroops[] }) {
   const totals = troopTotals(group);
   if (totals.total === 0) return null;
+  // Not everyone plays every hour, so the numbers of all players may add up to more than the group holds: it is
+  // too much only when even the emptiest hour is above the capacity.
+  const tooMuch = hourly.length > 0 ? hourly.every((hour) => hour.troops > (group.capacity ?? 0)) : totals.full;
   const gap = (amount: number) => (amount === 0 ? "✓" : `${amount > 0 ? "+" : "−"}${troopsText(Math.abs(amount))}`);
   return (
     <div className="space-y-1.5 rounded-xl bg-card px-3 py-2 ring-1 ring-line" data-tour="groups-admin-sums" data-group-sums>
@@ -177,7 +182,12 @@ function TroopSums({ group }: { group: BattleGroup }) {
           </tbody>
         </table>
       </div>
-      {totals.full && <p className="text-xs font-bold text-danger">More than the rally or garrison holds ({troopsText(group.capacity ?? 0)}).</p>}
+      {tooMuch && <p className="text-xs font-bold text-danger">More than the rally or garrison holds ({troopsText(group.capacity ?? 0)}).</p>}
+      {totals.full && !tooMuch && (
+        <p className="text-xs font-semibold text-ink-muted">
+          All players together send more than the group holds ({troopsText(group.capacity ?? 0)}), because not everyone plays every hour: see the troops per hour.
+        </p>
+      )}
       {totals.over > 0 && (
         <p className="text-xs font-bold text-danger">
           {totals.over} player{totals.over === 1 ? " sends" : "s send"} more than the most one player sends ({troopsText(group.maxEach ?? 0)}).
@@ -977,6 +987,7 @@ function GroupCard({ planId, locale, group, position, count, hours, slots, needs
   const heroName = (id: string) => heroes[id] ?? "a hero no longer in the catalogue";
   const cover = group.members.length > 0 ? hourCover(group, hours, slots.map((slot) => slot.start)) : [];
   const fewest = Math.min(...cover.map((hour) => hour.players));
+  const hourly = hourTroops(group, hours, slots.map((slot) => slot.start));
   const reserves = group.members.filter((member) => member.reserve).length;
   const [moved, moveAction] = useActionState<ActionState, FormData>(moveBattleGroup, IDLE_STATE);
   const [saved, saveAction] = useActionState<ActionState, FormData>(saveBattleGroup, IDLE_STATE);
@@ -1089,6 +1100,19 @@ function GroupCard({ planId, locale, group, position, count, hours, slots, needs
             ))}
           </p>
         )}
+        {hourly.length > 0 && (
+          <p className="flex flex-wrap items-center gap-1.5 text-xs font-bold text-ink-muted" data-tour="groups-admin-hour-troops" data-group-hour-troops>
+            Troops, per hour (UTC):
+            {hourly.map((hour, at) => (
+              <span key={hour.start} className={clsx("rounded-md px-1.5 py-0.5 tabular ring-1", hour.short === 0 ? "bg-card text-ink ring-line" : hour.reserves >= hour.short ? "bg-gold-soft text-gold-ink ring-gold/30" : "bg-danger-soft text-danger ring-danger/30")}>
+                <span dir="ltr">
+                  {slotLabel(slots[at]).split("–")[0]} · {troopsText(hour.troops)}
+                </span>
+                {hour.short > 0 && (hour.reserves >= hour.short ? ", reserves fill it" : `, short by ${troopsText(hour.short - hour.reserves)}`)}
+              </span>
+            ))}
+          </p>
+        )}
         {gaps.hero.length + gaps.holdHero.length > 0 && (
           <p className="text-xs font-bold text-danger" data-group-heroes>
             {gaps.hero.length > 0 ? `No player yet for: ${gaps.hero.map(heroName).join(", ")}. ` : ""}
@@ -1106,7 +1130,7 @@ function GroupCard({ planId, locale, group, position, count, hours, slots, needs
             No troop numbers yet: this group has no {[group.capacity ? "" : "capacity", group.ratio ? "" : "troop ratio"].filter(Boolean).join(" and no ")}. Add {group.capacity && group.ratio ? "it" : "them"} under Edit or remove, then press Work out the numbers. Automatic placing also leaves a group without a capacity alone.
           </p>
         )}
-        <TroopSums group={group} />
+        <TroopSums group={group} hourly={hourly} />
         {group.ratio && group.capacity && group.members.length > 0 && (
           <form
             action={shareAction}

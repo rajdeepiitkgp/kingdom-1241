@@ -560,17 +560,22 @@ export function neededTroops(joiners: number, ratio: TroopRatio, already: TroopC
  * of each type are taken first (the higher Truegold level, then T11 before T10), so a player with the best
  * archers sends archers and one with the best infantry sends infantry, until each type's share is full.
  * Players the survey knows nothing about fill what is left. Any numbers typed by hand before are replaced.
+ * **Hour by hour** (the owner, 9 Dec 2026): players said which hours they can play, so the rally is full when
+ * the players who can play an hour fill it, in every hour (`slots`: the battle's hours; without them the hours
+ * the group's players named). A player sends what the emptiest of their hours still lacks, never more than they
+ * can, so whoever covers an hour others are away for gets numbers too, and an hour with everyone there holds
+ * more than the rally takes: the game lets in whoever comes first. A player whose hours are all full gets none.
  */
-export function shareTroops(plan: PlanGroups, groupId: string, known: ReadonlyMap<string, KnownPlayer>): Change {
+export function shareTroops(plan: PlanGroups, groupId: string, known: ReadonlyMap<string, KnownPlayer>, slots?: readonly number[]): Change {
   const group = plan.groups.find((entry) => entry.id === groupId);
   if (!group) return no(GROUP_GONE);
   const exact = plan.exact === true;
-  const numbers = sharesOf(group, known, exact);
+  const numbers = sharesOf(group, known, exact, slots);
   if (typeof numbers === "string") return no(numbers);
   // A rally that succeeds becomes a defence: the same players, the same capacity, the defence ratio. The leader's
   // troops follow that ratio too (from their capacity when the council gave it, else the troops typed, split anew).
   const holdLeader = group.holdRatio ? (group.leaderMarch ? suggestedLeader(group.leaderMarch, group.leaderBuff, group.holdRatio) : group.leader ? neededTroops(countSum(group.leader), group.holdRatio) : null) : null;
-  const held = group.holdRatio ? sharesOf({ ...group, ratio: group.holdRatio, leader: holdLeader && group.capacity && countSum(holdLeader) < group.capacity ? holdLeader : null }, known, exact) : null;
+  const held = group.holdRatio ? sharesOf({ ...group, ratio: group.holdRatio, leader: holdLeader && group.capacity && countSum(holdLeader) < group.capacity ? holdLeader : null }, known, exact, slots) : null;
   return yes({
     ...plan,
     groups: plan.groups.map((entry) =>
@@ -587,8 +592,11 @@ export function shareTroops(plan: PlanGroups, groupId: string, known: ReadonlyMa
   });
 }
 
+/** Stands for "every hour" where no hour of the battle is known. */
+const WHOLE_BATTLE = -1;
+
 /** Every member's numbers for one ratio of a group (see `shareTroops`), or why there are none. */
-function sharesOf(group: BattleGroup, known: ReadonlyMap<string, KnownPlayer>, exact = false): Map<string, TroopCount | null> | string {
+function sharesOf(group: BattleGroup, known: ReadonlyMap<string, KnownPlayer>, exact = false, slots?: readonly number[]): Map<string, TroopCount | null> | string {
   if (!group.ratio || !group.capacity) return SHARE_NEEDS;
   // Reserves stand in for someone who is missing: the rally is filled without them, and they get their numbers after (below).
   const senders = group.members.filter((member) => !member.reserve);
@@ -601,16 +609,25 @@ function sharesOf(group: BattleGroup, known: ReadonlyMap<string, KnownPlayer>, e
   // As few joiners as possible fill the rally: the biggest marches first, each sending all they can, until it
   // is full. Players whose limit nobody knows (no survey capacity, no "most one joiner sends") share what is left.
   const room = senders.map(() => 0);
-  let open = group.capacity - (group.leader ? countSum(group.leader) : 0);
+  const open = group.capacity - (group.leader ? countSum(group.leader) : 0);
+  // Hour by hour: the survey's hours of each player (a name added by hand, or an answer without hours, plays
+  // them all). Without any known hour the whole battle is one hour, and the rally is filled once.
+  const plays = senders.map((member) => answer(member)?.hours ?? null);
+  const named = slots ?? [...new Set(plays.flatMap((hours) => hours ?? []))];
+  const hours = named.length > 0 ? named : [WHOLE_BATTLE];
+  const there = (at: number, hour: number) => plays[at] === null || hour === WHOLE_BATTLE || plays[at].includes(hour);
+  const filled = new Map(hours.map((hour) => [hour, 0]));
+  // What the emptiest hour the player can play still lacks.
+  const lacks = (at: number) => Math.max(0, ...hours.filter((hour) => there(at, hour)).map((hour) => open - (filled.get(hour) ?? 0)));
+  const give = (at: number, amount: number) => {
+    room[at] = amount;
+    for (const hour of hours) if (there(at, hour)) filled.set(hour, (filled.get(hour) ?? 0) + amount);
+  };
   const order = limits.map((_, index) => index).sort((a, b) => limits[b] - limits[a] || a - b);
-  for (const at of order.filter((index) => limits[index] < TROOPS_MAX)) {
-    room[at] = whole(Math.floor(Math.min(limits[at], open)));
-    open -= room[at];
-  }
+  for (const at of order.filter((index) => limits[index] < TROOPS_MAX)) give(at, whole(Math.floor(Math.min(limits[at], lacks(at)))));
   let waiting = order.filter((index) => limits[index] >= TROOPS_MAX).length;
   for (const at of order.filter((index) => limits[index] >= TROOPS_MAX)) {
-    room[at] = whole(Math.floor(open / waiting));
-    open -= room[at];
+    give(at, whole(Math.floor(lacks(at) / waiting)));
     waiting -= 1;
   }
   const total = room.reduce((sum, amount) => sum + amount, 0);
@@ -913,6 +930,35 @@ export function troopTotals(group: Pick<BattleGroup, "ratio" | "capacity" | "lea
   return { sent, total, share, target, missing, over, full: group.capacity !== null && total > group.capacity, tolerance: Math.floor((total * RATIO_TOLERANCE) / 100) };
 }
 
+/** One hour of the battle in a group: the troops there, and whether the rally or garrison fills. */
+export interface HourTroops {
+  start: number;
+  /** The leader's troops and those of the regular players who can play the hour. */
+  troops: number;
+  /** What the reserves who can play the hour would bring. */
+  reserves: number;
+  /** What the regular players leave empty of the group's capacity. */
+  short: number;
+}
+
+/**
+ * Per battle hour, the troops a group has when only the players who can play it come (the owner, 9 Dec 2026: an
+ * hour somebody is away for is filled by the rest, by the reserves, or it is said so). `short` > 0 with reserves
+ * of at least that many troops: the reserves fill it; with fewer: the hour stays short. A name added by hand
+ * counts for every hour. Empty without a capacity or before any regular player has numbers.
+ */
+export function hourTroops(group: Pick<BattleGroup, "members" | "capacity" | "leader">, hours: ReadonlyMap<string, readonly number[]>, slots: readonly number[]): HourTroops[] {
+  const capacity = group.capacity;
+  if (!capacity || !group.members.some((member) => !member.reserve && member.troops)) return [];
+  const leader = group.leader ? countSum(group.leader) : 0;
+  return slots.map((start) => {
+    const there = group.members.filter((member) => !member.responseId || !hours.has(member.responseId) || hours.get(member.responseId)!.includes(start));
+    const sum = (reserve: boolean) => there.filter((member) => Boolean(member.reserve) === reserve).reduce((total, member) => total + (member.troops ? countSum(member.troops) : 0), 0);
+    const troops = leader + sum(false);
+    return { start, troops, reserves: sum(true), short: Math.max(0, capacity - troops) };
+  });
+}
+
 /** In how many groups each survey answer sits. */
 export function groupCounts(plan: PlanGroups): Map<string, number> {
   const counts = new Map<string, number>();
@@ -1033,7 +1079,7 @@ export function autoPlaceAndShare(plan: PlanGroups, players: readonly AutoPlayer
   let next = placed.value;
   for (const group of next.groups) {
     if (!group.ratio || !group.capacity) continue;
-    const shared = shareTroops(next, group.id, known);
+    const shared = shareTroops(next, group.id, known, options.slots);
     if (shared.ok) next = shared.value;
   }
   return { ok: true, value: assignHeroes(next, asked, known), result: placed.result };
