@@ -1,0 +1,164 @@
+---
+title: Gift codes
+description: An hourly read of someone else's list, a parser that refuses to mistake a glitch for "no codes", and a pure plan that decides every insert, update, end and delete.
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+<OneMinute>
+Gift codes are short words players redeem in the game for free items. A fan site, kingshot.net, keeps a list of the ones that work. Every hour at minute 23 a GitHub job asks the site to read that list; a strict parser turns the answer into codes or into "no answer"; a pure function, `planGiftCodeSync`, compares the list with the `gift_codes` table and returns what to add, change, end and delete. Home shows a code only while it is not hidden, ended or expired, and is rebuilt only when something changed. Moderators can add a code the list doesn't have yet.
+</OneMinute>
+
+## One check, start to finish
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant G as GitHub job
+  participant S as Site
+  participant K as kingshot.net
+  participant DB as Database
+  G->>S: POST sync, with secret
+  S->>DB: read stored codes
+  S->>K: GET the list
+  K-->>S: JSON
+  S->>S: parse, then plan
+  S->>DB: apply the plan
+  S->>S: expire Home if changed
+  S-->>G: 200, or 503
+```
+
+The shape is the same as the alliance sync in the [previous chapter](/kingdom-1241/en/features/alliances-and-transfers/): a thin shell that fetches and writes, around a pure function that decides. A moderator's "Check now" button runs the same function, with a one-minute cool-down.
+
+<Aside type="note" title="Why the server reads it, once an hour">
+The feed is free and needs no key, so the site is a polite guest: one call an hour, from the server. Browsers couldn't call it anyway (it sends no CORS headers, the permission a site must give before another site's pages may read it), and doing so would hand every visitor's address to a third party.
+</Aside>
+
+## "Not the list" is not "an empty list"
+
+This is the idea of the chapter. The plan ends every code that has left the list. So what should happen when kingshot.net changes its format, returns an error page, or has a bad minute and answers with zero codes?
+
+If the parser returned `[]` for those, the plan would faithfully end every code on Home. So the parser has two different answers:
+
+```ts
+// src/lib/gift-codes/kingshot.ts (trimmed)
+export function parseGiftCodeFeed(value: unknown): FeedCode[] | null {
+  if (!value || typeof value !== "object") return null;
+  const body = value as { status?: unknown; data?: { giftCodes?: unknown } };
+  if (body.status !== "success" || !body.data || !Array.isArray(body.data.giftCodes)) return null;
+  // … collect the entries that look like a code, skipping repeats …
+  return codes.length > 0 ? codes : null;
+}
+```
+
+`null` means "I could not read a list". The caller then plans nothing and writes nothing. Even a well-formed empty list is `null`: there have always been a few working codes, so "none" is far more likely a glitch than the truth, and the next hour will ask again.
+
+The general name is **fail-safe**: when in doubt, do the harmless thing. Here the harmless thing is to keep showing yesterday's codes.
+
+## The plan
+
+`planGiftCodeSync(stored, feed, now)` returns four lists. Every code has a `source`: `kingshot` (the list brought it) or `manual` (a moderator typed it).
+
+| Situation | The plan |
+| --- | --- |
+| In the list, not in our table | **Insert**, dated when kingshot.net added it |
+| In the list, ours is `manual` | **Update**: source becomes `kingshot`, so it will end with the list |
+| In the list, ours was ended | **Update**: un-end it. Their glitch, it works again |
+| The list has an expiry that differs from ours | **Update** the expiry. A moderator's typed expiry stays while the list has none |
+| Ours is `kingshot`, gone from the list | **End** it (`ended_at` = now) |
+| Ours is `manual`, not in the list | Nothing. It is the moderator's to end |
+| Ended or expired 30 days ago or more | **Delete** |
+
+### A worked example
+
+Stored: `KS1025` (kingshot), `MINE` (manual), `OLD` (kingshot). The list says: `KS1025`, `MINE`, `NEW1`.
+
+- `NEW1` is new: insert.
+- `MINE` is now listed: update its source to `kingshot`.
+- `OLD` left the list: end.
+- `KS1025` is the same on both sides: nothing.
+
+Run the same check again an hour later with the same list and the plan is empty. An operation you can repeat without changing the result is **idempotent**, and it is what makes a late, doubled or retried hourly job harmless.
+
+Codes are matched exactly, as typed: `Gift2026` and `GIFT2026` are two codes.
+
+## A code's life
+
+```mermaid
+stateDiagram-v2
+  [*] --> home: listed, or added by a moderator
+  home --> hidden: moderator hides
+  hidden --> home: moderator shows
+  home --> ended: left the list
+  ended --> home: listed again
+  home --> expired: expiry time passed
+  ended --> [*]: deleted after 30 days
+  expired --> [*]: deleted after 30 days
+```
+
+`giftCodeState` computes the state from three fields and the time; nothing stores the word "expired". Home's loader keeps the codes whose state is `home`. The card in the browser checks the expiry again once a minute, so a code that runs out while the page is open disappears without a reload.
+
+## Spending as little as possible
+
+Rebuilding Home costs cache writes on Vercel's plan ([ISR writes](/kingdom-1241/en/caching/isr-writes/)). Most hours nothing changes, so the route expires Home's gift-code tag only when the plan had an insert, an update or an end (`planChangesHome`). Deleting a month-old code changes nothing visible and doesn't count.
+
+The same hourly run does one more chore: it checks whether an announcement or a gift code passed its expiry time since the last look, and expires the cache for it. [Expiring the cache](/kingdom-1241/en/caching/expiring-the-cache/) explains why.
+
+## When to shout
+
+| What went wrong | The job |
+| --- | --- |
+| kingshot.net didn't answer, last good check under 6 hours ago | Passes quietly (200). Next hour retries |
+| kingshot.net has failed for 6 hours (`FEED_STALE_AFTER`) | Fails (503). GitHub e-mails the owner |
+| The site's own database can't be read | Fails (503) at once |
+
+An alert that fires on every hiccup gets ignored. This one fires when a person is needed.
+
+## The copy button
+
+Copying to the clipboard isn't possible in every browser: plain-http pages and some in-app browsers have no clipboard. The button is shown only where `useClipboardAvailable` says it can work, and the code stays visible as text either way. This is the site's rule for anything beyond plain HTML: feature-detect it, and hide the control where it can't work.
+
+## Where to look in the code
+
+- <CodeLink path="src/lib/gift-codes/kingshot.ts" />: the address, the code pattern and `parseGiftCodeFeed`.
+- <CodeLink path="src/lib/gift-codes/sync-plan.ts" />: `planGiftCodeSync`, `giftCodeState`, `feedStale` and the four constants.
+- <CodeLink path="src/lib/gift-codes/sync.ts" />: the shell that fetches, applies the plan and writes the audit entry.
+- <CodeLink path="src/app/api/gift-codes/sync/route.ts" />: the endpoint: when to expire Home, when to answer 503.
+- <CodeLink path=".github/workflows/gift-codes.yml" />: the hourly job: one `curl`.
+- <CodeLink path="src/components/home/GiftCodes.tsx" />: Home's card.
+- <CodeLink path="tests/lib/gift-codes/" />: the parser's and the plan's tests.
+
+<TryIt>
+1. Run `npx vitest run tests/lib/gift-codes/kingshot.test.ts tests/lib/gift-codes/sync-plan.test.ts --reporter=verbose`.
+2. In <CodeLink path="tests/lib/gift-codes/kingshot.test.ts" />, find the test about an empty list. Then imagine the last line of `parseGiftCodeFeed` returned `codes` instead: which row of the plan table would fire for every code?
+3. In <CodeLink path="tests/lib/gift-codes/sync-plan.test.ts" />, find the last test. It reads the workflow file and compares its cron line with `HOURLY_CHECK_MINUTE`. Why is a test like that worth having?
+</TryIt>
+
+## Interview questions
+
+<QA q="You mirror data from an API you don't control. What can go wrong and how do you guard against it?">
+The worst case is not an outage, it is a wrong answer that looks valid. My sync ends every code missing from the feed, so a feed that suddenly returns an empty or reshaped body would wipe the list. The parser therefore returns null, not an empty array, for anything that isn't the expected shape and also for an empty list, and null means no writes at all. Outages are handled by time: failures pass quietly for six hours, since the next hourly run retries, and only then fail the job so the owner is e-mailed.
+</QA>
+
+<QA q="What does idempotent mean, and where does it matter in your project?">
+Running the operation twice gives the same result as running it once. My hourly sync is a diff between the feed and the table: if nothing changed, the plan is empty and nothing is written. That matters because scheduled jobs on GitHub can run late, twice, or be retried by hand. The insert is also an upsert that ignores duplicates, so a moderator adding the same code in the same second doesn't cause an error.
+</QA>
+
+<QA q="Why separate planning from applying?">
+The plan is a pure function of three inputs: stored rows, the feed and the time. I can test a dozen situations in milliseconds without mocking a database or a network, including the unpleasant ones like a code that left the list and came back. The shell that applies the plan has almost no branches, so there is little left in it to get wrong. The plan is also what tells me whether the public page needs rebuilding, which saves cache writes.
+</QA>
+
+<QA q="Both the feed and moderators can add codes. Who wins?">
+Each row records its source. The feed owns what it listed: it can end those and bring them back. A moderator's code that the feed doesn't know is never ended by the sync. Once the feed lists that code, ownership passes to the feed, so it ends when the feed drops it. For the expiry, the feed's value wins when it has one, and a typed one stays while it has none.
+</QA>
+
+## Read more
+
+<LinkCard title="Cross-Origin Resource Sharing (CORS)" description="MDN: why a browser page can't read another site's API unless that site allows it." href="https://developer.mozilla.org/en-US/docs/Web/HTTP/CORS" />
+<LinkCard title="Idempotent" description="MDN glossary: the definition, with HTTP methods as examples." href="https://developer.mozilla.org/en-US/docs/Glossary/Idempotent" />

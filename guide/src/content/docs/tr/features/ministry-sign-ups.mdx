@@ -1,0 +1,188 @@
+---
+title: Bakanlık kayıtları
+description: Oyuncular kralın buff günlerine hesap olmadan nasıl kaydolur, saatlerine dokunarak onları nasıl sıralar, bir tarayıcı kaydının sahibi nasıl olur ve konsey günleri taşıdığında bir oyuncunun saatleri buff'ını nasıl izler.
+sidebar:
+  order: 8
+---
+
+import { Aside, Steps, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: 3db0938f6999 */}
+
+<OneMinute>
+Bir KvK hazırlık haftasından önce oyuncular, kralın her buff gününde ne harcayacaklarını ve buff'ı hangi saatlerde alabileceklerini söyler. Bir buff gününde 00:00–24:00 UTC arasında 48 yarım saatlik randevu vardır. Sayfa savaş planının şifresinin arkasındadır ve hesap yoktur: bir kayıt onu oluşturan tarayıcıya aittir; bunu, tarayıcının sakladığı ve server'ın yalnızca sha256 hash'i olarak tuttuğu rastgele bir anahtar kanıtlar. Her kayıt saatlerini iki kez saklar, gün başına ve buff başına; böylece konsey bir buff'ı başka bir güne taşıdığında her oyuncunun saatleri de onunla birlikte, tek bir veritabanı transaction'ında taşınır.
+</OneMinute>
+
+## Formdan satıra
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor P as Oyuncunun<br/>tarayıcısı
+  participant V as Site
+  participant DB as Veritabanı
+  P->>V: form + cihaz anahtarı
+  V->>V: plan cookie'si, açık<br/>tur, son anlar
+  V->>V: anahtarın sha256'sı
+  V->>DB: bu Governor ID<br/>için kayıt?
+  DB-->>V: yok, ya da<br/>hash'li bir kayıt
+  V->>V: hash farklı: reddet
+  V->>DB: ekle ya da güncelle
+  V-->>P: kaydedildi, bu<br/>tarayıcının kayıtlarıyla
+```
+
+Bunların hepsi tek bir Server Action'dır: `submitMinistrySignup`. Bir Server Action'ı doğrudan bir POST ile herkes çağırabilir, bu yüzden her kontrol orada tekrarlanır: cookie, açık tur, her günün son başvuru anı, adres başına bir bütçe (saatte 12 başarısız deneme) ve anahtar.
+
+İki sınır daha yalnızca *yeni* bir kayda uygulanır, bir değişikliğe asla. MightPulse'ın kontrol edemediği bir Governor ID kabul edilir (kontrol fail-open'dır); bu sınırlar olmasaydı şifreyi bilen tek bir ziyaretçi turun 600 yerini uydurma oyuncularla doldurup randevuları alabilirdi:
+
+- **Tarayıcı başına**: tur başına 10 hesap (`MAX_SIGNUPS_PER_BROWSER`, `byDevice` ile sayılır). Oyuncuların iki hesabı olur, nadiren üç. On birincisine "ask a moderator" [bir moderatöre sor] cevabı verilir; moderatörler bu sınıra bağlı değildir.
+- **Adres başına**: günde 30 yeni kayıt (`src/lib/kvk/throttle.ts` içinde `NEW_ENTRY_POLICY`). Yeni bir anahtar almak için tarayıcının depolamasını temizleyen bir ziyaretçiyi yakalar. Başarısız denemelerin bütçesinin aksine, saklanan bir kayıt onu sıfırlamaz; tarayıcının sınırından yüksektir, çünkü aynı mobil operatördeki oyuncular bir adresi paylaşır.
+
+## Bir oyuncunun beyan ettikleri
+
+| Parça | Nedir | Nasıl saklanır |
+| --- | --- | --- |
+| Kim | Governor ID, oyun adı, ittifak | Sütunlar; Governor ID ve tur başına bir satır (bir unique constraint) |
+| Ne getiriyor | Truegold, Tempered Truegold, Truegold Dust, buff başına hızlandırmalar (gün ve saat olarak yazılır) | `amounts`, JSON, hızlandırmalar dakika olarak |
+| Ne zaman gelebiliyor | Buff günü başına 0'dan 47'ye numaralı yarım saatlik slotlar | `slots`, `{ "1": [4, 5], "4": [10] }` gibi bir JSON |
+
+Bir **section** bir buff günüdür. İnşaat ve araştırma, konseyin Prep days sayfasında seçtiği günlere düşer (bkz. [Hazırlık günleri](/kingdom-1241/tr/features/prep-days/)), eğitim her zaman 4. Gün'dür. İnşaat ve araştırma aynı günü paylaşıyorsa tek bir section'dırlar: tek bir saat seçici ve tek bir liste.
+
+Miktarlar oyuncunun kendi beyanıdır ve güvenilir kabul edilir. Hazırlık sayfasının kendi puan tablosuyla bir puana dönüşürler (`sectionScore`) ve puan günün listesini sıralar. Bu sıralama bir sonraki bölümü, [atamayı](/kingdom-1241/tr/features/ministry-assignment/) besler.
+
+Seçici her yarım saat için bir düğme gösterir (`PICK_MINUTES = 30`). Aralık 2026'ya kadar iki saatlik düğmeler gösteriyordu; hep yalnızca slotlar saklandığı için bu geçiş, veride hiçbir değişiklik olmadan tek bir sabitin değişikliği oldu.
+
+## Dokunma sırası tercih sırasıdır
+
+Oyuncular, yetişebildikleri ama istemedikleri bir saat aldıklarından şikâyet etti. Bu yüzden bir oyuncunun saatlerine dokunma sırası artık bir şey ifade ediyor: ilk dokunuş en çok istediği saattir. Bunu üç şey görünür kılar:
+
+- Düğmelerin üstündeki altın renkli bir kutu kuralı söyler ve şimdiye kadar seçilen saatleri sayar ("Times picked: 3").
+- Seçilen her düğme kendi numarasını taşır.
+- İki seçimden itibaren düğmelerin altında "Your order" [sıralaman] açık durur; her saat için ▲ ▼ ve bir kaldırma düğmesiyle.
+
+Seçici, seçilen slotları bir JavaScript `Set` içinde tutar. Bir Set değerlerinin eklenme sırasını hatırlar, bu yüzden "dokunma sırası" ikinci bir veri yapısı gerektirmez: bir slot eklemek onu sona koyar, ▲ ▼ okları da yeni sırayla yeni bir Set kurar. Form slotları bu sırayla gönderir.
+
+**Sıra nerede saklanır.** Yeni bir sütunda değil. Bir kayıt saatlerini zaten iki kez tutuyordu: gün başına `slots` (sıralı bir küme, sıralamanın okuduğu şey) ve buff başına `times` (saatler konseyin taşıdığı bir buff'ı izlesin diye, aşağıya bak). Sıra `times` içinde yaşar: her buff'ın listesi sıralanmak yerine en çok istenenden başlayarak yazılır. `orderOf` onu gün başına geri okur. Üç sonuç bedavaya gelir:
+
+| Durum | Ne olur |
+| --- | --- |
+| Konsey bir buff'ı başka bir güne taşır | Sıra, saatler gibi buff'la birlikte taşınır |
+| Değişiklikten önce kaydedilmiş bir kayıt | Listesi saat sırasındadır, yani en erken saat en çok istenen sayılır: eski davranış |
+| Önceki deploy'un kodu satırı okur | Listeyi sıralar ve sıradan başka hiçbir şey kaybetmez |
+
+Son satır, neden hiçbir migration gerekmediğini açıklar: eski kod da yeni kod da her iki tür satırı okuyabilir.
+
+## Oyuncunun kendi saatindeki zamanlar
+
+Seçici "My time" [benim saatim] modunda açılır ve saatleri ziyaretçinin cihazının yazdığı gibi yazar: on iki saatlik bir cihazda "5:00 – 5:30 PM", 24 saatlik bir cihazda "17:00–17:30". Sebebi gerçek bir hatadır: Kuzey Amerikalı bir oyuncu "05:00–07:00"ı akşam beş diye okudu, sabah beşe kaydoldu ve randevuyu uyuyarak kaçıracaktı.
+
+`deviceUses12Hours` tarayıcıya sorar (`Intl.DateTimeFormat().resolvedOptions().hour12`), `localSlotRange` de bir yarım saati `formatRange` ile biçimlendirir; bu, iki uç aynı AM ya da PM'yi paylaştığında onu bir kez yazar. Üç ayrıntı:
+
+- **Sayfa tarayıcıda çalışmadan önce düğmelerde saat yoktur.** Server ziyaretçinin saat dilimini bilmez. Önce UTC gösterip bir an sonra değiştirmek saatleri parmağın altında kaydırırdı, bu yüzden etiketler hydration'a kadar boş kalır.
+- **Bir UTC günü ziyaretçinin gece yarısını geçer.** Ziyaretçinin her takvim gününün kendi başlığı olur ve gece yarısını aşan tek yarım saat iki düz saat olarak yazılır, çünkü `formatRange` iki tarihi de eklerdi.
+- **UTC her zaman 24 saatliktir**, oyunun kendi saati gibi, ve 48 düğmenin her birinde değil, düğmelerin üstünde bir kez adı geçer.
+
+Kayıttan sonra oyuncunun kartı seçilen saatleri iki kez listeler: UTC olarak ve altında cihazın saatinde "My time" olarak (`localTimesLine`). İkinci satır Aralık 2026'da eklendi: seçicide "7:00 PM"e dokunan bir oyuncu kartta aksi halde ertesi günün tarihi altında yalnızca "00:00 UTC" görür ve kaydın yanlış gittiğini düşünürdü. Komşu yarım saatler UTC satırındaki gibi aralıklarda birleştirilir; haftanın günü ziyaretçinin kendi günüdür ve değiştiği yerde yazılır.
+
+Aynı kural artık sitedeki ziyaretçiye göre yerel her saat için geçerli (savaş geri sayımı, etkinlik kartları, son başvuru anları): `src/lib/time.ts` içindeki `deviceClock()`, cihazın biçimini formatter'ın seçeneklerine ekler. Önceden biçim sayfanın dilinden gelirdi, bu yüzden İngilizce bir sayfa Varşova'daki bir oyuncuya "01:00 AM" gösteriyordu.
+
+Governor ID, geri bildirim formundakiyle aynı fail-open yoldan MightPulse'a karşı kontrol edilir: bilinmeyen bir ID engeller, ulaşılamayan bir servis engellemez. Bu kalıbı [Savaş geri bildirimi](/kingdom-1241/tr/features/battle-feedback/) bölümü açıklar.
+
+## Hesap olmadan sahiplik
+
+Oyuncuların girişi yoktur, ama kaydı yalnızca kaydolan kişi değiştirebilmeli ya da geri çekebilmelidir. Cevap bir **cihaz anahtarıdır**:
+
+<Steps>
+
+1. Sayfa tarayıcının Web Crypto'suyla 16 rastgele bayt üretir ve onları localStorage'da tutar (`kd1241_ministry_key`).
+2. Form anahtarı kayıtla birlikte gönderir. Server yalnızca sha256 hash'ini `device_hash` içinde saklar.
+3. Sonraki bir kaydetmede server aldığı anahtarın hash'ini alır ve karşılaştırır. Aynı hash: kayıt değişebilir. Başka bir hash: cevap `taken`, "ask a moderator" olur.
+
+</Steps>
+
+Bir moderatörün kenara ayırdığı bir kayıt, tarayıcısı tarafından geri çekilemez (geri çekilip yeniden kaydolunca listeye geri dönerdi) ve Governor ID baştaki sıfırlar olmadan karşılaştırılır, yani "0123456" ikinci bir hesap değildir. Hâlâ açık günler, istek geldiğinde değil, kayıt okunmadan hemen önce yeniden hesaplanır: bir Governor sorgusu saniyeler sürebilir ve bu arada geçen bir son başvuru anı da sayılır.
+
+Hash tek yönlü bir parmak izidir. Veritabanını (ya da bir yedeği) okuyan biri hash'leri görür ve onları anahtarlara geri çeviremez, bu yüzden bir oyuncu kılığına giremez. Şifre hash'lerini saklamakla aynı fikirdir; burada "şifre" rastgeledir, bu yüzden tahmin de edilemez.
+
+<Aside type="note" title="Depolamanın engellendiği yerde">
+Gizli bir pencerede localStorage kaydetmeyi reddedebilir. O zaman anahtar yalnızca o ziyaret boyunca yaşar: kaydolmak yine çalışır, sonraki bir değişiklik bir moderatör üzerinden gider. Özellik sayfayı bozmak yerine sessizleşir.
+</Aside>
+
+## Turlar ve son başvuru anları
+
+Moderatörler aynı anda tek bir tur açar (site sahibinin kuralı: iki açık tur kafa karıştırır) ve her buff günü için bir son başvuru anı belirleyebilir. Belirlenmemişse son başvuru anı buff günü başlamadan bir gün öncedir (`DEFAULT_DEADLINE_LEAD`) ve asla günün başlangıcından sonra olamaz. Son başvuru anı geçmiş bir gün, form ne derse desin, saklananı korur. Bir tur en fazla 600 kayıt alır; bir sele karşı bir kapak.
+
+Bir gün hâlâ açıkken oyuncunun o güne ait kendi kutucuğu tek bir durumda konuşur: randevular şu dakika dağıtılsa kaydın seçtiği her saat başka bir oyuncuya gidecekken, günün başka saatleri ona bir randevu kazandıracaksa. O zaman daha fazla saat seçmesini söyler. Bu, server'da atamanın kendi kurallarıyla hesaplanır ve asla saklanmaz; nasıl olduğunu [eşleme bölümü](/kingdom-1241/tr/features/ministry-assignment/) açıklar.
+
+## Buff'ını izleyen saatler
+
+Konsey, oyuncular kaydolduktan sonra fikrini değiştirebilir: inşaat ve araştırma günlerini takas edebilir, ikisini bir güne koyabilir ya da onları yeniden ayırabilir. Ama `slots` **gün** başına saklanır, oysa oyuncu "inşaat buff'ı için bu saatler" demek istemişti. Bu yüzden migration 0030'dan beri her kayıt ayrıca `times` saklar: aynı yarım saatleri **buff** başına.
+
+Tek bir kayıt için 1. Gün ile 2. Gün'ün takası (bu, birim testlerinden bir durum):
+
+| | Önce: inşaat 1. Gün, araştırma 2. Gün | Sonra: inşaat 2. Gün, araştırma 1. Gün |
+| --- | --- | --- |
+| `times` (buff başına) | inşaat 02:00–03:00, araştırma 20:00–20:30 | değişmedi |
+| `slots` (gün başına) | 1. Gün: 02:00–03:00, 2. Gün: 20:00–20:30 | 1. Gün: 20:00–20:30, 2. Gün: 02:00–03:00 |
+
+`planMove` saf (pure) bir fonksiyondur: her kaydın `times`'ını okur ve yeni günlerin verdiği `slots`'u yazar. Paylaşılan bir gün iki buff'ın saatlerini birlikte alır, ama her buff kendininkini hatırlar; böylece sonraki bir ayırma onları geri verir.
+
+Kaydetme üç yoldan dikkatlidir:
+
+- **Önce onay.** İlk Save hiçbir şey yazmaz. Kaç oyuncunun kaydolduğunu ve ne olacağını, seçilen günleri adlandıran küçük bir token ile birlikte cevaplar (`moveToken`, `2-1` gibi). Yalnızca o token'ı taşıyan ikinci bir Save devam eder; başka bir gün seçimi yeniden sorar.
+- **Tek transaction.** `ministry_move_days` SQL fonksiyonu her kaydı yeniden yazar, el değiştiren günlerin randevu çizelgelerini düşürür ve yeni günleri saklar. Bir transaction ya hep ya hiçtir: günlerin taşınıp kayıtların taşınmadığı bir an yoktur.
+- **Eşzamanlı bir değişiklikte reddet.** Her satır yalnızca `updated_at`'i hâlâ sitenin okuduğu değerse güncellenir. Yazılan satır sayısı turun satır sayısından farklıysa fonksiyon `ministry_move_changed` hatasını fırlatır ve her şey geri alınır. Bu, compare-and-swap da denen optimistic concurrency'dir (iyimser eşzamanlılık).
+
+```sql
+update public.ministry_signups s
+  set slots = r.slots, times = r.times, ...
+  where s.id = r.id and s.round = p_round and s.updated_at = r.updated_at;
+get diagnostics v_written = row_count;
+if v_written <> v_total or v_written <> jsonb_array_length(p_rows) then
+  raise exception 'ministry_move_changed';
+end if;
+```
+
+Taşınan bir kayıt işaretlenir (`days_moved_at`) ve oyuncunun kartı ondan saatlerini kontrol etmesini ister. Taşıma sırasında açık olan bir form günlerin eski düzenini gönderir, "reload" [yeniden yükle] cevabını alır ve asla yeni günlere göre okunmaz.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="src/lib/ministry/ministry.ts" />: slotlar, section'lar, puanlar, sıralama, turlar ve son başvuru anları. Saf.
+- <CodeLink path="src/lib/ministry/form.ts" />: `parseSignupForm` ve `isDeviceKey`.
+- <CodeLink path="src/lib/ministry/actions.ts" />: oyuncuların Server Action'ları, her kontrolüyle.
+- <CodeLink path="src/components/ministry/device-key.ts" />: tarayıcının anahtarı, altmış satır kadar.
+- <CodeLink path="src/lib/ministry/times.ts" />: buff başına saatler, tercih sırası (`orderOf`, `nextTimes`) ve `planMove`.
+- <CodeLink path="src/components/ministry/SlotPicker.tsx" />: seçici, numaraları ve sıra listesi.
+- <CodeLink path="src/lib/ministry/local-time.ts" />: ziyaretçinin saatinde, cihazın biçiminde bir yarım saat.
+- <CodeLink path="src/lib/admin/prep-actions.ts" />: onaylı ve token'lı kayıt.
+- <CodeLink path="supabase/migrations/0030_ministry_times_follow_buff.sql" />: `ministry_move_days`.
+- <CodeLink path="src/lib/ministry/memory-store.ts" />: veritabanı olmadan, demo oyuncularla çalışan store; yerel inceleme ve tarayıcı testleri için.
+
+<TryIt>
+1. `npx vitest run tests/lib/ministry/times.test.ts --reporter=verbose` komutunu çalıştır ve test adlarını oku: bunlar özelliğin şartnamesidir.
+2. <CodeLink path="tests/lib/ministry/times.test.ts" /> içinde "split, shared, split again" testini bul. Gün paylaşılırken `both` kaydının nasıl göründüğünü elle çıkar.
+3. <CodeLink path="src/lib/ministry/actions.ts" /> içinde `taken` döndüren satırı bul. Hangi iki değeri karşılaştırıyor?
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Hesap olmadan kullanıcıların kendi kayıtlarını düzenlemesine nasıl izin verirsin?">
+Tarayıcı 128 bitlik rastgele bir anahtar üretir ve onu localStorage'da tutar. Anahtarı kaydıyla birlikte gönderir, ben de satırın yanında yalnızca sha256 hash'ini saklarım. Sonraki her değişiklik aynı hash'i veren bir anahtar sunmak zorundadır. Bu bir yetkidir (capability), gizli bir düzenleme bağlantısı gibi: anahtarı elinde tutan kayda sahiptir. Veritabanı, birinin oyuncu kılığına girmesini sağlayacak hiçbir şey tutmaz; anahtarını kaybeden oyuncu bir moderatöre sorar ve moderatörün işlemleri denetim kaydına yazılır.
+</QA>
+
+<QA q="Aynı saatleri neden iki kez saklıyorsun? Bu tekrarlanan veri değil mi?">
+İki farklı soruyu cevaplıyorlar. Sayfa, sıralama ve atama "2. Gün'de kim gelebilir" diye sorar, bu yüzden saatleri gün başına okurlar. Ama oyuncunun niyeti "inşaat buff'ı için bu saatler"di ve gün, konseyin o buff'ı şu an koyduğu yerden ibarettir. Niyeti saklamak, günler taşındığında gün başına biçimi yeniden hesaplamamı sağlar. İkisinin birbirinden kaymasını önlemek için saklanan bir `times` yalnızca hâlâ saklanan `slots`'u üretiyorsa sayılır; aksi halde kod onu `slots`'tan türetir.
+</QA>
+
+<QA q="Bir moderatör buff günlerini taşırken bir oyuncu kaydederse ne olur?">
+Taşıma tek bir SQL fonksiyonunda çalışır. Tabloyu yazmalara karşı kilitler, sonra her satırı yalnızca `updated_at` sitenin okuduğu değere eşitse günceller ve yazılan satır sayısını turdaki sayıyla karşılaştırır. Herhangi bir fark bir exception fırlatır, transaction geri alınır ve moderatöre Save'e yeniden basması söylenir. Bu arada oyuncunun formu, çizildiği günlerin düzenini gönderir; böylece taşımadan önceki bir forma yeniden yüklemesi söylenir.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="Crypto.getRandomValues()" description="MDN: tarayıcının güvenli rastgele sayıları; cihaz anahtarını bunlar üretir." href="https://developer.mozilla.org/en-US/docs/Web/API/Crypto/getRandomValues" />
+<LinkCard title="Transactions" description="PostgreSQL eğitimi: ya hep ya hiç ne demektir, klasik banka örneğiyle." href="https://www.postgresql.org/docs/current/tutorial-transactions.html" />

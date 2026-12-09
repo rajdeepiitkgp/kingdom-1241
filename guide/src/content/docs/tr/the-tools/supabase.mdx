@@ -1,0 +1,147 @@
+---
+title: Supabase
+description: Siteye bir Postgres veritabanı, giriş, dosya depolama ve canlı ping'ler veren tek bir barındırılan servis, onu açan iki anahtar ve sitenin her parçadan ne kullandığı.
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: 88f32728976e */}
+
+<OneMinute>
+Supabase, bir Postgres veritabanının etrafına kurulmuş, barındırılan bir pakettir. Site onun dört parçasını kullanır: bütün veri için veritabanını, konseyin Discord ile girişi için Auth'u, moderatörlerin yüklediği görseller için Storage'ı ve Rally Sync'in "bir şey değişti" ping'leri için Realtime'ı. Onu iki anahtar açar. Publishable key, veritabanının içindeki kurallarla sınırlıdır ve herkes tarafından görülebilir. Secret key her şeyi yapabilir ve yalnızca sunucuda bulunur. Sitenin okuma ve yazmalarının neredeyse hepsi sunucudan geçer; tarayıcının kendisi yalnızca Realtime bağlantısını açar.
+</OneMinute>
+
+## Dört servis, iki anahtar
+
+```mermaid
+flowchart TB
+  SV["Sitenin sunucusu"]
+  BR["Tarayıcı"]
+  subgraph SB["Supabase projesi"]
+    direction TB
+    AU["Auth<br/>Discord girişi, oturum"]
+    DB[("Postgres<br/>tablo, kural,<br/>trigger, fonksiyon")]
+    ST["Storage<br/>bucket: images"]
+    RT["Realtime<br/>broadcast ping"]
+    DB -->|"bir trigger<br/>ping gönderir"| RT
+  end
+  SV -->|"publishable<br/>key: yayımlanmış<br/>içerik"| DB
+  SV -->|"secret key:<br/>geri kalan<br/>her şey"| DB
+  SV -->|"secret key:<br/>yüklemeler"| ST
+  SV -->|"oturum<br/>cookie'si"| AU
+  DB ~~~ AU
+  BR -->|"görsel<br/>URL'i"| ST
+  BR -.->|"publishable<br/>key: yalnızca<br/>dinler"| RT
+```
+
+## Postgres: veritabanı
+
+**PostgreSQL** ilişkisel bir veritabanıdır: veri tablolarda durur, SQL onu okur ve değiştirir. Supabase proje için bir tane çalıştırır ve önüne bir HTTP API koyar; böylece sitenin kodu bir veritabanı bağlantısı açmak yerine satırları `supabase-js` kütüphanesiyle ister:
+
+```ts
+const { data, error } = await supabase
+  .from("languages")
+  .select("code, enabled, sort_order")
+  .eq("enabled", true)
+  .order("sort_order");
+```
+
+Her çağrı `data` ve `error`'u yan yana döndürür. Hata fırlatmaz, bu yüzden kod her seferinde `error`'a bakmak zorundadır; ve bakar.
+
+Site, Postgres'in tablolardan fazlasını kullanır:
+
+| Postgres özelliği | Ne olduğu | Ne için kullanılır |
+| --- | --- | --- |
+| **Row Level Security** | Bir anahtarın hangi satırları okuyabileceğine karar veren, veritabanındaki kurallar. | Publishable key yayımlanmış içeriği okuyabilir, başka hiçbir şeyi değil. |
+| **Triggers** | Bir satır değiştiğinde kendiliğinden çalışan SQL. | Değişen metni çevirmesi için siteyi çağırmak; Rally Sync'in sınırlarını uygulamak; ping'leri göndermek. |
+| **Functions** | Sitenin adıyla çağırdığı SQL prosedürleri (`.rpc(…)`). | Ya hep birlikte ya hiç olması gereken adımlar, örneğin `ministry_assign`, ve site sahibinin `usage_snapshot`'ı. |
+| **pg_cron** | SQL'i bir takvime göre çalıştıran bir eklenti. | Boşta kalan Rally Sync odalarını beş dakikada bir kapatmak. |
+
+Yapı, `supabase/migrations/` içinde numaralı SQL dosyaları olarak yazılır ve sırayla uygulanır. Tabloları ve migration kurallarını [Veritabanı](/kingdom-1241/tr/data-and-security/the-database/) bölümü anlatır.
+
+<Aside type="note" title="En fazla bin satır">
+API istek başına en fazla 1.000 satır döndürür (`supabase/config.toml` içindeki `max_rows`) ve bunu sessizce yapar. Bir tablonun tamamını görmesi gereken kod, onu `src/lib/supabase/read-all.ts` içindeki `readAll` ile sayfa sayfa okur.
+</Aside>
+
+## İki anahtar
+
+| | Publishable key | Secret key |
+| --- | --- | --- |
+| Diğer adı | anon key | service-role key |
+| Ortam değişkeni | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | `SUPABASE_SECRET_KEY` |
+| Ne yapabilir | Yalnızca bir Row Level Security policy'sinin izin verdiğini | Her şeyi: policy'leri atlar |
+| Koddaki client | `createPublicClient()` | `createAdminClient()` |
+| Nerede bulunabilir | Her yerde, tarayıcı dahil | Yalnızca sunucu kodunda ve GitHub'ın job secret'larında |
+
+Adı `NEXT_PUBLIC_` ile başlayan bir değişken, tarayıcının indirdiği koda kopyalanır. Bu, herkese açık olacak şekilde tasarlanmış publishable key ve projenin adresi için sorun değildir. Secret key'de böyle bir önek yoktur ve oraya asla kazara ulaşamaz.
+
+Policy'ler kısadır. `0001_init.sql`, her içerik tablosunda (duyurular, etkinlikler, kurallar, rehberler, ittifaklar ve hediye kodları gibi) herkese bir okuma policy'si verir. Savaş planı tabloları (`kvk_…`), Rally Sync tabloları ve kayıtlarda Row Level Security açıktır ve **hiç policy yoktur**; bu yüzden publishable key orada hiçbir şey görmez. Sunucu onları, bir cookie'yi ya da bir rolü kendisi kontrol ettikten sonra secret key ile okur. [RLS ve anahtarlar](/kingdom-1241/tr/data-and-security/rls-and-keys/) bölümü daha derine iner.
+
+## Auth: kim giriş yapıyor
+
+Supabase Auth **OAuth**'u yönetir: konsey üyesi Discord'a gönderilir, Discord ona kefil olur ve Supabase bir oturum açar. Yardımcı kütüphane `@supabase/ssr` bu oturumu cookie'lerde tutar, böylece Server Component'ler onu okuyabilir. Onu üç yer kullanır: `src/lib/auth/server.ts` oturumu okur, `src/proxy.ts` yönetim sayfalarında süresi dolmak üzere olan bir token'ı yeniler ve `src/app/auth/callback/route.ts` girişi tamamlar.
+
+Auth yalnızca "bu kim" sorusunu cevaplar. Ne yapabileceği, sitenin kendi `profiles` tablosu ve rol kontrolleridir. Oyuncular asla giriş yapmaz: herkese açık sitede hesap yoktur. [Konsey girişi](/kingdom-1241/tr/data-and-security/council-sign-in/) bölümü akışı izler.
+
+## Storage: görseller
+
+Storage dosyaları **bucket**'larda tutar. Sitede bir tane vardır, `images`: moderatörlerin duyurulara, kurallara ve rehberlere koyduğu resimler için. Sunucu dosyayı kontrol ettikten sonra secret key ile yükler; bucket okumaya açıktır, bu yüzden bir sayfa bir görseli düz URL'iyle gösterir. Bucket herkese açık olduğu için kilitli savaş sayfaları görsel kabul etmez.
+
+## Realtime: ping'ler
+
+Realtime, açık kalan bir bağlantı olan WebSocket üzerinden tarayıcılara mesaj iter. Rally Sync onun en basit modunu, **broadcast**'i kullanır: oda her değiştiğinde bir veritabanı trigger'ı oda başına bir topic üzerinde `realtime.send(…)` çağırır ve o topic'i dinleyen her tarayıcı bunu duyar.
+
+İki tercih bunu güvenli ve hafif tutar. Mesaj hiç oda verisi taşımaz, yalnızca "changed" ya da "closed" der; sayfa yeni durumu sonra odanın cookie'sinin arkasından, siteden alır. Tarayıcı da bunun için `supabase-js` yüklemez: `src/lib/rally-sync/realtime.ts`, tek bir topic'e katılan ve her 25 saniyede bir heartbeat gönderen, elle yazılmış küçük bir client'tır. İkisini de [Rally Sync canlı](/kingdom-1241/tr/features/rally-sync-live/) bölümü açıklar.
+
+## Neden Supabase
+
+- **Gerçek bir Postgres.** Policy'ler, trigger'lar, fonksiyonlar ve transaction'lar ders kitabı veritabanı özellikleridir, bir sağlayıcının kendi icadı değil. Bilgi başka yere taşınır, veri de taşınabilirdi.
+- **Dört ihtiyaç, tek ücretsiz plan.** Veritabanı, giriş, dosyalar ve canlı mesajlar aksi halde kurulup izlenecek dört ayrı servis olurdu.
+- **Kodun uyabileceği sınırlar.** Site sahibinin Usage sayfası siteyi ücretsiz planın rakamlarına göre değerlendirir: 500 MB veritabanı, 1 GB dosya ve 200 canlı bağlantı; Rally Sync'in oda sınırları bunlardan en fazla 180'ini kullanır. [Ücretsiz planlar](/kingdom-1241/tr/costs/the-free-plans/) bölümü kodun her biri için ne yaptığını listeler.
+
+<Aside type="tip" title="Site onsuz da çalışır">
+Hiç Supabase değişkeni ayarlanmadığında public client `null` olur ve her içerik loader'ı `src/content/seed/` içinde paketlenmiş başlangıç içeriğini döndürür. Yeni bir clone, tarayıcı testleri ve anahtarsız bir preview hep böyle çalışır.
+</Aside>
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="src/lib/supabase/env.ts" />: adresi ve iki anahtarı ortamdan okur.
+- <CodeLink path="src/lib/supabase/public.ts" />: publishable key'li client.
+- <CodeLink path="src/lib/supabase/admin.ts" />: secret key'li client, sunucu süreci başına bir tane.
+- <CodeLink path="src/lib/supabase/read-all.ts" />: bir tabloyu sayfa sayfa okumak.
+- <CodeLink path="supabase/migrations/0001_init.sql" />: ilk tablolar ve sona doğru herkese açık okuma policy'leri.
+- <CodeLink path="supabase/migrations/0012_rally_sync.sql" />: trigger'lar, `realtime.send` ve pg_cron işleri.
+- <CodeLink path="src/lib/rally-sync/realtime.ts" />: elle yazılmış Realtime client'ı.
+- <CodeLink path="src/app/auth/callback/route.ts" />: bir Discord girişinin oturum cookie'lerine dönüştüğü yer.
+
+<TryIt>
+1. <CodeLink path="supabase/migrations/0001_init.sql" /> dosyasını aç ve `create policy` ara. Bir policy oku: herkesin hangi satırları görmesine izin veriyor?
+2. Şimdi <CodeLink path="supabase/migrations/" /> klasörünün tamamında `kvk_plans` için bir policy ara. Yok. Publishable key o tabloyu istediğinde ne aldığını kendine açıkla.
+3. `npx vitest run tests/lib/supabase/env.test.ts --reporter=verbose` komutunu çalıştır ve dört test adını oku: anahtarların nasıl bulunduğunu anlatıyorlar.
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Supabase sana iki API anahtarı veriyor. Farkları ne ve her biri nerede duruyor?">
+"Publishable key herkese açık olmak için tasarlanmıştır. Onunla yapılan istekler Row Level Security'ye tabidir, bu yüzden yalnızca bir policy'nin izin verdiği satırları okuyabilir: benim sitemde yayımlanmış içeriği. Secret ya da service-role key bu policy'leri atlar ve her şeyi yapabilir, bu yüzden yalnızca sunucu tarafındaki ortam değişkenlerinde ve CI secret'larında durur. Kodumda her anahtar için bir tane olmak üzere iki client var ve secret key client'ı tarayıcı koduna import edilebilecek durumdaysa bir mimari testi build'i başarısız kılar."
+</QA>
+
+<QA q="Row Level Security nedir ve sen onu nasıl kullanıyorsun?">
+Bir Postgres özelliğidir: bir tabloda açık olduğunda, bir sorgu yalnızca soran role bir policy'nin izin verdiği satırları döndürür. Ben onu her tabloda açıyorum. Herkese açık içerik tabloları yayımlanmış satırlar için bir okuma policy'si alır. Savaş planları gibi hassas tablolar hiç policy almaz, bu yüzden public key hiçbir şey görmez; sunucu onları, ziyaretçinin cookie'sini kendisi kontrol ettikten sonra secret key ile okur. Bu katmanlı savunmadır (defence in depth): bir sayfada hata olsa bile public key bir planı okuyamaz.
+</QA>
+
+<QA q="Birçok eğitimde olduğu gibi tarayıcının Supabase ile doğrudan konuşmasına neden izin vermiyorsun?">
+Üç nedeni var. Gizli kısımlar, veritabanının tek başına yapamayacağı bir kontrol ister, örneğin ortak bir şifre. Sunucu tarafındaki okumalar tüm ziyaretçiler için bir kez önbelleğe alınabilir; bu, ücretsiz bir planda önemlidir. Supabase client kütüphanesi de büyüktür; onu sunucuda tutmak telefonları hızlı tutar. Tek doğrudan bağlantı Realtime'dır, benim yazdığım küçük bir client üzerinden, ve hiç veri taşımaz.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="Row Level Security" description="Supabase dokümantasyonu: policy'ler ve service key'in onları neden atladığı." href="https://supabase.com/docs/guides/database/postgres/row-level-security" />
+<LinkCard title="Broadcast" description="Supabase dokümantasyonu: Rally Sync'in kullandığı Realtime modu, veritabanından gönderme dahil." href="https://supabase.com/docs/guides/realtime/broadcast" />
+<LinkCard title="Server-side auth" description="Supabase dokümantasyonu: @supabase/ssr bir oturumu cookie'lerde nasıl tutar." href="https://supabase.com/docs/guides/auth/server-side" />

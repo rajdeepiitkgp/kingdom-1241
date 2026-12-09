@@ -1,0 +1,159 @@
+---
+title: lib, components and seed
+description: Where the logic, the visible parts and the starter content live inside src, how the folders are named by feature, and how the tests mirror them file for file.
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+<OneMinute>
+Beside `app/`, the `src/` folder has three more: `lib/` holds the logic (plain TypeScript, no markup), `components/` holds the React components (the visible parts), and `content/seed/` holds the starter content the site can run on without a database. Both `lib/` and `components/` are organised by feature, so everything about Rally Sync is in two folders with the same name. A page in `app/` is thin: it loads data through `lib/` and hands it to `components/`. The unit tests in `tests/` repeat the same tree, so the test of any file is found without searching.
+</OneMinute>
+
+## Who imports whom
+
+```mermaid
+flowchart TB
+  A["src/app/<br/>pages and routes: thin"] --> C["src/components/<br/>what is drawn"]
+  A --> L["src/lib/<br/>what is decided and stored"]
+  C --> L
+  L --> S["src/content/seed/<br/>starter content, interface strings"]
+  T["tests/<br/>same tree as src/"] -.->|"checks"| L
+  T -.->|"checks"| S
+```
+
+The arrows point one way. With a single exception (the editor's preview action borrows the helper that sanitises HTML for display), `lib/` does not import components, so its logic can be tested without a browser and reused by a script.
+
+## `src/lib`: by feature
+
+Each folder is one feature or one concern. The table groups them; later parts of the guide open each one.
+
+| Group | Folders | What they hold |
+| --- | --- | --- |
+| **Reading and caching** | `data/`, `supabase/`, `config/` | The cached content loaders with their tags and types; the two database clients; the owner's settings. |
+| **Languages** | `i18n/`, `translate/` | The language list, `pick`, the dictionary; the translation pipeline and its providers. |
+| **Sign-in and admin** | `auth/`, `admin/` | Sessions, roles and the owner; the admin loaders, Server Actions, form parsers, audit log and navigation. |
+| **Content** | `content/`, `events/`, `transfers/`, `alliances/`, `gift-codes/` | Images and Markdown for the editors; when an event happens next; the transfer terms; the two syncs from outside services. |
+| **Battle pages** | `kvk/`, `retro/`, `joiners/`, `ministry/` | The password locks, formations and the prep calendar; battle feedback; the joiner survey; ministry sign-ups and their assignment. |
+| **Tools** | `rally-sync/`, `tools/` | Rally Sync; the calculators. |
+| **Help** | `tour/` | The guided tours' shared parts. Each feature keeps its own steps. |
+| **Housekeeping** | `backup/`, `usage/`, `vercel/` | What a backup contains; the rules of the owner's Usage page; which old deployments to delete. |
+
+A few single files sit directly in `lib/` because every feature uses them:
+
+| File | What it is |
+| --- | --- |
+| `log.ts` | The logger and the request id. |
+| `html.ts` | Markdown to HTML and the sanitiser. Server only. |
+| `time.ts` | Duration and date helpers. |
+| `theme.ts`, `text-scale.ts`, `view-transition.ts` | The visitor's display preferences and the page crossfade. |
+| `api-auth.ts`, `alerts.ts` | The shared-secret check for API routes; the Discord alert. |
+| `fetch-json.ts` | Reads another site's JSON answer with a size cap of one megabyte. |
+| `random-code.ts` | Six random digits for the "Suggest" button of password fields. |
+
+### File names tell you the kind
+
+Inside a feature folder the same names return. Once you know them, you can guess where something is:
+
+| Name | Kind of file |
+| --- | --- |
+| `actions.ts`, `…-actions.ts` | Server Actions: what a form calls. Starts with `"use server"`. |
+| `…-data.ts` | Uncached loaders for the admin pages. |
+| `forms.ts`, `form.ts`, `…-forms.ts` | Pure parsers that turn a submitted form into a checked value. |
+| `store.ts`, `memory-store.ts` | Where a feature keeps its rows: the database, or the server's memory for local review. |
+| `sync-plan.ts` next to `sync.ts` | The pure decision next to the code that fetches and writes. |
+| `tours.ts` | The steps of that feature's guided tour. |
+| `prune.ts` | What may be deleted, and when. |
+
+The next chapter, [Patterns](/kingdom-1241/en/folders/patterns/), explains why these pairs exist.
+
+## `src/components`: by feature too
+
+| Folder | Holds |
+| --- | --- |
+| `layout/` | The header, footer, navigation, language switcher, theme and text-size controls. |
+| `ui/`, `time/`, `content/` | Small shared parts: section titles, the code-suggest input, the `useNow` clock, the two components that show sanitised HTML. |
+| `home/`, `events/`, `rules/`, `guides/` | The public content pages' parts. |
+| `kvk/`, `ministry/`, `retro/` | The battle pages: gates, boards, countdowns, the sign-up form, the feedback form. |
+| `rally-sync/`, `tools/` | The room and its panels; the calculators. |
+| `tour/` | The guided tour's "?" and overlay. |
+| `admin/` | Every admin form and table, the Markdown editor, the admin navigation. |
+
+Three naming habits are worth knowing:
+
+- **`SomethingGate.tsx`** is a Server Component that decides from the visitor's cookie what to show: the unlock card or the real content. `KvkGate`, `LeaderGate`, `ChecklistGate`, `PrepGate`, `MinistryGate`, `RetroGate` and `RoomGate` all work this way, and each is rendered inside a `Suspense` boundary.
+- **`useSomething.ts`** is a hook: reusable browser-side behaviour without markup, such as `useNow` or `useSubmitInTransition`.
+- **A lower-case `.ts` file among components** holds data or pure helpers that only those components need, for example `nav-items.ts` (the menu's entries) and `prep-labels.ts` (which icon belongs to which item).
+
+<Aside type="note" title="Server or client?">
+The folder does not say. A file is a Client Component only when its first line is `"use client"`; everything else in `components/` renders on the server. Open a file and look at line one.
+</Aside>
+
+## `src/content/seed`: the site without a database
+
+| File | Content |
+| --- | --- |
+| `ui-strings.ts` | Every interface text, as typed keys with the hand-written languages. By far the largest file in the project. |
+| `ui-reviewed.ts` | Corrections to machine-translated interface texts, each tied to the English it was reviewed against. |
+| `languages.ts`, `settings.ts` | The language list and the kingdom's name and tagline. |
+| `announcements.ts`, `events.ts`, `rules.ts`, `guides.ts`, `alliances.ts`, `gift-codes.ts` | Starter rows for each content table. Placeholders that the council replaces. |
+| `heroes.ts`, `kvk.ts` | The hero catalogue; a placeholder battle plan. |
+| `index.ts` | Builds all of it into the shapes the loaders return. |
+
+The seed has two jobs. It is what a seed run copies into an empty database. And it is the fallback: when Supabase is not configured or a read fails, the content loaders return the seed, so the page still renders. That is why a fresh clone works after `npm install` with no keys at all.
+
+## `tests/`: the same tree again
+
+A unit test lives in `tests/`, at the same path as the file it checks, never next to the source:
+
+| Source | Its test |
+| --- | --- |
+| `src/lib/kvk/access.ts` | `tests/lib/kvk/access.test.ts` |
+| `src/lib/gift-codes/sync-plan.ts` | `tests/lib/gift-codes/sync-plan.test.ts` |
+| `src/components/layout/nav-items.ts` | `tests/components/layout/nav-items.test.ts` |
+| `src/proxy.ts` | `tests/proxy.test.ts` |
+
+Vitest runs them in plain Node, with no browser. So the tests under `tests/components/` check the helper `.ts` files there, not what a component draws; how the pages look and behave is the browser tests' job in `e2e/`.
+
+One folder mirrors no source folder at all: `tests/architecture/`. Its tests check rules about the code as a whole, such as "no Client Component can reach server-only code". [Architecture tests](/kingdom-1241/en/testing/architecture-tests/) covers them.
+
+## Where to look in the code
+
+- <CodeLink path="src/lib/" />: the feature folders.
+- <CodeLink path="src/lib/gift-codes/" />: a small feature to read whole: parser, plan, sync, form, view.
+- <CodeLink path="src/lib/rally-sync/" />: a large feature, with most kinds of file from the table above.
+- <CodeLink path="src/components/" />: the components, by feature.
+- <CodeLink path="src/components/kvk/KvkGate.tsx" />: a gate.
+- <CodeLink path="src/content/seed/index.ts" />: how the seed is assembled.
+- <CodeLink path="tests/lib/" />: the mirror of `src/lib/`.
+- <CodeLink path="vitest.config.mts" />: which files are tests, and the `@/` alias for them.
+
+<TryIt>
+1. Pick any file in <CodeLink path="src/lib/gift-codes/" /> and, without searching, open its test by path. Then run `npx vitest run tests/lib/gift-codes/sync-plan.test.ts --reporter=verbose` and read the test names: they describe the feature in plain sentences.
+2. In <CodeLink path="src/components/rally-sync/" />, open three files and check line one of each. Which are Client Components?
+3. List <CodeLink path="src/lib/ministry/" /> and name the kind of each file from the "file names" table.
+</TryIt>
+
+## Interview questions
+
+<QA q="How is the source code organised?">
+"By feature, in two parallel trees. `lib` is logic without markup, `components` is markup; each has a folder per feature with the same name, so Rally Sync's rules are in `lib/rally-sync` and its screens in `components/rally-sync`. Pages in `app` are thin and only connect the two. Inside a feature the file names repeat: actions, data loaders, form parsers, a store. Dependencies point one way, from pages to components to lib, so the logic can be unit-tested without rendering anything."
+</QA>
+
+<QA q="Why are your tests in a separate folder and not next to the source files?">
+It's a convention I chose and kept strict: the tests mirror the source tree, so `src/lib/kvk/access.ts` is tested by `tests/lib/kvk/access.test.ts`. The source folders stay free of test files, the test runner has one include pattern, and my host can tell that a change under `tests/` cannot affect the built site, so it skips the build. Either layout works; being consistent matters more.
+</QA>
+
+<QA q="What happens to your site if the database is unreachable?">
+The public content loaders catch the failure, log a warning and return the bundled seed content, so the page renders instead of an error. Cached pages keep being served anyway. The locked battle pages are the exception by design: they show 'no plan' and never placeholder content, because a placeholder plan must not look real.
+</QA>
+
+## Read more
+
+<LinkCard title="Project structure" description="Next.js docs. Read “Organizing your project”: the framework has no opinion about folders outside app, so the choice is yours." href="https://nextjs.org/docs/app/getting-started/project-structure" />
+<LinkCard title="Vitest: getting started" description="The test runner's guide: how test files are found and run." href="https://vitest.dev/guide/" />

@@ -1,0 +1,159 @@
+---
+title: Oda sohbeti
+description: "Her Rally Sync odasında düz metin bir sohbet: küçük bir tablo, son 100 mesajı tutan bir trigger, bir hız sınırı, tek bir sabitleme ve metin taşımayan ping'ler."
+sidebar:
+  order: 16
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: 92806a083652 */}
+
+<OneMinute>
+Her Rally Sync odasının yüzen bir düğmenin arkasında bir sohbeti vardır. Bilerek düz metindir: yapay zekâ yok, otomatik çeviri yok ve mesajlar odayla birlikte ölür. Onları tek bir tablo tutar; bir veritabanı trigger'ı oda başına son 100 mesajı tutar; bir tarayıcı dakikada 20 mesaj gönderebilir; koordinatör tek bir mesajı sabitleyebilir ve bir partial unique index bunun yalnızca bir tane olmasını garanti eder. Odanın kendisi gibi sohbet de Realtime üzerinden asla içerik göndermez: bir "chat" ping'i sayfalara yalnızca ellerindeki son id'den sonraki mesajları çekmelerini söyler. Yeni bir mesaj kısa bir "pop" sesi çalar; bir geri sayıma yakınken hariç, çünkü orada bir başlama işaretiyle karıştırılabilir.
+</OneMinute>
+
+```mermaid
+%%{init: {"sequence": {"width": 92, "actorMargin": 14}}}%%
+sequenceDiagram
+  autonumber
+  actor A as Gönderen
+  participant S as Site
+  participant DB as Veritabanı
+  participant RT as Realtime
+  actor B as Diğer<br/>sayfa
+  A->>S: sendMessage
+  S->>S: cookie, hız<br/>sınırı, ad
+  S->>DB: satır ekle
+  DB->>DB: kırpma trigger'ı
+  DB->>RT: chat ping
+  RT-->>B: chat,<br/>metin yok
+  B->>S: GET chat?after=41
+  S-->>B: 42 ve sonraki mesajlar
+```
+
+## Bilinçli olarak düz metin
+
+Site sahibinin kararı "Messenger gibi"ydi: yalnızca metin. Site geri kalan her şeyi on dile çevirir, bu yüzden sohbeti olduğu gibi bırakmak gerçek bir tercihtir ve üç nedenle ayakta durur. Ralli sırasında bir mesaj bir model çağrısından sonra değil, hemen ulaşmalıdır. Her yapay zekâ çağrısı para tutar. Ve tarayıcı bunu zaten yapabilir: mesajlar sıradan metin olarak render edilir, böylece Chrome'un ya da Safari'nin kendi sayfa çevirisi onları yakalar; sohbetin ipucu da oyunculara bunu söyler.
+
+Düz metin ayrıca sanitize edilecek HTML olmaması demektir. React metni varsayılan olarak escape eder ve sohbet hiçbir zaman başka bir şey kullanmaz.
+
+## Tek tablo
+
+| Sütun | Ne |
+| --- | --- |
+| `id` | Büyüyen bir sayı (`bigint generated always as identity`). Sıra da "yeni olan" da ondan gelir. |
+| `room_id` | Oda; `on delete cascade`, yani oda gidince mesajlar da gider. |
+| `instance_id` | Mesajı gönderen tarayıcı. Bir sayfaya asla gönderilmez: route onu `mine: true/false` yapar. |
+| `author`, `tag` | Göndericinin o anki etiketi: kendi adı, yoksa liderlerinin adları, yoksa hiçbiri; "Watcher" + tag olarak gösterilir. |
+| `coordinator` | Koordinatör yetkisiyle gönderildi; sayfa bir taç çizer. |
+| `body` | 1 ile 500 karakter arası; ayrıştırıcı ve ardından tablo tarafından kontrol edilir. |
+| `pinned` | Koordinatörün sabitlemesi. |
+
+Ad, mesaj gönderildiğinde mesaja kopyalanır (`messageAuthor`). Sonradan yapılan bir ad değişikliği geçmişi yeniden yazmaz ve bir mesaj, göndericisi ayrılsa da hayatta kalır.
+
+## Bir trigger'ın tuttuğu son 100
+
+Yalnızca büyüyen bir sohbet ücretsiz veritabanını yer bitirirdi. "Bir oda son 100 mesajını tutar" kuralı veritabanında yaşar, böylece hiçbir kod yolu onu unutamaz:
+
+```sql
+if (select count(*) from public.rally_sync_messages m where m.room_id = new.room_id) > 120 then
+  delete from public.rally_sync_messages m
+    where m.room_id = new.room_id
+      and not m.pinned
+      and m.id < (select t.id from public.rally_sync_messages t
+                  where t.room_id = new.room_id order by t.id desc offset 99 limit 1);
+end if;
+```
+
+İki ayrıntı. Bir oda 120'yi geçene kadar bekler ve sonra 100'e geri keser; böylece her mesaj için bir satır yerine yirmişer civarında toplu olarak siler. `not m.pinned` de sabitlenmiş mesajı, ne kadar eski olursa olsun korur. Sayfa da aynı sayıyı tutar: `mergeMessages` son `CHAT_KEEP` (100) mesaja keser.
+
+## Hız sınırı
+
+Takılı kalmış bir tuş ya da bir betik bir odayı mesaja boğmamalıdır. Her tarayıcı dakikada 20 mesaj gönderebilir, sonra bir dakika bekler:
+
+```ts
+export const CHAT_POLICY: LockoutPolicy = { window: MINUTE, maxFailures: CHAT_PER_MINUTE, firstLock: MINUTE, maxLock: MINUTE };
+```
+
+Bu, [kilitli sayfaların](/kingdom-1241/tr/data-and-security/locked-pages/) yanlış şifre kısıtlamasını farklı sayılarla yeniden kullanır: "dakikada 20 başarısızlık, sonra bir dakika kilit" ile "dakikada 20 mesaj" aynı makinedir. Sayım adres başına değil, oda ve tarayıcı başınadır (`sync:chat:` artı oda ve instance); böylece aynı mobil operatörün adresini paylaşan oyuncular tek bir bütçeyi paylaşmaz.
+
+## Tek sabitleme
+
+Koordinatör tek bir mesajı sabitleyebilir: "hit at :30", "castle only". Sohbetin en üstünde ve her oda türünde odanın durum satırının altında ince altın renkli bir satır olarak görünür. "Yalnızca bir tane" kuralını veritabanı bir **partial unique index** (kısmi benzersiz indeks) ile zorlar; yalnızca bir koşula uyan satırları kapsayan bir unique index:
+
+```sql
+create unique index if not exists rally_sync_messages_pinned_idx
+  on public.rally_sync_messages (room_id) where pinned;
+```
+
+Sabitlenmiş satırlar arasında `room_id` benzersiz olmalıdır; böylece bir odada istediği kadar sabitlenmemiş mesaj ve en fazla bir sabitlenmiş mesaj olabilir. Store önce mesajın hâlâ odada olduğunu kontrol eder (böylece kırpılmış bir mesaja sabitleme, mevcut sabitlemeyi rahat bırakır), sonra eskisinin sabitlemesini kaldırır ve yenisini sabitler. Bunlar iki yazmadır; iki koordinatör aynı anda sabitlerse ve indeks ikincisini reddederse store bir kez daha dener.
+
+## Metinsiz ping'ler, bir id'den sonra çekiş
+
+Sohbet, odanın [notify-then-pull](/kingdom-1241/tr/features/rally-sync-live/) kalıbını izler; aynı konu üzerinde, kendi olay adıyla, `chat`. Bir trigger onu her yeni mesajdan, her sabitleme ya da sabitleme kaldırmadan sonra ve her delete ifadesi için bir kez gönderir. Sayfalar eksik olanı isteyerek tepki verir:
+
+`GET /api/rally-sync/[code]/chat?after=41`
+
+Cevabın üç kısmı vardır ve her biri bir problemi çözer:
+
+| Alan | Çözdüğü problem |
+| --- | --- |
+| `messages` | Yalnızca id'si `after`'dan büyük olanlar: 99 mesajı olan bir sayfa 100 değil, bir mesaj indirir. Henüz hiç mesajı olmayan bir sayfa (`after=0`) en yeni 100'ü alır, çünkü bir oda 120'ye kadar mesaj ve eski bir sabitlenmiş mesaj tutabilir. |
+| `oldest` | Odanın hâlâ tuttuğu en düşük id. Sayfa bunun altındaki her şeyi atar, böylece temizlenmiş ya da kırpılmış bir sohbet her sayfada boşalır. |
+| `pinned` | Sabitlenmiş mesaj, tamamıyla. Eski bir mesaja yapılan sabitleme, onu uzun zaman önce çekmiş sayfalara da ulaşır. |
+
+"N id'sinden sonraki her şey" diye sormak bir **cursor**'dır (imleç). Tekrarlamak da güvenlidir: iki kez çekmek aynı listeyi verir, çünkü `mergeMessages` id'ye göre anahtarlar ve tekrarları atar. Bir ping sağanağı tek bir çekişe dönüşür (sayfa 800 ms bekler, sohbet ping'leri hiçbir şey getirmemeye devam ettikçe daha uzun) ve Realtime olmadan sohbet de oda gibi polling yapar.
+
+<Aside type="note" title="Sohbeti okumak bir odayı açık tutmaz">
+Yalnızca odanın durum route'u "biri bakıyor" sayılır. Sohbet route'unun yorumu da bunu söyler. Instance'lar var olmadan önceki bir cookie'ye sahip tarayıcı okuyabilir ama yazamaz: onu adlandıracak hiçbir şey yoktur.
+</Aside>
+
+## Ses kuralı
+
+Ses açıkken, başka birinden gelen yeni bir mesaj üç hızlı, yükselen nota çalar (`CuePlayer.pop`). Üç koruma onun zarar vermesini önler:
+
+- **Zaten orada olan değil.** Sayfa ilk yüklemedeki en yeni id'yi hatırlar; yalnızca daha sonrakiler ses çıkarır.
+- **Senin kendi mesajın değil.** `lastOtherMessageId`, `mine` olarak işaretlenmiş mesajları yok sayar.
+- **Bir geri sayıma yakınken değil.** Cihazın işaretlerinden herhangi biri (çan sesi, bipler, GO, bir garnizon gönderimi) sonraki bir dakika içindeyse ya da son 5 saniyede çaldıysa `chimeQuiet` true olur. O zaman pop atlanır, böylece asla bir başlama işareti sanılamaz.
+
+Ralli odaları liderlere sese göre davranmayı zaten öğretti, bu yüzden sohbetin sesi ona yol verir.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="src/lib/rally-sync/room-chat.ts" />: bu bölümün her kuralı, saf (pure) fonksiyonlar ve sabitler olarak.
+- <CodeLink path="supabase/migrations/0025_rally_sync_chat.sql" />: tablo, sabitleme indeksi, kırpma trigger'ı ve `chat` yayını.
+- <CodeLink path="src/app/api/rally-sync/[code]/chat/route.ts" />: id'den sonrasını çeken route.
+- <CodeLink path="src/lib/rally-sync/actions.ts" />: `sendMessage` ve `coordinate` içinde `chatPin` / `chatClear`.
+- <CodeLink path="src/components/rally-sync/hooks.ts" />: `useRoomChat`.
+- <CodeLink path="src/components/rally-sync/RoomChat.tsx" />: panel: dizüstünde sabitlenmiş bir pencere, telefonda alttan açılan bir sayfa.
+- <CodeLink path="src/lib/rally-sync/sound.ts" />: `pop()`.
+
+<TryIt>
+1. `npx vitest run tests/lib/rally-sync/room-chat.test.ts --reporter=verbose` komutunu çalıştır ve test adlarını oku.
+2. "drops what the room no longer holds" testini bul. `oldest` `null` olduğunda `applyChatFetch` ne döndürür ve bunu hangi gerçek olay üretir?
+3. <CodeLink path="supabase/migrations/0025_rally_sync_chat.sql" /> içinde silmeler için olan trigger'ı bul. `for each row` değil, `for each statement`'tır. Satır başına olsaydı 100 mesajlı bir "clear chat"te ne olurdu?
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Ücretsiz bir veritabanı katmanında bir sohbeti nasıl kurardın?">
+Küçük ve sınırlı. Tek tablo, sıra için bir identity sütunu ve her odayı 120'yi geçince son 100 mesajına kırpan bir trigger; böylece depolama sınırsız büyüyemez. Realtime yalnızca içeriksiz bir ping taşır; sayfalar sonra ellerindeki son id'den sonraki mesajları, oda cookie'sini kontrol eden bir route üzerinden çeker; böylece yeni bir mesaj sayfa başına küçük bir isteğe mal olur ve erişime tek bir yerde karar verilir. Tarayıcı başına dakikada 20 mesaj sınırı selleri durdurur. Mesajlar odayla birlikte, bir cascade ile silinir.
+</QA>
+
+<QA q="Oda başına yalnızca bir sabitlenmiş mesajı nasıl garanti edersin?">
+Bir partial unique index ile: `room_id` üzerinde benzersiz, ama yalnızca `pinned`'in true olduğu satırlar için. Sabitlenmemiş satırlar indekste hiç yer almaz. Uygulama yenisini sabitlemeden önce eskisinin sabitlemesini kaldırır, ama garanti uygulamanın bunu doğru yapmasına bağlı değildir: aynı anda sabitleyen iki koordinatör iki sabitleme üretemez.
+</QA>
+
+<QA q="Sohbeti neden çevirmedin? Sitenin geri kalanı on dilde.">
+Üç neden: hız, maliyet ve ihtiyaç. Ralli sırasında bir mesaj bir model çağrısından sonra değil, hemen ulaşmalıdır; ücretsiz katmandaki bir projede her çağrı para tutar; tarayıcılar da sayfa metnini zaten çevirir. Mesajları düz metin düğümleri olarak render ediyorum, böylece tarayıcının çevirisi onlar üzerinde çalışır ve sohbet bunu oyunculara söyler. Buradaki karar, neyin inşa edilmeyeceğini bilmekti.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="Partial indexes" description="PostgreSQL belgeleri: kısmi benzersiz indeks örneğine bak." href="https://www.postgresql.org/docs/current/indexes-partial.html" />
+<LinkCard title="CREATE TRIGGER" description="PostgreSQL belgeleri: satır düzeyindeki ve ifade düzeyindeki trigger'lar ve geçiş tabloları (transition tables)." href="https://www.postgresql.org/docs/current/sql-createtrigger.html" />

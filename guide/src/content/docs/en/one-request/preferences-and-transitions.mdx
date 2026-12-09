@@ -1,0 +1,151 @@
+---
+title: Preferences and transitions
+description: Dark mode and text size without a library or a flash, how they survive a language switch, and the crossfade that swallowed taps.
+sidebar:
+  order: 5
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+<OneMinute>
+A visitor's theme and text size are stored in the browser's local storage and shown as a class and an attribute on the `html` element. The server can't know them, and the pages are cached for everyone, so a tiny inline script applies them before the first paint. A second piece puts them back when a language switch makes React rebuild the `html` element. Changes of page, theme, text size and language crossfade through the browser's View Transitions API, with three guards learned from real bugs: never start a fade while another runs, never animate a first load, and fall back to an instant change everywhere else.
+</OneMinute>
+
+## From stored value to first paint
+
+```mermaid
+flowchart TB
+  LS[("localStorage<br/>theme · kd1241_text_scale")]
+  SH["Cached HTML, the same for everyone<br/>with one inline script in the head"]
+  SC["Script runs before the first paint:<br/>adds the dark class and data-text-scale"]
+  FP["First paint: already dark, already large"]
+  HY["Hydration: the toggle and A+ read the store"]
+  OB["PersistentUiState watches the html element<br/>and restores what React wipes"]
+  SH --> SC
+  LS --> SC
+  SC --> FP --> HY --> OB
+```
+
+## Two preferences, two tiny stores
+
+| | Theme | Text size |
+| --- | --- | --- |
+| Values | `light`, `dark` | `s`, `m`, `l`, `xl` |
+| On the page | class `dark` on `html`, plus `color-scheme` | attribute `data-text-scale` on `html` (none for `m`) |
+| Effect | Tailwind's `dark:` variants and the colour tokens switch | the root font size becomes 87.5, 100, 112.5 or 125 % |
+| Stored as | `theme` | `kd1241_text_scale` |
+
+Text size works because everything on the site is sized in `rem`, a unit relative to the root font size. Change one number and every text, padding and icon follows. `m` is the browser's own default, so a player who already enlarged text in their phone's settings starts from there.
+
+There is no theme library. `src/lib/theme.ts` is about forty lines: `readStoredTheme`, `applyTheme` (set the class, save, fire a `kd1241:theme` event on `window`) and the init script. The toggle reads it with the same hook the clock uses:
+
+```ts
+export function useTheme() {
+  const theme = useSyncExternalStore(subscribe, readStoredTheme, serverSnapshot);
+  return { theme, setTheme: applyTheme };
+}
+```
+
+`subscribe` listens for the site's own event and for the browser's `storage` event, which fires when another tab changes local storage. So a second tab follows. The server snapshot is `null`: the toggle draws a neutral icon until hydration, for the reason given in [Server Components and client islands](/kingdom-1241/en/one-request/server-and-client/): server and browser must draw the same thing first.
+
+Every storage call sits in `try`/`catch`. In a private window or with storage blocked, the theme still applies for that page view.
+
+## No flash: the init script
+
+The HTML comes from the cache, the same for everyone, in light mode. If React applied the dark class after hydration, a dark-mode visitor would see a white page flash first.
+
+So the layout's `head` holds one small inline script. It reads local storage and sets the class and attribute directly, before the browser paints anything:
+
+```ts
+export const THEME_INIT_SCRIPT = `try{var t=localStorage.getItem("theme")==="dark"?"dark":"light";
+  var r=document.documentElement;r.classList.add(t);r.style.colorScheme=t}catch(e){}`;
+```
+
+(The real string builds the key with `JSON.stringify` and has no line break.) The `html` element carries `suppressHydrationWarning`, because the script changes it before React compares.
+
+The script is written into the server's HTML through `useServerInsertedHTML` and never rendered by React in the browser. A language switch remounts the root layout, and React warns about any `script` element it would have to create again there. The same insert carries a third snippet, the guard that keeps React alive when a browser's page translation moves text nodes around.
+
+## Surviving a language switch
+
+Switching language changes `[locale]`, the root param, so React mounts a new root layout. It takes over the `html` element again and resets its attributes to what the layout's code says: `lang`, `dir`, the font class. The `dark` class and `data-text-scale` are not in that code, so they vanish, although both are still saved.
+
+An effect that re-applies them isn't enough: React does this reset after child effects have run. `PersistentUiState` uses a `MutationObserver` instead, a browser API that calls back whenever an element's attributes change:
+
+```ts
+const observer = new MutationObserver(sync);
+observer.observe(root, { attributes: true, attributeFilter: ["class", TEXT_SCALE_ATTRIBUTE] });
+```
+
+`sync` compares the element with local storage and writes only when they differ, so its own write can't make it loop.
+
+<Aside type="tip" title="The rule for new preferences">
+Any new per-device preference goes into `PersistentUiState`, not into a component's own state. Otherwise it is lost on the next language switch.
+</Aside>
+
+## Crossfades
+
+The **View Transitions API** lets a page say: take a picture of the screen now, let me change the page, then fade from the picture to the new state. The site uses it in three places, each 200 ms long:
+
+| Change | How it starts |
+| --- | --- |
+| Going to another page | React's `<ViewTransition>` in `template.tsx`. A template is new on every navigation, so the old page exits and the new one enters. |
+| Theme or text size | `withViewTransition(update)` around the change to the `html` element. |
+| Language | `withNavigationTransition(navigate)`: the old picture stays until the new layout reports in through `markNavigationSettled()`, or 1.5 seconds pass. |
+
+The header and the bottom bar have their own `view-transition-name`, so they stay put while the content fades underneath. Where the API is missing, or the visitor has asked for reduced motion, every change happens at once. This is **feature detection**: check that the browser has the feature, never assume it.
+
+## Three problems, three guards
+
+```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 200}}}%%
+flowchart LR
+  B1["Scrolled content would slide to the top on a page change"] --> F1["The boundary lives in the template, not the layout"]
+  B2["Console error when the theme was tapped during a page fade"] --> F2["No new fade while one runs: the change happens at once"]
+  B3["A tap right after a first load did nothing"] --> F3["update=none: only page changes fade"]
+```
+
+**The slide.** A boundary in the layout stays mounted, so the browser would treat a page change as an update in place and animate the content from its old scroll position to the new one, which reads as a fast scroll. In the template, it is an exit and an enter.
+
+**The skipped transition.** Starting a fade cancels one that is running. React reports its own cancelled page fade as an uncaught error, "Transition was skipped". `startViewTransition()` in `view-transition.ts` therefore returns nothing while a fade is active, and the theme or language changes without one.
+
+**The swallowed tap.** While a view transition runs, the browser drops taps. On a first load, a Suspense boundary that streamed in (the prep board, a battle-page gate, a Rally Sync room) was revealed by React inside a view transition. A player who tapped the "?" in the first half second got nothing. The browser tests caught it on the iPhone job, twice in November 2026. The fix is one attribute, `update="none"`: changes inside a page never animate, page changes still do. A browser test now counts the transitions of a first load.
+
+## Where to look in the code
+
+- <CodeLink path="src/lib/theme.ts" /> and <CodeLink path="src/lib/text-scale.ts" />: the two stores and their init scripts.
+- <CodeLink path="src/components/layout/useTheme.ts" /> and <CodeLink path="src/components/layout/ThemeToggle.tsx" />: the hook and the button; note `flushSync` inside the transition.
+- <CodeLink path="src/components/layout/UiInit.tsx" />: inserts the scripts into the server HTML, once.
+- <CodeLink path="src/components/layout/PersistentUiState.tsx" />: the observer, and the "new language is on screen" signal.
+- <CodeLink path="src/lib/view-transition.ts" />: `withViewTransition`, `withNavigationTransition`, the guards.
+- <CodeLink path="src/app/[locale]/template.tsx" />: the page crossfade and the story of `update="none"`.
+- <CodeLink path="src/app/globals.css" />: search for `view-transition` and `data-text-scale`.
+
+<TryIt>
+1. Run `npx vitest run tests/lib/view-transition.test.ts tests/lib/theme.test.ts tests/lib/text-scale.test.ts --reporter=verbose` and match the test names to the guards above.
+2. On the live site, switch to dark mode, open the developer tools, go to **Application → Local storage** and find the `theme` key. Change its value to `light` by hand and reload.
+3. In <CodeLink path="src/lib/text-scale.ts" />, read `applyTextScale`. What is stored for size `m`, and why does that keep the init script short?
+</TryIt>
+
+## Interview questions
+
+<QA q="How did you build dark mode on a site whose pages are cached for everyone?">
+"The preference lives in local storage and shows as a class on the html element. Since the cached HTML can't know it, a small inline script in the head reads storage and sets the class before the first paint, which avoids a flash of the wrong theme. The toggle reads the same store through useSyncExternalStore with a null server snapshot, so hydration matches. I didn't use a theme library: the whole thing is about forty lines, and a library's script tag caused React warnings when the root layout remounted on a language switch."
+</QA>
+
+<QA q="The preference disappeared after switching language. Why, and what fixed it?">
+The language is a root param, so switching it mounts a new root layout, and React resets the html element's attributes to the layout's props. My class wasn't among them. An effect ran too early, before React's reset. A MutationObserver on the html element restores the saved values whenever they go missing, and it only writes when the DOM differs from storage, so it can't loop.
+</QA>
+
+<QA q="Tell me about a bug your tests found that users would have hit.">
+Taps right after a page loaded were sometimes lost on iPhone. The cause: a streamed Suspense boundary was revealed inside a view transition, and browsers ignore input while one runs. It showed up as a flaky test on the WebKit job. I didn't add a retry; I found the cause and set update to none on the transition boundary, so only route changes animate. Then I added a test that counts view transitions on a first load.
+</QA>
+
+## Read more
+
+<LinkCard title="View Transition API" description="MDN: the snapshot-and-crossfade model, and the pseudo-elements the CSS styles." href="https://developer.mozilla.org/en-US/docs/Web/API/View_Transition_API" />
+<LinkCard title="MutationObserver" description="MDN: watching an element's attributes." href="https://developer.mozilla.org/en-US/docs/Web/API/MutationObserver" />
+<LinkCard title="prefers-reduced-motion" description="MDN: the media query the fades respect." href="https://developer.mozilla.org/en-US/docs/Web/CSS/@media/prefers-reduced-motion" />

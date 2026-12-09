@@ -1,0 +1,165 @@
+---
+title: Veritabanı ve migration'ları
+description: Beş gruba ayrılan 41 tablo ve numaralı, tekrar çalıştırılabilir, yalnızca ekleme yapan SQL dosyalarının veritabanını canlı siteyi hiç bozmadan nasıl değiştirdiği.
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard, Steps } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: 63cf90237fb1 */}
+
+<OneMinute>
+Bütün veri Supabase'teki tek bir Postgres veritabanında durur: beş gruba ayrılan 41 tablo (herkese açık içerik, savaş sayfaları, bakanlık kayıtları, Rally Sync odaları, konseyin kendi tabloları). Yapısı asla elle değiştirilmez. Her değişiklik `supabase/migrations/` içinde numaralı bir SQL dosyasıdır; şu ana kadar 40 tane var ve `main`'e ulaştığında bir GitHub workflow'u tarafından uygulanır. Bunu güvenli tutan üç kural var: bir dosya çalıştıktan sonra asla düzenlenmez, iki kez çalışsa da zarar vermez (idempotent) ve yalnızca bir şey ekler (additive), çünkü kısa bir süre yeni kod eski veritabanıyla, eski kod da yenisiyle karşılaşır.
+</OneMinute>
+
+## Gruplara göre tablolar
+
+```mermaid
+flowchart TB
+  subgraph PUB["Açık içerik · 13 tablo"]
+    p["languages · ui_strings · site_settings<br/>announcements · events · rule_topics · rules<br/>guides · guide_sections · alliances<br/>gift_codes · heroes · content_images"]
+  end
+  subgraph KVK["Savaş sayfası · 15 tablo"]
+    k["kvk_plans + 9 alt tablo<br/>kvk_retrospectives · kvk_retro_responses<br/>kvk_joiner_responses · kvk_unlock_throttle"]
+  end
+  subgraph MIN["Bakanlık · 3 tablo"]
+    m["ministry_signups<br/>ministry_appointments · ministry_rosters"]
+  end
+  subgraph RS["Rally Sync · 4 tablo"]
+    r["rally_sync_rooms · _leaders<br/>_instances · _messages"]
+  end
+  subgraph COU["Konsey · 4 tablo"]
+    c["profiles · role_grants<br/>audit_log · app_config"]
+  end
+  PUB ~~~ KVK ~~~ MIN ~~~ RS ~~~ COU
+```
+
+| Grup | Ne tutar | Kim okur |
+| --- | --- | --- |
+| Herkese açık içerik | Bir ziyaretçinin şifresiz gördüğü her şey, artı yüklenen görsellerin listesi | Herkes, yalnızca yayımlanmış satırları (görsel listesini: yalnızca server) |
+| Savaş sayfaları | Kuralları, koordinatörleri ve dizilişleriyle savaş planı, liderlerin planı, kontrol listesi, geri bildirim formu ve cevapları, katılımcı anketinin cevapları, yanlış şifre sayaçları | Yalnızca server |
+| Bakanlık | Kralın buff günleri için kayıtlar ve bunlardan çıkan randevular | Yalnızca server |
+| Rally Sync | Odalar, liderleri, içlerindeki tarayıcılar, sohbet. Bir oda en fazla bir gün yaşar | Yalnızca server |
+| Konsey | Hesaplar ve roller, ön yetkilendirmeler, değişiklik günlüğü, site sahibinin ayarları | Yalnızca server |
+
+"Yalnızca server" kuralını nezaket değil, veritabanının kendisi uygular. Bunun nasıl olduğunu sonraki bölüm, [Row Level Security ve iki anahtar](/kingdom-1241/tr/data-and-security/rls-and-keys/), gösteriyor.
+
+## Migration nedir
+
+Bir **migration**, veritabanının yapısını değiştiren bir SQL dosyasıdır: yeni bir tablo, yeni bir sütun, yeni bir kural. Dosyalar numaralıdır (`0001_init.sql`'den `0040_ai_runs.sql`'e kadar) ve bu sırayla, her biri bir kez çalışır. Supabase aracı, daha önce uyguladığı dosyaların listesini veritabanının içinde tutar; bu yüzden "migration'ları uygula" her zaman "yeni olanları uygula" demektir.
+
+Alternatifi, dashboard'da tıklaya tıklaya tablo kurmaktır. Bu bir kez işe yarar, sonra veritabanının neye benzediğini kimse bilmez, test için ikinci bir kopya kurulamaz ve code review değişikliği göremez. Migration'larla veritabanının bütün geçmişi, ona ihtiyaç duyan kodun yanında, depoda durur.
+
+## Üç kural
+
+**1. Uygulanmış bir dosyayı asla düzenleme.** Veritabanı onu tekrar çalıştırmaz, böylece dosya ile veritabanı birbirini tutmaz. Bir düzeltme, sonraki numarayı taşıyan yeni bir dosyadır.
+
+**2. Idempotent: iki kez çalıştırmak hiçbir şeyi değiştirmez.** Her ifade, işi zaten yapılmışsa ne yapılacağını söyler:
+
+```sql
+create table if not exists public.kvk_unlock_throttle ( … );
+alter table public.kvk_plans add column if not exists battle_end_at timestamptz;
+
+drop policy if exists "public read heroes" on public.heroes;
+create policy "public read heroes" on public.heroes
+  for select to anon, authenticated using (published);
+```
+
+Bu önemli, çünkü bir dosya veritabanına iki yoldan ulaşabilir: workflow üzerinden ya da site sahibinin Supabase'in SQL editörüne yapıştırmasıyla. `if not exists` ve `drop … if exists` sayesinde ikisi güvenle çakışabilir.
+
+**3. Additive: yalnızca ekle, ve varsayılan değerle ekle.** Bu kural deploy'ların nasıl çalıştığından gelir.
+
+## Neden additive: iki deploy yarışır
+
+Bir pull request merge edildiğinde iki şey aynı anda başlar ve aralarında hiçbir sıra yoktur:
+
+```mermaid
+sequenceDiagram
+  participant G as GitHub
+  participant V as Vercel
+  participant DB as Veritabanı
+  G->>V: siteyi build ve deploy et
+  G->>DB: yeni migration uygula
+  Note over V,DB: önce biten belli olmaz
+  Note over V: yeni kod, eski şema?
+  Note over DB: yeni şema, eski kod?
+```
+
+Yani bir iki dakika boyunca **yeni kod eski veritabanıyla**, **eski kod da yeni veritabanıyla** karşılaşabilir. İkisi de çalışmalı. Bu da iki alışkanlık getirir:
+
+<Steps>
+
+1. **Migration eski kodu bozmamalı.** Yeni bir sütun varsayılan bir değer alır ya da boş değerlere izin verir, böylece eski kodun insert'leri yine başarılı olur. Bir sütun, onu kullanmayı bırakan pull request içinde asla silinmez ya da yeniden adlandırılmaz: eski kod hâlâ onu okuyordur. O temizlik sonraki bir pull request'i bekler.
+
+2. **Yeni kod, önemli olduğu yerde eski şemaya katlanmalı.** Bir savaş planını kaydetmek, daha yeni olan `battle_end_at` sütununu yalnızca bir bitiş zamanı yazıldıysa ya da satırda bu sütun zaten varsa yazar. Rally Sync'in store'u "bu tablo henüz yok" durumunu bir `not_migrated` cevabına çevirir ve sayfa, özellikten önceki gibi davranır. Giriş yapmak da başarısız bir okumanın üstüne asla profil yazmaz, böylece eksik bir sütun kimsenin rolünü sıfırlayamaz.
+
+</Steps>
+
+<Aside type="note" title="Migration merge'den sonra başarısız olursa">
+Site zaten eski şema üzerinde canlıdır ve 3. kural sayesinde çalışır. Çözüm geri almak (rollback) değil, düzeltilmiş yeni bir migration'dır ("fix forward").
+</Aside>
+
+## Onları uygulayan workflow
+
+`deploy-database.yml` yalnızca `supabase/migrations/` altındaki bir dosya (ya da workflow'un kendisi) değiştiğinde çalışır:
+
+- **Bir pull request'te** kuru bir çalıştırma (dry run) yapar (`supabase db push --dry-run`): hangi dosyaların uygulanacağını gösterir, böylece bozuk bir migration merge'den önce yakalanır.
+- **`main`'de** onları uygular (`supabase db push`), her seferinde tek çalıştırma.
+- Supabase komut satırı aracı tek bir kesin sürüme sabitlenmiştir, böylece yeni bir sürüm, bunu söyleyen bir pull request olmadan migration'ların nasıl uygulandığını değiştiremez.
+
+## Veritabanında yaşayan kurallar
+
+Bazı garantiler koda bırakılamayacak kadar önemlidir, çünkü iki istek aynı milisaniyede gelebilir. Migration'lardan birkaç örnek:
+
+- **Tek aktif savaş planı.** `active` değeri true olan satırlar üzerindeki bir unique index (`kvk_plans_one_active_idx`) ikinci bir aktif planı imkânsız kılar.
+- **Alt satırlar üst satırlarıyla birlikte gider.** Dizilişler planlarına `on delete cascade` ile bağlanır: bir planı sil, dizilişleri de tek adımda gider.
+- **Sınırlar.** Rally Sync'in oda ve tarayıcı sınırları ve geri bildirim formunun cevap tavanı trigger'dır; böylece son yeri alan iki oyuncu birden içeri giremez.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="supabase/migrations/" />: 40 dosyanın hepsi. Her biri ne eklediğini ve neden eklediğini söyleyen bir yorumla başlar.
+- <CodeLink path="supabase/migrations/0001_init.sql" />: ilk tablolar ve okuma kuralları.
+- <CodeLink path="supabase/migrations/0009_kvk_battle_end.sql" />: en küçük migration, tek bir additive sütun.
+- <CodeLink path=".github/workflows/deploy-database.yml" />: kuru çalıştırma ve gerçek çalıştırma.
+- <CodeLink path="src/lib/rally-sync/store.ts" />: `problemOf`, veritabanının "böyle bir tablo ya da sütun yok" kodlarını `not_migrated`'a çevirir.
+- <CodeLink path="tests/lib/backup/tables.test.ts" />: her migration'ı okur ve her tablonun ya yedeklendiğini ya da bilerek dışarıda bırakıldığını kontrol eder.
+
+<TryIt>
+1. Tabloları kendin say. Deponun kökünden:
+
+   ```sh
+   grep -ohiE "create table if not exists public\.[a-z_]+" supabase/migrations/*.sql | sort -u | wc -l
+   ```
+
+2. <CodeLink path="supabase/migrations/0009_kvk_battle_end.sql" /> dosyasını aç. İki kez çalıştırmayı güvenli kılan kelimeyi ve önceki deploy'un buna neden aldırmadığını söyleyen cümleyi bul.
+3. <CodeLink path="src/lib/admin/kvk-actions.ts" /> dosyasını aç ve `battle_end_at` ara. Sütunun yazılıp yazılmayacağına karar veren satırı bul.
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Canlı bir sitenin veritabanı şemasını nasıl değiştirirsin?">
+Migration'larla: depodaki numaralı SQL dosyaları; ana branch'e ulaştıklarında bir GitHub workflow'u tarafından uygulanırlar ve önce pull request üzerinde kuru çalıştırılırlar. Üç kurala uyarım. Uygulanmış bir dosya asla düzenlenmez. Her dosya `if not exists` ve `drop if exists` ile idempotent'tir, yani iki kez çalıştırmak zararsızdır. Ve her değişiklik additive'dir, çünkü aynı commit'in site deploy'u ile veritabanı deploy'u paralel çalışır; kısa bir süre eski kod yeni şemayla, yeni kod da eskisiyle karşılaşır.
+</QA>
+
+<QA q="Peki bir sütunu nasıl yeniden adlandırır ya da kaldırırsın?">
+Adım adım, birkaç deploy'a yayarak. Önce yeni sütunu ekle ve ikisine birden yaz. Sonra okumaları yenisine geçir. Ancak sonraki bir pull request'te, deploy edilmiş hiçbir kod eski sütuna dokunmadığında, onu sil. Buna çoğu zaman expand and contract denir. Bu projede Rally Sync'in karşı ralli modunun daha eski bir tasarımından kalan iki sütun tam da bu yüzden hâlâ odalar tablosunda duruyor: onları silmek sonraki, ayrı bir değişiklik.
+</QA>
+
+<QA q="Idempotent ne demek ve nerede ona güveniyorsun?">
+Bir işlemi iki kez yapmak bir kez yapmakla aynı sonucu veriyorsa o işlem idempotent'tir. Migration'larım idempotent, böylece SQL editöründeki elle bir çalıştırma ile otomatik çalıştırma çakışabilir. Aynı fikir projenin başka yerlerinde de var: seed yalnızca eksik satırları ekler, geri yükleme de satırları primary key'e göre yazar; yani ikisini tekrarlamak da zarar vermez.
+</QA>
+
+<QA q="'Tek aktif plan' gibi kuralları neden kod yerine veritabanına koyuyorsun?">
+Çünkü kod, başka bir isteğin aynı anda ne yaptığını göremez. Aynı anda Activate'e basan iki moderatörün ikisi de koddaki bir kontrolü geçer. Bir unique partial index'i veritabanı yazmanın içinde kontrol eder, bu yüzden ikinci yazma başarısız olur. Kod yine de önce kontrol eder ki dostça bir mesaj verebilsin, ama garantiyi veren veritabanıdır.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="Database migrations" description="Supabase belgeleri: migration dosyaları, CLI'nin tuttuğu geçmiş ve onların deploy edilmesi." href="https://supabase.com/docs/guides/deployment/database-migrations" />
+<LinkCard title="ALTER TABLE" description="Postgres belgeleri. Varsayılan değerli ADD COLUMN ve IF NOT EXISTS hakkındaki notları oku." href="https://www.postgresql.org/docs/current/sql-altertable.html" />
+<LinkCard title="Partial indexes" description="Postgres belgeleri: yalnızca bazı satırlar üzerindeki bir index; tek aktif plan böyle sağlanır." href="https://www.postgresql.org/docs/current/indexes-partial.html" />

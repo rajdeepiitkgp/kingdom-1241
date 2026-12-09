@@ -1,0 +1,152 @@
+---
+title: TypeScript ve Tailwind
+description: Kodu belgeleyen ve yazım hatalarını kod çalışmadan yakalayan tipler; sitenin renklerinin değişken olduğu, karanlık modun tek bir class olduğu ve Arapçanın kendiliğinden aynalandığı bir stil sistemi.
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: d902dd43f73f */}
+
+<OneMinute>
+TypeScript, JavaScript'e tipler ekler ve bir denetleyici bunları kod çalışmadan önce okur. Bu proje strict modu kullanır ve tipleri belge olarak kullanır: bir fonksiyonun imzası ne aldığını ve başarısızlıkları dahil ne cevap verebileceğini söyler. Tailwind CSS, öğelere kısa class adlarıyla stil verir. 4. sürüm tek bir CSS dosyasında yapılandırılır: sitenin renkleri açık ve koyu birer değeri olan CSS değişkenleridir, karanlık mod sayfanın kökündeki `dark` class'ıdır ve boşluklar "sol" ve "sağ" yerine "başlangıç" ve "bitiş" ile yazılır, böylece Arapça aynalanır. Bir lint kuralı her class adını kontrol eder ve herhangi bir uyarı build'i başarısız kılar.
+</OneMinute>
+
+## Hiçbir şey çalışmadan önce iki denetleyici
+
+```mermaid
+flowchart TB
+  C["Bir dosyayı kaydedersin"] --> T["npm run typecheck<br/>TypeScript: değerler<br/>tiplerine uyuyor mu?"]
+  C --> L["npm run lint<br/>ESLint: şüpheli kod,<br/>bilinmeyen ya da dağınık<br/>Tailwind class'ları"]
+  T --> R["İkisi de geçmeli<br/>ki pull request merge olsun"]
+  L --> R
+```
+
+## TypeScript: belge olarak tipler
+
+Bir **tip**, bir değerin hangi biçimde olduğunu söyler. Denetleyici sonra değeri başka bir şekilde kullanan kodu reddeder. `tsconfig.json`, `"strict": true` ayarını yapar; bu, başka şeylerin yanında, `null` olabilecek bir değerin kod onu kontrol edene kadar kullanılamayacağı anlamına gelir.
+
+Bu kod tabanından üç küçük örnek, tiplerin ne kazandırdığını gösterir.
+
+**Yanlış okunamayan bir sonuç.** Form ayrıştırıcıları şu tipi döndürür:
+
+```ts
+export type FormResult<T> = { ok: true; value: T } | { ok: false; errors: FieldErrors };
+```
+
+Bu bir **discriminated union**'dır: `ok` ile ayırt edilen iki biçimden biri. `if (!parsed.ok) return invalid(parsed.errors);` satırından sonra denetleyici `parsed.value`'nun var olduğunu bilir. O satırdan önce `parsed.value`'yu okumak bir derleme hatasıdır. Kimse başarısızlığı ele almayı unutamaz.
+
+**Yanlış yazılamayan anahtarlar.** Arayüz metinleri büyük bir nesnede durur ve tek bir satır onun anahtarlarını bir tipe çevirir:
+
+```ts
+export type UiKey = keyof typeof UI_STRINGS;
+```
+
+Bir sözlük bir `Record<UiKey, string>`'dir. `dict["events.titel"]` yazmak typecheck'i başarısız kılar, böylece bir yazım hatası asla on dilde boş bir etikete dönüşmez.
+
+**Aynı zamanda tip olan bir liste.** Cache tag'leri `as const` ile tanımlanır; bu, tam metinleri dondurur ve `CacheTag` nesneden türetilir. `CacheTag` alan bir fonksiyon bu metinleri kabul eder, başka hiçbir şeyi değil.
+
+<Aside type="tip" title="Sınırda unknown">
+Dışarıdan gelen veri (bir veritabanı satırı, bir API cevabı, kayıtlı bir ayar) `unknown` olarak tiplenir: "her şey olabilir". Kod onu kullanmadan önce test etmek zorundadır. [Kalıplar](/kingdom-1241/tr/folders/patterns/) bölümündeki ayrıştırıcıların hepsi `unknown`'dan başlar; bozuk bir satırın bir sayfayı çökertememesinin nedeni budur.
+</Aside>
+
+İki kolaylık daha: `@/` takma adı `src/` anlamına gelir (`paths` altında ayarlı), bu yüzden import'lar her yerden `@/lib/time` diye okunur. `npm run typecheck` de önce `next typegen`'i çalıştırır; bu, her route için tipler üretir, böylece `PageProps<"/[locale]/guides/[slug]">` o sayfanın bir `slug`'ı olduğunu bilir.
+
+## Tailwind v4: tek bir CSS dosyası
+
+Tailwind **utility-first** bir CSS'tir: bir class adı uydurup kurallarını başka bir yere yazmak yerine, öğeye küçük hazır class'lar koyarsın. `p-6` iç boşluktur (padding), `text-sm` küçük bir yazı, `md:p-8` ise tablet genişliğinden itibaren uygulanır.
+
+4. sürümde JavaScript yapılandırma dosyası yoktur. Her şey `@import "tailwindcss";` ile başlayan `src/app/globals.css` içindedir.
+
+### Renkler token'dır
+
+Bir **design token**, ham renk yerine her yerde kullanılan adlandırılmış bir değerdir. Dosya her token'ı iki kez tanımlar, sonra Tailwind'e verir:
+
+```css
+:root  { --card: #ffffff; --ink: #1b2743; }
+.dark  { --card: #182239; --ink: #e9eefb; }
+
+@theme inline {
+  --color-card: var(--card);
+  --color-ink: var(--ink);
+}
+```
+
+```mermaid
+flowchart TB
+  V["CSS değişkeni --card<br/>açıkta beyaz, koyuda lacivert"] --> M["@theme inline<br/>--color-card: --card'ın var'ı"]
+  M --> K["Tailwind class'ları üretir<br/>bg-card, text-card, border-card"]
+  K --> E["bg-card class'lı bir öğe<br/>tema değişince renk değiştirir"]
+```
+
+Bileşenler asla bir hex rengin adını vermez. `bg-card text-ink` derler ve iki tema da buna uyar.
+
+### Karanlık mod tek bir class'tır
+
+Tailwind'in `dark:` önekinin ne zaman uygulanacağını tek bir satır tanımlar: `@custom-variant dark (&:where(.dark, .dark *));`. Yani kök öğede `dark` class'ı olduğunda karanlık mod açıktır. `src/lib/theme.ts` içindeki küçük bir store bu class'ı koyar ve seçimi local storage'da hatırlar. Token'lar zaten class ile değiştiği için çoğu bileşenin hiç `dark:` class'ına ihtiyacı yoktur. Store'u [Tercihler ve geçişler](/kingdom-1241/tr/one-request/preferences-and-transitions/) bölümü anlatır.
+
+### Bileşen class'ları ve utility'ler
+
+Her yerde kullanılan şeyler `@layer components` içinde bir ad alır: `card`, `btn-primary`, `btn-gold`, `btn-ghost`, `chip`, `input`. Bunlar `@apply` ile utility'lerden kurulur. Tek amaçlı özel bir class `@utility` ile tanımlanır, örneğin `tabular` (eşit genişlikte rakamlar, böylece bir geri sayım titremez).
+
+### Başlangıç ve bitiş, asla sol ve sağ
+
+Arapça sağdan sola okunur ve bütün yerleşim aynalanmalıdır. CSS'in bunun için **logical properties**'i (mantıksal özellikler) vardır: "inline start", İngilizcede sol kenar, Arapçada sağ kenardır. Tailwind'in bunlar için class'ları `ms-`, `me-`, `ps-`, `pe-`, `start-`, `end-` ve `text-start`'tır. Proje yatay eksende her yerde bunları kullanır, asla `ml-` ya da `left-` kullanmaz. Bir ikonun kendisinin bir yönü varsa, örneğin bir geri oku, `rtl:rotate-180` alır.
+
+### Boyutlar rem cinsinden
+
+Header'daki A− / A+ düğmeleri kök font boyutunu değiştirir: `html[data-text-scale="xl"] { font-size: 125%; }`; adımlar %87,5, %112,5 ve %125'tir. Bir **rem** "bir kök font boyutu"dur, bu yüzden rem ile boyutlanan her şey birlikte büyür. Burada tuhaf bir boyutun asla `text-[11px]` değil `text-[0.6875rem]` olarak yazılmasının nedeni budur: pikseller ziyaretçinin seçimini yok sayardı.
+
+## Tailwind lint'i
+
+`eslint-plugin-better-tailwindcss`, `globals.css`'i okur ve her class metnini kontrol eder:
+
+| Neyi yakalar | Örnek |
+| --- | --- |
+| Var olmayan bir class | `bg-crad`: hata, çünkü hiçbir şeye stil verilmezdi. |
+| Kanonik olmayan bir biçim | `max-h-[28rem]`, `max-h-112` olmalı. |
+| Tekrarlar ve çakışmalar | Tek öğede `p-4 p-6`. |
+| Sıra | Class'lar her dosyada aynı şekilde sıralanır, böylece diff'ler küçük kalır. |
+
+`npm run lint`, ESLint'i `--max-warnings 0` ile çalıştırır: bir uyarı da hata gibi başarısız olur. `npx eslint --fix` otomatik düzeltmeleri uygular. Bir kural bilerek kapalıdır: `enforce-logical-properties` yükseklikleri ve kenarlıkları da yeniden yazardı, bu da Arapça için hiçbir şey kazandırmaz; bu yüzden başlangıç/bitiş alışkanlığı elle korunur.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="tsconfig.json" />: `strict` ve `paths` altındaki `@/` takma adı.
+- <CodeLink path="src/lib/admin/forms.ts" />: `FormResult` ve küçük tipli alan okuyucuları.
+- <CodeLink path="src/lib/data/cache-tags.ts" />: `as const` ve bir nesneden türetilmiş bir tip.
+- <CodeLink path="src/app/globals.css" />: token'lar, `@theme inline`, dark varyantı, bileşen class'ları, utility'ler.
+- <CodeLink path="src/lib/theme.ts" />: `dark` class'ını koyan store.
+- <CodeLink path="eslint.config.mjs" />: lint kuralları, her tercihte bir yorumla.
+- <CodeLink path="tests/app/globals.test.ts" />: CSS dosyasını okuyan ve bir token listesinin eksiksiz olduğunu kontrol eden bir test.
+
+<TryIt>
+1. <CodeLink path="src/app/globals.css" /> dosyasını aç ve `--gold`'u üç kez bul: açık değeri, koyu değeri ve onu `bg-gold`'a çeviren `@theme inline` içindeki satır.
+2. <CodeLink path="src/app/[locale]/events/page.tsx" /> içinde `dict["events.title"]` ifadesini `dict["events.titel"]` yap ve `npm run typecheck` çalıştır. Hatayı oku, sonra değişikliği geri al.
+3. `npx vitest run tests/app/globals.test.ts --reporter=verbose` komutunu çalıştır.
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="TypeScript'in strict modundan pratikte ne kazanıyorsun?">
+"İki şey. Null güvenliği: eksik olabilecek bir değer, ben onu kontrol edene kadar kullanılamaz; bu, çalışma zamanı çökmelerinin bütün bir sınıfını ortadan kaldırır. Bir de dürüst fonksiyon imzaları: form ayrıştırıcılarım bir discriminated union döndürür, ya değerle birlikte ok ya da hatalarla birlikte ok değil; derleyici hata durumunu ele almadan değeri okumama izin vermez. Tipleri veriden de türetiyorum; örneğin bütün arayüz metni anahtarlarının tipi, onları tutan nesneden gelir, böylece yanlış yazılmış bir anahtar boş bir etiket göstermek yerine build'i başarısız kılar."
+</QA>
+
+<QA q="Sitende karanlık mod nasıl çalışıyor?">
+Renkler iki kez tanımlanan CSS değişkenleridir: bir kez kökte, bir kez de bir `dark` class'ının altında. Tailwind'in teması bu değişkenleri `bg-card` gibi class adlarına eşler, böylece bir bileşen asla bir rengin değil, token'ın adını verir. Temayı değiştirmek kök öğedeki tek bir class'ı açıp kapatır ve her token onunla birlikte değişir. Seçim local storage'da tutulur ve ilk çizimden önce minicik bir satır içi betikle uygulanır, böylece yanlış temanın bir anlık parlaması olmaz.
+</QA>
+
+<QA q="Sağdan sola bir dili ikinci bir stil dosyası olmadan nasıl destekliyorsun?">
+Logical properties ile. margin-left yerine margin-inline-start yazarım (Tailwind'in `ms-`'i); bu, İngilizcede sol, Arapçada sağ taraftır. Kök öğe Arapça için `dir="rtl"` alır ve tarayıcı yerleşimi aynalar. Yalnızca geri oku gibi kendi içinde bir yönü olan şeyler açık bir `rtl:` class'ına ihtiyaç duyar.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="Narrowing" description="TypeScript el kitabı. “Discriminated unions” kısmını oku: FormResult'ın arkasındaki fikir." href="https://www.typescriptlang.org/docs/handbook/2/narrowing.html" />
+<LinkCard title="Theme variables" description="Tailwind dokümantasyonu: @theme altındaki bir değişken nasıl bir class kümesine dönüşür." href="https://tailwindcss.com/docs/theme" />
+<LinkCard title="Dark mode" description="Tailwind dokümantasyonu: “Toggling dark mode manually”, bu sitenin kullandığı özel varyanttır." href="https://tailwindcss.com/docs/dark-mode" />

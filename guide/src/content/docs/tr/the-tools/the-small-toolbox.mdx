@@ -1,0 +1,149 @@
+---
+title: Küçük alet çantası
+description: package.json'daki her paket ve ne işe yaradığı; sitenin bilerek kullanmadığı kütüphaneler ve her birinin yerini alan birkaç satır kod.
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: 8b8b57b87dfc */}
+
+<OneMinute>
+Site on altı paketle yayına çıkar ve on dört paket daha ile build edilip test edilir. Bu boyutta bir site için kısa bir liste ve bilerek kısa: her paket, ziyaretçinin telefonunun indirmek zorunda kalabileceği, bir güncellemede bozulabilecek ve burada kimsenin yazmadığı koddur. Bu yüzden kural "açık bir neden olmadan yeni bağımlılık yok". Tema kütüphanesi yok, state kütüphanesi yok, tarih kütüphanesi yok, form kütüphanesi yok ve tarayıcıda Supabase client'ı yok. Her birinin yerini, tarayıcının ve React'in zaten sunduklarını kullanan küçük bir dosya aldı.
+</OneMinute>
+
+## Bir kütüphanenin yerini ne aldı
+
+```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 200}}}%%
+flowchart LR
+  A["Açık ve koyu tema"] --> A2["src/lib/theme.ts<br/>bir class, bir storage anahtarı"]
+  B["Bileşenlerin paylaştığı state"] --> B2["React'in useSyncExternalStore'u<br/>artı localStorage ve URL"]
+  C["Tarih, geri sayım, saat dilimi"] --> C2["src/lib/time.ts<br/>ve tarayıcının Intl'ı"]
+  D["Form girdisini kontrol"] --> D2["src/lib/admin/forms.ts<br/>küçük tipli alan okuyucular"]
+  E["Tarayıcıda canlı güncelleme"] --> E2["src/lib/rally-sync/realtime.ts<br/>elle yazılmış WebSocket client"]
+```
+
+## Siteyle birlikte giden
+
+`package.json` içindeki `dependencies`, çalışan sitenin ihtiyaç duyduğu paketlerdir.
+
+| Paket | Ne işe yarar |
+| --- | --- |
+| `next`, `react`, `react-dom` | Framework ve altındaki kütüphane, tam sürümlere sabitlenmiş. |
+| `@supabase/supabase-js` | Veritabanı client'ı. Yalnızca sunucu kodu. |
+| `@supabase/ssr` | Konseyin giriş oturumunu cookie'lerde tutar. |
+| `@anthropic-ai/sdk` | Çeviriler ve geri bildirim özeti için Claude'u çağırır. |
+| `@google/genai` | Alternatif çeviri provider'ı Gemini'yi çağırır. |
+| `marked` | Bir moderatörün yazdığı Markdown'ı HTML'e çevirir. |
+| `sanitize-html` | Saklanmadan ya da gösterilmeden önce o HTML'den tehlikeli her şeyi temizler. |
+| `lucide-react` | İkonlar. Her ikon kendi küçük bileşenidir, bu yüzden yalnızca kullanılanlar indirilir. |
+| `clsx` | Class adlarını koşullarla birleştirir: `clsx("chip", active && "bg-gold")`. |
+| `@fontsource-variable/…` (üç tane) | Latin, Korece ve Arapça metin için font dosyaları; bir font servisinden çekilmez, sitenin kendisi sunar. |
+| `@vercel/analytics`, `@vercel/speed-insights` | Ziyaretçi sayıları ve sayfa hızı, yalnızca Vercel'de çizilir. |
+
+Japonca ve Çincenin font paketi yoktur: o sayfalar ziyaretçinin cihazında zaten bulunan fontları kullanır, çünkü bu yazı sistemleri için bir font dosyası çok büyüktür.
+
+## Yalnızca build eden ve kontrol eden
+
+`devDependencies` bir ziyaretçiye asla ulaşmaz.
+
+| Paket | Ne işe yarar |
+| --- | --- |
+| `typescript`, `@types/…` | Tip denetleyicisi ve Node, React ile `sanitize-html` tipleri. |
+| `tailwindcss`, `@tailwindcss/turbopack` | Tailwind ve onu Next.js'in bundler'ına bağlayan loader. |
+| `eslint`, `eslint-config-next`, `eslint-plugin-better-tailwindcss` | Linter, Next.js'in kuralları ve Tailwind class kontrolü. |
+| `vitest` | `tests/` içindeki birim testlerini çalıştırır. |
+| `@playwright/test` | `e2e/` içindeki testler için gerçek tarayıcıları site üzerinde yönetir. |
+| `tsx` | `scripts/` içindeki TypeScript dosyalarını doğrudan çalıştırır. |
+| `dotenv` | Bu betiklerin `.env.local` dosyasını okumasını sağlar. |
+
+## Dışarıda bırakılanlar ve nedenleri
+
+### Tema kütüphanesi yok
+
+Tema özelliğinin tamamı, sayfanın kökündeki `dark` class'ı, tek bir local storage anahtarı ve kaydedilen seçimi ilk çizimden önce uygulayan tek satırlık bir betikten ibarettir. Bu, elli satırın altındaki `src/lib/theme.ts`'dir. Site önceden `next-themes` paketini kullanıyordu; dosya hâlâ o paketin storage anahtarını kullanır, böylece geçişte kimsenin kayıtlı seçimi kaybolmadı.
+
+### State kütüphanesi yok
+
+Bir state kütüphanesi, birçok bileşenin paylaştığı değerleri tutar. Burada tarayıcıda neredeyse hiçbir şey paylaşılmaz: sunucu verisi props olarak gelir, ziyaretçinin seçtikleri ise URL'de ya da local storage'da durur. Saat, tema ve kayıtlı tercihler gibi React'in dışından gelen birkaç değer için React'in yerleşik bir hook'u vardır: `useSyncExternalStore`. Sitenin saatinin tamamı şudur:
+
+```ts
+export function useNow(intervalMs = 1000): Date | null {
+  const subscribe = useCallback((onChange: () => void) => {
+    const id = window.setInterval(onChange, intervalMs);
+    return () => window.clearInterval(id);
+  }, [intervalMs]);
+  const getSnapshot = useCallback(() => Math.floor(Date.now() / intervalMs) * intervalMs, [intervalMs]);
+  const getServerSnapshot = () => null;
+
+  const ms = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+  return ms === null ? null : new Date(ms);
+}
+```
+
+Hook üç fonksiyon alır: değişiklikler nasıl dinlenir, değer şu an nedir ve sunucuda nedir. Sunucuda cevap `null`'dır, bu yüzden bir geri sayım orada hiç çizilmez ve tarayıcınınkiyle asla çelişemez.
+
+### Tarih kütüphanesi yok
+
+Site saatlerle dolu: geri sayımlar, UTC saatleri, "3 gün içinde", her ziyaretçinin kendi saat dilimi. Hepsi JavaScript'in `Date`'i, `src/lib/time.ts` içindeki birkaç yardımcı (`splitDuration`, `pad2`, `MINUTE`, `HOUR`, `DAY` sabitleri) ve her dili ve saat dilimini zaten bilen, tarayıcının yerleşik `Intl` biçimlendiricileriyle yapılır.
+
+### Form ya da doğrulama kütüphanesi yok
+
+Formlar, Server Action'lara gönderilen düz HTML formlarıdır. Girdileri `src/lib/admin/forms.ts` içindeki küçük fonksiyonlarla (`textField`, `intField`, `uuidField`, `oneOfField`) okunur ve her özellik bunlardan kendi ayrıştırıcısını kurar. Bunlar birim testleri olan saf fonksiyonlardır. [Kalıplar](/kingdom-1241/tr/folders/patterns/) bölümü birini gösterir.
+
+### Tarayıcıda Supabase client'ı yok
+
+`supabase-js` sunucuda kalır. Bir tarayıcının Supabase'den ihtiyaç duyduğu tek şey Rally Sync'in ping'leridir ve `src/lib/rally-sync/realtime.ts` bu protokolü kendisi konuşur: bir topic'e katıl, heartbeat gönder, yeniden bağlan.
+
+### Çeviri framework'ü yok
+
+On dil iki küçük fikir ister: bir metin, dil başına bir girdisi olan bir nesne olarak saklanır ve `pick(value, locale)` doğru olanı okur, yoksa İngilizceye düşer. 6. Kısım [Yerelleştirilmiş metin](/kingdom-1241/tr/languages/localized-text/) bölümüyle başlar.
+
+<Aside type="caution" title="79 KB'lık ders">
+Sunucudaki bir kütüphane ziyaretçiye hiçbir şeye mal olmaz. Aynı kütüphaneyi bir Client Component import ederse, her telefon onu indirir. Kurallar sayfası bir zamanlar tek bir dikkatsiz import yüzünden HTML temizleyicisini ve Markdown ayrıştırıcısını her ziyaretçiye gönderiyordu: sıkıştırılmış haliyle yaklaşık 79 KB. O zamandan beri `tests/architecture/client-boundary.test.ts`, her `"use client"` dosyasının import'larını izler ve yalnızca sunucuya ait bir modül erişilebilir hale gelince başarısız olur.
+</Aside>
+
+## Bir bağımlılığın bedeli
+
+Her paket bir takastır. Bugün kod yazmaktan kurtarır. Karşılığında, tarayıcıya ulaşırsa indirme boyutu ekler; okunacak haftalık bir güncelleme akışı (Dependabot her pazartesi önerir), olası bir güvenlik uyarısı ve senin yazmadığın, belki anlamadığın bir davranış getirir. İhtiyaç küçük ve sabitse, bir tema düğmesi ya da bir süre biçimi gibi, birkaç satır kendi kodun zamanla daha ucuzdur. İhtiyaç büyük ve riskliyse, HTML temizlemek ya da bir veritabanıyla konuşmak gibi, iyi bakılan bir kütüphane doğru tercihtir. Güncellemelerin nasıl geldiğini [Bağımlılıklar ve sabitlemeler](/kingdom-1241/tr/shipping/dependencies-and-pins/) bölümü anlatır.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="package.json" />: iki liste ve `npm run` komutları.
+- <CodeLink path="src/lib/theme.ts" />: kütüphanesiz tema.
+- <CodeLink path="src/components/time/useNow.ts" />: yukarıda gösterilen saat hook'u.
+- <CodeLink path="src/lib/time.ts" />: tarih yardımcıları.
+- <CodeLink path="src/lib/html.ts" />: `marked` ve `sanitize-html`'i import eden tek dosya.
+- <CodeLink path="src/lib/rally-sync/realtime.ts" />: elle yazılmış Realtime client'ı.
+- <CodeLink path="tests/architecture/client-boundary.test.ts" />: sunucu kütüphanelerini tarayıcıdan uzak tutan test.
+
+<TryIt>
+1. <CodeLink path="package.json" /> dosyasını aç ve `dependencies` altındaki girdileri say. Üç tanesi için kodda `from "<name>"` ara ve her birini kaç dosyanın import ettiğine bak. Hangilerini tek bir dosya import ediyor?
+2. <CodeLink path="src/lib/theme.ts" /> dosyasını baştan sona oku. Storage anahtarını ve satır içi betiği bul.
+3. `npx vitest run tests/lib/theme.test.ts --reporter=verbose` komutunu çalıştır.
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Bir bağımlılık eklemeye nasıl karar verirsin?">
+"Neye mal olduğunu ve neyin yerini aldığını sorarım. Tarayıcıya ulaşan bir paket telefonda indirme boyutuna mal olur; her paket güncelleme işine mal olur ve risk ekler. İhtiyaç küçük ve sabitse kendim yazarım: tema düğmem elli satırın altında, saat hook'um yaklaşık yirmi satır. İhtiyaç büyük ya da güvenlik açısından hassassa bakımı yapılan bir kütüphane kullanırım: kendi HTML temizleyicimi asla yazmazdım. Projede on altı çalışma zamanı paketi var ve her birinin ne işe yaradığını söyleyebilirim."
+</QA>
+
+<QA q="Hiç state yönetim kütüphanen yok. State'i nasıl yönetiyorsun?">
+Sayfanın büyük kısmı sunucuda render edilir ve verisini props olarak alır, bu yüzden yönetilecek client state'i azdır. Ziyaretçinin seçtikleri URL'de ya da local storage'da durur. Şu anki saat ya da kayıtlı tema gibi React'in dışında yaşayan değerler için React'in yerleşik `useSyncExternalStore`'unu kullanırım; o, sunucunun ne render etmesi gerektiğini de söylememe izin verir, böylece tarayıcıdaki ilk render sunucunun HTML'iyle eşleşir.
+</QA>
+
+<QA q="Yalnızca sunucuya ait kodu tarayıcı paketinden nasıl uzak tutuyorsun?">
+Disiplinle değil, bir testle. Bir mimari testi, Client Component olarak işaretlenmiş her dosyadan başlar, import'larını izler ve yalnızca sunucuya ait listedeki bir modüle ulaşabiliyorsa başarısız olur: temizleyici, veritabanı client'ları, oturum kodu, veri loader'ları. Bu test var, çünkü o hata bir kez oldu ve her ziyarete yaklaşık 79 KB ekledi.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="useSyncExternalStore" description="react.dev: saatin, temanın ve kayıtlı tercihlerin arkasındaki hook." href="https://react.dev/reference/react/useSyncExternalStore" />
+<LinkCard title="Intl" description="MDN: tarayıcının her dilde tarih, sayı ve göreli zaman için yerleşik biçimlendiricileri." href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl" />

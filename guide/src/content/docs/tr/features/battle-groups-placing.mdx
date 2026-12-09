@@ -1,0 +1,293 @@
+---
+title: "Savaş grupları: yerleştirme algoritması"
+description: Anketin oyuncuları rallilere ve garnizonlara nasıl dağıtılır (greedy covering, önce en zayıf saat), bütün grup oranına uysun diye her oyuncunun asker sayıları nasıl hesaplanır ve ilk kahramanlar nasıl paylaştırılır; çözümlü örneklerle.
+sidebar:
+  order: 10.7
+---
+
+import { Aside, Steps } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: e322f514f320 */}
+
+<OneMinute>
+Üç soru art arda cevaplanır, her biri `groups.ts` içindeki saf bir fonksiyonla. **Kim hangi gruba katılır?** `autoPlace` grupları listenin sırasıyla doldurur; bir grup, oyuncuları onu savaşın her saatinde doldurabildiğinde doludur, bu yüzden her adım en zayıf saate bakar ve o saat oynayabilen, yürüyüşü en büyük serbest oyuncuyu ekler. **Her oyuncu hangi türden kaç asker gönderir?** `shareTroops` savaşın her saatini olabildiğince az oyuncuyla, en büyük yürüyüş önce olacak şekilde doldurur ve sonra asker türlerini en iyi askerler önce olacak şekilde dağıtır; böylece liderin askerleri dahil bütün grup oranına uyar. **Her oyuncu hangi kahramanı ilk sıraya koyar?** `assignHeroes` istenen her kahraman için bir oyuncuya o kahramanı verir, sonra aynı dizilişi diğer herkese oranına göre yayar. Üçü de greedy (açgözlü): bir seçimi asla geri almazlar. Bu onları öngörülebilir kılar ve sonuç, konseyin elle düzelttiği bir taslaktır.
+</OneMinute>
+
+## Pipeline
+
+```mermaid
+flowchart TB
+  S["Anket cevapları<br/>saat, yürüyüş, asker, kahraman"] --> P1
+  G["Liste sırasıyla gruplar<br/>kapasite, oran, lider"] --> P1
+  P1["autoPlace, 1. tur<br/>her grubun düzenlileri"] --> P2["autoPlace, 2. tur<br/>her grubun yedekleri"]
+  P2 --> N["shareTroops<br/>her grup için sayılar"]
+  N --> H["assignHeroes<br/>oyuncu başına ilk kahraman"]
+  H --> D["Yönetim sayfasında taslak"]
+  D -->|"konsey düzeltir, sonra Publish"| V["Oyuncuların sayfası"]
+```
+
+`autoPlaceAndShare` üçünü bu sırayla çalıştırır. Konseyin *Place players automatically* [Oyuncuları otomatik yerleştir] düğmesi onu çağırır, anketin son başvuru anındaki tek seferlik çalışma da (`deadlineRun`). Tek bir karttaki *Work out the numbers* [Sayıları hesapla] son iki adımı yalnızca o grup için çalıştırır.
+
+Her adımın okudukları:
+
+| Adım | Anketten | Gruptan |
+| --- | --- | --- |
+| `autoPlace` | oyuncunun oynayabileceği saatler, yürüyüşü (kullanmayı planladığı +%20 buff ile konuşlanma kapasitesi), askerlerinin kademesi ve Truegold seviyesi | `capacity`, liderin askerleri, `ratio`, `maxEach`, en düşük kalite (`minTier`, `minTg`) |
+| `shareTroops` | yürüyüş, askerler ve saatler | aynıları, artı her yerin `only` ve `reserve` değerleri |
+| `assignHeroes` | işaretlenen kahramanlar, saat sayısı | savaşın ya da grubun istenen kahramanları |
+
+## 1. adım: kim hangi gruba katılır
+
+### Bir grup ne zaman doludur?
+
+Oyuncularının yürüyüşleri kapasitesine ulaştığında değil. Oyuncular savaşın hangi saatlerini oynayabileceklerini söyledi ve bir ralli savaş boyunca birçok kez yapılır. Bu yüzden kod savaşın her saati için bir sayı tutar, `cover`: grubun o saat oynayabilen düzenli oyuncularının askerleri. Doldurulacak yer `need`'dir: grubun kapasitesi eksi liderin kendi askerleri. Bir grup, `cover` **her** saatte `need`'e ulaştığında doludur.
+
+### Tek bir adım
+
+```ts
+const open = options.slots.filter((slot) => !stuck.has(slot) && (cover.get(slot) ?? 0) < need);
+if (open.length === 0) break;
+const slot = weakest(open);
+const player = best(slot);
+if (!player) {
+  stuck.add(slot);
+  continue;
+}
+add(player, false);
+```
+
+Henüz dolmamış saatleri al, en zayıfını seç (eşitlikte daha erken saat) ve `best`'ten o saati oynayabilecek bir oyuncu iste. Kimse yoksa saat `stuck` olarak işaretlenir ve döngü diğerleriyle devam eder. Döngü her saat dolu ya da takılmış olduğunda ya da grup planlanan düzenli oyuncu sayısına ulaştığında biter (varsayılan 12, `perGroup`).
+
+### Bir saat için en iyi oyuncu kim?
+
+Bir oyuncu şu durumlarda söz konusu olmaz: konseyin "Leave out" [Dışarıda bırak] listesindeyse, zaten bu gruptaysa, grubun kendi lideriyse, yer sınırına ulaştıysa, o saati oynayamıyorsa ya da (en düşük kaliteli bir grupta) onu karşılayan askeri yoksa. Geri kalanlar arasında `better` iki oyuncuyu şu kurallarla, bu sırayla karşılaştırır:
+
+| # | Kural | Neden |
+| --- | --- | --- |
+| 1 | Şimdiye kadar daha az yer | Bir oyuncu aynı anda bir ralliye katılır. Henüz yeri olmayan, yeri olan birinin ikinci yerinden önce gelir. |
+| 2 | 10.000'lik adımlarla daha büyük yürüyüş (`AUTO_MARCH_STEP`) | Daha az katılımcı grubu doldurur ve diğerleri daha çok ralli için serbest kalır. 163.000 ile 168.000 eşit sayılır. |
+| 3 | Oranın hâlâ en çok eksik olduğu türün daha iyi askerleri (`troopQuality`) | Önce Truegold seviyesi sayılır, sonra kademe: TG8 T11, TG8 T10, TG7 T11, … |
+| 4 | Daha çok savaş saati | Böyle bir oyuncu aynı anda daha çok saate yardım eder. |
+| 5 | Doldurulan türden (düzenli ya da yedek) daha az yer | Hazırda beklemeyi yayar. |
+| 6 | Anketin listesinde daha önce | Döngü seçimini yalnızca kesinlikle daha iyi bir oyuncu için değiştirir, bu yüzden aynı girdi her zaman aynı sonucu verir. |
+
+Burada bir oyuncunun yürüyüşü, grubun `maxEach`'i ile ankette yazdığının küçüğüdür. O sorudan önce verilmiş bir cevap `maxEach` sayılır, `maxEach`'i olmayan bir grupta ise 100.000 (`ASSUMED_MARCH`).
+
+### Çözümlü bir örnek
+
+`need` değeri 300.000 olan bir ralli, iki saatlik bir savaş (12:00 ve 13:00), oran yok ve henüz yeri olmayan, askerleri eşit derecede iyi dört oyuncu:
+
+| Oyuncu | Yürüyüş | Oynayabildiği |
+| --- | --- | --- |
+| A | 150.000 | 12:00 ve 13:00 |
+| B | 150.000 | 12:00 |
+| C | 100.000 | 13:00 |
+| D | 140.000 | 12:00 ve 13:00 |
+
+<Steps>
+
+1. Cover 0 ve 0. En zayıf saat 12:00 (eşitlik daha erken saate gider). A, B ve D onu oynayabilir. A ve B'nin yürüyüşü en büyük; A daha çok saat oynayabilir. **A** katılır. Cover: 150.000 ve 150.000.
+2. Hâlâ eşitlik, yani yine 12:00. B ve D onu oynayabilir; B'nin yürüyüşü daha büyük. **B** katılır. Cover: 300.000 ve 150.000.
+3. 12:00 dolu. 13:00 için C ve D oynayabilir; D'nin yürüyüşü daha büyük. **D** katılır. Cover: 440.000 ve 290.000.
+4. 13:00'te hâlâ 10.000 eksik. Onun için yalnızca C kaldı. **C** katılır. Cover: 440.000 ve 390.000. Her saat dolu.
+
+</Steps>
+
+Grup, 300.000'lik bir yer için aralarında 540.000 asker olan dört oyuncuyla biter. Saat başına saymanın amacı budur: 13:00'te B oyuncusu yoktur ve C ile D olmadan ralli dolamazdı.
+
+### İki tur: düzenliler, sonra yedekler
+
+```ts
+const filled = groups.map((group) => fill(group, "regulars")).map((group) => fill(group, "reserves"));
+```
+
+Listenin üzerinden iki kez geçilir. Önce her grup düzenli oyuncularını alır, listenin en üstü önce; böylece en güçlü liderler en büyük yürüyüşleri ve en iyi askerleri alır. Ancak ondan sonra her grup yedeklerini alır (varsayılan bir tane): en zayıf saati için en iyi serbest oyuncu; "daha az yer" artık düzenli ve yedek yerleri birlikte sayar.
+
+Sıra önemlidir. Daha önceki bir sürüm bir grubun yedeğini düzenlilerinin hemen ardından seçiyordu. O yedek hâlâ serbest olan en iyi oyuncuydu ve sonra bir sonraki grubun da düzenlisi oluyordu: aynı büyük yürüyüşler iki kez kullanılırken başka oyuncuların hiç grubu yoktu.
+
+### Sınırlar
+
+| Sınır | Varsayılan | Nerede |
+| --- | --- | --- |
+| Bir oyuncunun düzenli olduğu gruplar | 1 | `AUTO_DEFAULTS.perPlayer` |
+| Bir oyuncunun yedek olduğu ek gruplar | 2 | `AUTO_DEFAULTS.reservePlaces` |
+| Bir grubun planlandığı düzenli oyuncular | 12 | `AUTO_DEFAULTS.perGroup` (form 8 ile 14 arası sunar) |
+| Grup başına yedek | 1 | `AUTO_DEFAULTS.reserves` |
+| Yedekler dahil bir gruptaki katılımcılar | 14 | `GROUP_JOINERS`: oyun liderle birlikte 15 kişiye izin verir |
+
+Üç kural daha: kapasitesi olmayan bir grup olduğu gibi bırakılır, çünkü ne zaman dolu olduğunu hiçbir şey söylemez; zaten bir grupta olan oyuncular, "fresh start" [baştan başla] işaretli değilse yerlerini korur (işaret önce anketin oyuncularını çıkarır ve elle yazılmış adları tutar); ve bir lider asla kendi grubuna katılımcı olarak yerleştirilmez.
+
+## 2. adım: hangi türden kaç asker
+
+`shareTroops` oranı ve kapasitesi olan tek bir grup üzerinde çalışır. Art arda iki şey yapar.
+
+### Önce, her oyuncunun kaç asker gönderdiği
+
+Az katılımcılı bir ralli çabuk dolar, bu yüzden yer (`capacity` eksi liderin askerleri) önce en büyük yürüyüşlere gider; ralli dolana kadar her biri gönderebildiği her şeyi gönderir. Yedekler burada dışarıda kalır.
+
+İlk örnek bir birim testidir: üç oyunculu 300.000'lik bir ralli.
+
+| Oyuncu | Yürüyüş | Gönderir |
+| --- | --- | --- |
+| r2 | 200.000 | 200.000 |
+| r1 | 60.000 | 60.000 |
+| r3 | bilinmiyor | 40.000 (kalan) |
+
+250.000'lik bir yerle ve r3 50.000'deyken aynı test r2'ye 200.000, r3'e 50.000 ve r1'e hiçbir şey vermez: ralli r1'in sırası gelmeden dolar. Sayı almayan bir oyuncu başka bir ralli için serbesttir; kart onu "no numbers yet" [henüz sayı yok] olarak sayar ve konsey onu yedek yapar ya da taşır.
+
+Konsey savaşı tam sayılara geçirmediyse, miktarlar tam binliklere aşağı yuvarlanır (`TROOP_STEP`).
+
+### Saat saat
+
+1. adım oyuncuları her saat karşılanacak şekilde yerleştirdi; bu, bir grubun genellikle yerinden daha çok yürüyüş tuttuğu anlamına gelir. Bu yüzden sayılar da aynı şekilde hesaplanır: bir saati oynayabilen oyuncular onu doldurduğunda ralli doludur, **her saatte**.
+
+```ts
+const lacks = (at: number) => Math.max(0, ...hours.filter((hour) => there(at, hour)).map((hour) => open - (filled.get(hour) ?? 0)));
+for (const at of order.filter((index) => limits[index] < TROOPS_MAX)) give(at, whole(Math.floor(Math.min(limits[at], lacks(at)))));
+```
+
+`filled` şimdiye kadarki saat başına askerleri tutar. Oyuncular en büyük yürüyüşten başlayarak ele alınır; her biri **kendi saatlerinin en boşunun** hâlâ eksik olduğu kadarını gönderir, asla gönderebileceğinden fazlasını değil, ve bu miktar oynadığı her saate eklenir. Bütün saatleri dolu olan bir oyuncu hiçbir şey almaz.
+
+1. adımın dört oyuncusu yine, 300.000'lik bir yerle (bir birim testi):
+
+| Oyuncu | Yürüyüş | Oynayabildiği | En boş saatin eksiği | Gönderir | Sonra 12:00 | Sonra 13:00 |
+| --- | --- | --- | --- | --- | --- | --- |
+| A | 150.000 | ikisi | 300.000 | 150.000 | 150.000 | 150.000 |
+| B | 150.000 | 12:00 | 150.000 | 150.000 | 300.000 | 150.000 |
+| D | 140.000 | ikisi | 150.000 (13:00) | 140.000 | 440.000 | 290.000 |
+| C | 100.000 | 13:00 | 10.000 | 10.000 | 440.000 | 300.000 |
+
+13:00'te, B yokken, ralli tam olarak dolar. 12:00'de C dışında herkes oradadır ve 440.000 asker 300.000'lik bir yere girmek ister. Bu sorun değil: oyun önce geleni içeri alır ve kalanını geri çevirir; hiçbir saat eksik kalmaz.
+
+Bilinen hiçbir saat yokken (bu bölümün diğer iki asker örneği, anketin saatlerinin rol oynamadığı yerler) bütün savaş tek bir saat sayılır ve kural eskisidir: bir kez doldur, en büyük önce.
+
+### Konseyin saat başına gördüğü
+
+`hourTroops`, savaşın her saati için liderin askerlerini ve o saati oynayabilen düzenli oyuncuların sayılarını toplar. Kart "Troops, per hour" [Saat başına askerler] satırını üç renkte gösterir:
+
+| Renk | Anlamı |
+| --- | --- |
+| düz | Düzenli oyuncular saati doldurur. |
+| altın, "reserves fill it" [yedekler doldurur] | Düzenliler bir boşluk bırakır ve o saati oynayabilen yedekler en az o kadar asker getirir. |
+| kırmızı, "short by …" [… eksik] | Yedeklerle bile saat eksik kalır, gösterilen sayı kadar. |
+
+Bütün oyuncular birlikte artık grubun aldığından fazlasını gönderdiği için toplamlar tablosu bunu sakin bir notla söyler; kırmızı "more than the rally holds" [rallinin aldığından fazla] uyarısı, en boş saati zaten kapasitesinin üstünde olan bir grup için saklanır.
+
+### Sonra, hangi asker türleri
+
+Katılımcıların gönderdiği toplam artı liderin askerleri, rallide gerçekten olandır. `neededTroops` oranı katılımcılar için asker türü başına bir hedefe çevirir.
+
+İkinci örnek de bir birim testidir: %50 piyade, %20 süvari, %30 okçu oranında, lideri 200.000 piyade getiren 500.000'lik bir ralli. Üç katılımcı 100.000'er gönderir.
+
+| | Piyade | Süvari | Okçu |
+| --- | --- | --- | --- |
+| Oranında bütün ralli | 250.000 | 100.000 | 150.000 |
+| Liderin getirdiği | 200.000 | 0 | 0 |
+| Katılımcıların hâlâ getirmesi gereken | 50.000 | 100.000 | 150.000 |
+
+Şimdi bir oyuncu ve bir asker türünün her çifti anketten bir kalite alır ve çiftler sıralanır:
+
+```ts
+pairs.sort((a, b) => allowed[a.at].length - allowed[b.at].length || b.quality - a.quality || a.at - b.at);
+for (const { at, type } of pairs) {
+  const amount = Math.min(room[at], left[type]);
+  if (amount <= 0) continue;
+  sends[at][type] += amount;
+  room[at] -= amount;
+  left[type] -= amount;
+}
+```
+
+Daha az asker türüyle sınırlı oyuncular önce gider (yoksa diğerleri onların türünün payını çoktan almış olurdu), sonra en iyi askerler, sonra grubun sırası. Her çift, oyuncunun hâlâ yeri olduğu ve türün hâlâ ihtiyaç duyduğu kadarını alır. Böylece en iyi okçuları olan oyuncu okçu, en iyi piyadesi olan piyade gönderir; her türün payı dolana kadar.
+
+Testte anket üç katılımcı hakkında hiçbir şey bilmez (elle yazılmış adlar, kalite 0), bu yüzden yalnızca grubun sırası karar verir:
+
+| Katılımcı | Piyade | Süvari | Okçu |
+| --- | --- | --- | --- |
+| Birinci | 50.000 | 50.000 | 0 |
+| İkinci | 0 | 50.000 | 50.000 |
+| Üçüncü | 0 | 0 | 100.000 |
+| **Üçü birlikte** | **50.000** | **100.000** | **150.000** |
+
+Oyuncuların yeri ve türlerin hedefleri aynı toplama varır ve her çift ziyaret edilir, bu yüzden hiçbir şey artmaz: ralli oranına askerine kadar uyar. Bir test bunu 200 rastgele grupta kontrol eder.
+
+### Sonucu neler esnetebilir
+
+- **İzin verilen asker türleri** (bir yerde `only`). Oyuncu başka hiçbir şey göndermez. Bu tür sınırlar oranı imkânsız kıldığında oyuncular sığanı gönderir ve kartın toplamları farkı gösterir.
+- **%2 tolerans** (`RATIO_TOLERANCE`). Zaten dolmuş bir türle sınırlı bir oyuncu yine de ondan biraz gönderebilir: her tür payını bütün rallinin %2'si kadar aşabilir.
+- **En düşük kalite** (`minTier`, `minTg`). Bir anket oyuncusu yalnızca onu karşılayan asker türlerini gönderir.
+- **Yedekler** sayılarını en son alır: en büyük düzenli oyuncunun gönderdiği kadar, asla gönderebileceğinden fazla değil, grubun oranına göre gönderebileceği türlere bölünmüş. Bu sayılar toplamların parçası değildir.
+- **Savunma oranı** (`holdRatio`). 2. adımın tamamı o oranla ikinci kez çalışır, liderin askerleri ona göre yeniden bölünür ve her oyuncu savunma için ikinci bir sayı seti alır.
+
+## 3. adım: hangi kahraman önce gelir
+
+Oyun bir rallinin en iyi dört katılımcısının ilk kahramanını sayar. Konsey bir saldırı için dört ve bir savunma için dört kahramana kadar adlandırır (`HERO_SLOTS`) ve aynı kahraman iki kez adlandırılabilir.
+
+Bir kahraman kimde var? Anket yalnızca konseyin listelediği kahramanları sorar. Sorduğu bir kahraman yalnızca onu işaretlemiş bir oyuncuya gider. Diğer her kahramanın herkeste olduğu varsayılır ve elle yazılmış bir ad herhangi bir kahramanı alabilir, çünkü anket o oyuncu hakkında hiçbir şey bilmez.
+
+`assignHeroes` her grubun üzerinden iki geçiş yapar:
+
+1. **İstenen her kahraman için bir oyuncu.** Düzenli oyuncular oynayabildikleri saat sayısına göre sıralanır, en çok önce. Sırayla istenen her kahraman için, o listede kahramana sahip olan ve henüz kahramanı olmayan ilk oyuncu onu alır. Yedekler burada asla seçilmez.
+2. **Diğer herkes, oranına göre.** Kalan her oyuncu, yedekler en sonda, dizilişte getirebildikleri arasından payının en çok gerisinde kalan kahramanı alır. Hiçbirini getiremeyen bir oyuncu hiçbirini almaz.
+
+Chenko, Chenko, Amane, Amane dizilişi ve hepsinde ikisi de olan altı oyuncuyla bir örnek:
+
+| Oyuncu | Geçiş | Kahraman | Sonraki sayım (Chenko : Amane) |
+| --- | --- | --- | --- |
+| 1 | birinci | Chenko | 1 : 0 |
+| 2 | birinci | Chenko | 2 : 0 |
+| 3 | birinci | Amane | 2 : 1 |
+| 4 | birinci | Amane | 2 : 2 |
+| 5 | ikinci | Chenko (eşitlik önce adlandırılan kahramana gider) | 3 : 2 |
+| 6 | ikinci | Amane (artık geride) | 3 : 3 |
+
+İkinci geçiş, karışımın bir yokluğa dayanmasının nedenidir: savaş günü 2. oyuncu yoksa, 5. oyuncu en iyi dörde yükselir ve zaten bir Chenko taşır.
+
+Bir garnizon savunma kahramanlarını alır. Bir ralli saldırı kahramanlarını alır, savunma kahramanlarını ise ikinci bir seçim olarak (`holdHero`) yalnızca bir savunma oranı olduğunda. Kart istenen ama hiçbir düzenli oyuncunun getirmediği kahramanları listeler (`heroGaps`) ve konsey bir oyuncunun kahramanını kendisi ayarlayabilir.
+
+## Neden greedy, neden mümkün olan en iyi yerleştirme değil
+
+Bakanlığın randevuları gerçek bir eşleştirme algoritması kullanır, çünkü orada kurallar kesindir: bir oyuncu, bir slot, olabildiğince çok slot dolu. Burada hedefin birbirine karşı çeken birçok parçası vardır (her saatte dolu, az katılımcı, doğru asker karışımı, önce en güçlü liderler) ve girdi kişilerin kendi beyanıdır ve savaşa kadar değişir. En iyi yerleştirmeyi arayan bir yöntemi açıklamak zor olurdu ve daha doğru da olmazdı.
+
+Bu yüzden her adım en iyi yerel seçimi yapar ve ondan asla geri dönmez. Konsey sonucu izleyebilir ("önce en üst grup, önce en zayıf saat, önce en büyük yürüyüş") ve sonra insanları elle taşır. Her eşitlik şansla değil, bir listedeki konumla bozulur, bu yüzden aynı cevaplar her zaman aynı taslağı verir.
+
+## Son başvuru anındaki çalışma
+
+Anketin bir son başvuru anı olduğunda, o an geçince oyuncu listesi değişmeyi bırakır. Ondan sonra yönetim sayfasına ilk bakış, gruplardaki diğer her değişiklikle aynı compare-and-swap üzerinden `deadlineRun`'ı çağırır: varsayılan sayılarla üç adım, bir kez, asla iki kez çalışmasın diye `autoAt` ile işaretlenmiş. Bu yine bakanlık randevu çizelgesinin tembel çalışmasıdır: zamanlayıcı yok, işi ilk okuma yapar.
+
+Üç durum kimseyi taşımadan tamamlandı olarak işaretlenir: zaten yayınlanmış gruplar (oyuncular değiştiklerini görürdü), kapasitesi olan hiçbir grubun olmaması ve hiç oyuncu olmaması. Çalışma tarafından asla hiçbir şey yayınlanmaz.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="src/lib/joiners/groups.ts" />: `autoPlace`, `sharesOf` ve `neededTroops` ile `shareTroops`, `hourTroops`, `troopQuality`, `assignHeroes`, `heroesWanted`, `autoPlaceAndShare`, `deadlineRun`. Hepsi saf.
+- <CodeLink path="tests/lib/joiners/groups.test.ts" />: bu bölümün üç asker örneği, 200 rastgele grup, kahraman dizilişi ve kimsenin bir gruba iki kez ya da sınırının ötesinde yerleştirilmediğini kontrol eden rastgele savaşlar.
+- <CodeLink path="src/lib/joiners/groups-store.ts" />: `changeGroups`, her adımın etrafındaki okuma, değiştirme, değişmediyse yazma.
+- <CodeLink path="src/lib/admin/joiner-groups-actions.ts" />: düğmelerin arkasındaki action'lar.
+
+<TryIt>
+1. `npx vitest run tests/lib/joiners/groups.test.ts --reporter=verbose` komutunu çalıştır.
+2. "counts the leader's own troops: the joiners share the rest, and the whole rally meets the ratio" testini bul. Beklenen sonucu okumadan önce üç katılımcının sayılarını bu bölümdeki tablodan kâğıt üzerinde hesapla.
+3. Bu bölümün çözümlü örneğindeki dört oyuncuyu `autoPlace` içindeki `best` üzerinden kâğıt üzerinde izle. Sonra D'nin yürüyüşünü 155.000 yap: şimdi ilk kim katılır ve 10.000'lik adım neden önemlidir?
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Hangi oyuncunun hangi ralliye katılacağına nasıl karar veriyorsun?">
+Bir greedy covering (açgözlü örtme) algoritmasıyla. Gruplar öncelik sırasıyla işlenir. Her biri için, savaşın her saatinde o saat oynayabilen yerleştirilmiş oyuncuların kaç asker getirdiğini takip ederim. Bir adım dolmaktan en uzak saati seçer ve onun için mevcut en iyi oyuncuyu ekler: önce henüz yeri olmayan, sonra en büyük yürüyüş, sonra oranın hâlâ eksik olduğu türün en iyi askerleri, sonra en çok saat. Her saat karşılandığında ya da grup planlanan boyutuna ulaştığında durur. Yedekler bütün gruplar üzerinden ikinci bir turda seçilir, böylece bir yedek, düzenli yerlerin artakaldığı biridir.
+</QA>
+
+<QA q="Neden saat başına sayıyorsun da sadece kapasiteye kadar toplamıyorsun?">
+Çünkü oyuncular bütün savaş boyunca orada değildir. Oyuncuları kapasitesine ulaşan bir ralli, ikisinin olmadığı bir saatte yine de yarı boş olabilir. Kapsamayı saat başına saymak ve her zaman en zayıf saat üzerinde çalışmak, grubu bütün savaş boyunca işler kılar. Asker sayıları da aynı fikri izler: her oyuncu kendi saatlerinin en boşunun hâlâ eksik olduğu kadarını gönderir, böylece başkalarının olmadığı bir saati kapatan da sayı alır. Herkesin olduğu bir saatte o zaman rallinin aldığından fazla asker olur; bu zararsızdır, çünkü oyun önce geleni kabul eder. Kart saat başına askerleri gösterir ve yedeklerin bir boşluğu nerede doldurduğunu ya da bir saatin nerede eksik kaldığını söyler.
+</QA>
+
+<QA q="Asker sayıları nasıl tam olarak orana uyuyor?">
+İki aşamada. Önce her oyuncunun kaç asker gönderdiğini belirlerim: en büyük yürüyüş önce, her biri kendi saatlerinin en boşunun hâlâ eksik olduğu kadarını gönderir. Bunların toplamı artı liderin askerleri rallinin gerçek boyutudur ve orandan katılımcıların her türden daha kaç asker getirmesi gerektiğini hesaplarım. Sonra oyuncu ve asker türünün her çiftini asker kalitesine göre sıralarım ve her çiftin, oyuncunun kalan yeri ile türün kalan ihtiyacının küçüğünü almasına izin veririm. Yer ve ihtiyacın toplamı aynıdır, bu yüzden ikisi birlikte sıfıra ulaşır. Bir property test bunu 200 rastgele grupta kontrol eder.
+</QA>
+
+<QA q="Neden optimal bir algoritma yerine greedy bir algoritma?">
+Hedef, üzerinde anlaşılmış bir ağırlıklandırması olmayan bir hedefler karışımıdır, girdi kişilerin kendi beyanıdır ve savaşa kadar değişir ve sonuç insanların düzelttiği bir taslaktır. Bu ortamda öngörülebilirlik optimallikten daha değerlidir: konsey her yerleştirmeyi üç kuralla açıklayabilir ve her eşitlik liste konumuyla bozulduğu için aynı girdi aynı taslağı verir. Kuralların kesin olduğu yerde, bakanlık randevularında olduğu gibi, kesin bir algoritma kullanırım.
+</QA>

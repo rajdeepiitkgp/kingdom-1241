@@ -1,0 +1,139 @@
+---
+title: What is cached
+description: What a cache is, the "use cache" loaders that fill it, the one cache profile the site uses, and the static shell every page starts from.
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+<OneMinute>
+A cache is a stored copy of finished work. The site caches the answers of its content loaders: every function in `src/lib/data/index.ts` starts with `"use cache"`, names how long its answer lives (`cacheLife("content")`: refreshed once a day) and labels it with tags (`cacheTag`), so an edit can throw the copy away at once. Because the loaders are cached, Next.js can build most of every page ahead of time. That prebuilt part is the static shell; only the few parts that depend on the visitor are made per request.
+</OneMinute>
+
+## From the database to the screen
+
+```mermaid
+flowchart TB
+  DB[("Database")]
+  L["Loader, for example getEvents<br/>use cache · content profile · tags"]
+  C["Cache entry<br/>the loader's answer"]
+  S["Static shell<br/>the page's prebuilt HTML"]
+  CDN["Vercel's CDN"]
+  B["📱 Browser"]
+  DB -->|"one query, once"| L
+  L --> C
+  C -->|"used while rendering"| S
+  S --> CDN
+  CDN -->|"no database call"| B
+```
+
+A player who opens the events page gets HTML that was made earlier. No database query runs for them. That is the whole point: the database on the free plan stays idle, the page is fast everywhere, and the site keeps working when the database is down.
+
+## What a cache is, and its one hard problem
+
+Reading the events from the database gives the same answer for every visitor until somebody edits an event. Doing that work once and keeping the answer is **caching**.
+
+The hard part is knowing when the copy is wrong. Showing an old copy is called serving **stale** data, and throwing a copy away is **invalidation**. This chapter covers how copies are made; the [next one](/kingdom-1241/en/caching/expiring-the-cache/) covers how they are thrown away.
+
+## A cached loader
+
+Next.js 16 with **Cache Components** switched on (`cacheComponents: true` in `next.config.ts`) caches nothing by itself. A function opts in with a directive, a string at the top of its body:
+
+```ts
+export async function getEvents(): Promise<GameEvent[]> {
+  "use cache";
+  cacheLife("content");
+  cacheTag(CACHE_TAGS.all, CACHE_TAGS.events);
+
+  if (!isSupabaseConfigured()) return buildSeedContent().events;
+  // … one query for the published events, mapped to plain objects
+}
+```
+
+Three lines do the work:
+
+| Line | What it says |
+| --- | --- |
+| `"use cache"` | Keep this function's return value. Calls with the same arguments get the kept value. |
+| `cacheLife("content")` | How long the value lives: a profile defined once, below. |
+| `cacheTag(...)` | Labels on the value. Every loader carries `content` (everything) plus its own, such as `content:events`. |
+
+Every loader follows this shape. Each also has the same safety net: if the database isn't configured or the query fails, it returns the bundled seed content and logs a warning. The page still renders. An answer that comes from a failed read must not stay for a day like real content, so the loader then calls `cacheLife("fallback")` as well (`retrySoon`): a second profile in `next.config.ts` that is refreshed after ten minutes. Next keeps the shortest of the lives one cache scope names, so the next look at the database comes within minutes.
+
+<Aside type="caution" title="The locked pages are the exception to the seed fallback">
+`getActiveKvkPlan` and the other battle-page loaders return `null` on any problem, never the seed plan. A broken deployment must not unlock placeholder content with a default password. Their answers are cached too, password included, which is safe only because the cache lives on the server. Part 8 explains the gate that reads it.
+</Aside>
+
+## The content profile
+
+`next.config.ts` defines one profile for all editable content (and the short `fallback` one for an answer after a failed read, above):
+
+```ts
+cacheLife: {
+  content: {
+    stale: 60 * 5,
+    revalidate: 60 * 60 * 24,
+    expire: 60 * 60 * 24 * 7,
+  },
+},
+```
+
+| Setting | Value | Meaning |
+| --- | --- | --- |
+| `stale` | 5 minutes | How long the browser's own router may reuse a page it already fetched without asking the server. |
+| `revalidate` | 1 day | After this, the next request still gets the old copy at once, and a fresh one is built in the background. |
+| `expire` | 7 days | After this with no visits, the next request waits for a fresh copy. |
+
+The middle row is a pattern with a name: **stale-while-revalidate**. Nobody waits for a rebuild; the visitor after the rebuild sees the new copy.
+
+A day sounds long for a site whose announcements matter within minutes. It works because the timer is only a safety net: every edit expires its tag immediately. Why the timer is a day and not five minutes is a story about money, told in [ISR writes](/kingdom-1241/en/caching/isr-writes/).
+
+## The static shell
+
+When Next.js builds a page, it renders as far as it can without a visitor. Everything that needs only cached loaders ends up in the **static shell**: the header, the navigation, the events, the rules. This is prerendering, and it happens for every page in every language.
+
+A part that needs the visitor (a cookie, the current time) cannot be in the shell. It sits inside a `<Suspense>` boundary: the shell holds a placeholder, and the real part streams in per request. The [last chapter of this part](/kingdom-1241/en/caching/request-time-parts/) covers those.
+
+## Things that look cached but aren't
+
+- **Time inside a cached loader is the time the entry was built.** `getAnnouncements` drops expired announcements with `Date.now()`, but that runs once, when the copy is made. An announcement that runs out an hour later stays in the copy until something expires it. The site has a job for exactly that.
+- **Admin pages bypass all of this.** The editors read the database directly on every visit, so a moderator never edits against an old copy.
+- **One loader lives outside the data folder.** Rally Sync's `shownCapacity` in `src/lib/rally-sync/session.ts` caches the owner's room limits under the `config:app_config` tag, because every open room page asks for them after each change.
+
+## Where to look in the code
+
+- <CodeLink path="src/lib/data/index.ts" />: every content loader, all with the same three opening lines.
+- <CodeLink path="src/lib/data/cache-tags.ts" />: the tag names, in one small pure file.
+- <CodeLink path="next.config.ts" />: `cacheComponents: true` and the `content` profile with its comment.
+- <CodeLink path="src/app/[locale]/kvk/page.tsx" />: a page whose header is in the shell and whose content streams in.
+- <CodeLink path="src/content/seed/" />: the bundled content the loaders fall back to.
+
+<TryIt>
+1. Open <CodeLink path="src/lib/data/index.ts" /> and search for `"use cache"`. For each hit, read the `cacheTag` line: which two loaders share the `content:guides` tag, and why does that make sense?
+2. In the same file, find `dropExpired`. Read its comment and say in your own words when "now" is.
+3. Open <CodeLink path="next.config.ts" /> and work out the three numbers of the `content` profile in minutes, hours and days.
+</TryIt>
+
+## Interview questions
+
+<QA q="How does caching work in your Next.js app?">
+I use Next.js 16's Cache Components. Nothing is cached unless a function says `"use cache"`, and all my content loaders do: each names a cache profile and tags its result with a tag for everything plus one for its table. The profile serves a copy for up to a day and rebuilds in the background after that, but the timer is only a safety net, because every edit expires the tag at once. Since the loaders are cached, Next.js prerenders most of each page into a static shell, and only the visitor-specific parts are rendered per request inside Suspense boundaries.
+</QA>
+
+<QA q="What is stale-while-revalidate?">
+A cache policy with two ages. Up to the first age the copy counts as fresh. Between the first and the second, a request is answered from the old copy immediately while a new copy is built in the background, so nobody waits. Past the second age the copy is too old to show and the request waits for a fresh one. In my site the ages are one day and seven days.
+</QA>
+
+<QA q="What happens to your pages when the database is down?">
+Visitors mostly don't notice. Public pages are served from the cache, which doesn't need the database. If a loader has to run and the query fails, it logs a warning and returns the starter content bundled with the code, so the page renders instead of showing an error. The locked battle pages are the deliberate exception: they return nothing and the page says there is no plan, because showing placeholder content behind a default password would be worse than showing nothing.
+</QA>
+
+## Read more
+
+<LinkCard title="Caching" description="Next.js docs, Getting Started: the page on caching with Cache Components. Read “Usage” and “Streaming uncached data”." href="https://nextjs.org/docs/app/getting-started/caching" />
+<LinkCard title="cacheLife" description="Next.js API reference. Read “Cache profile properties”: stale, revalidate and expire in the framework's own words." href="https://nextjs.org/docs/app/api-reference/functions/cacheLife" />

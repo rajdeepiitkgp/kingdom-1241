@@ -1,0 +1,124 @@
+---
+title: The free plans
+description: The limits of each provider's free plan that matter for this site, as the code and its documents record them, and what the code does about each one.
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+<OneMinute>
+The site was built to cost nothing to host, with one paid part: the AI that translates. That goal shaped more code than any feature. Each limit of a free plan has an answer in the repository: page rebuilds are rationed, old builds are deleted, images are shrunk and capped, live connections have a budget the database enforces, player data is bounded and pruned, and the site makes its own backup. The numbers in this chapter are the plans' limits when this was written, as the code's comments and SETUP.md record them. Providers change them; the code names its sources.
+</OneMinute>
+
+## A limit, then an answer
+
+```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 200}}}%%
+flowchart LR
+  A["Page rebuilds are counted"] --> A1["refresh once a day,<br/>expire on edit"]
+  B["Build storage is capped"] --> B1["delete old builds<br/>after every deploy"]
+  C["Database and files are capped"] --> C1["shrink images, cap rows,<br/>prune daily"]
+  D["Live connections are capped"] --> D1["a browser budget<br/>the database enforces"]
+  E["No provider backup"] --> E1["weekly encrypted dump"]
+```
+
+## Vercel (the Hobby plan)
+
+| Limit when this was written | What the code does |
+| --- | --- |
+| **200K ISR writes** a month | Content is refreshed once a day and expired on every edit. [ISR writes](/kingdom-1241/en/caching/isr-writes/) tells the story. |
+| **10 GB of deployment storage**; one build is about 150 MB | The Prune deployments workflow deletes every finished deployment except the live one, the one before it and the newest preview of each open pull request. |
+| **One region** for the server code | `vercel.json` picks Frankfurt (`fra1`), next to the database. |
+| Active CPU, data transfer | Most requests are answered from the CDN's cached pages and run no code at all. The owner's Usage tab names these figures and links Vercel's own page. |
+| Web Analytics and Speed Insights allowances | Both pause by themselves above their free allowance. Signed-in council members and the daily live check are not counted. |
+
+The arithmetic behind the build clean-up: at about 150 MB a build, 10 GB holds roughly 66 builds, and Vercel keeps each deployment for 30 days by itself. A busy week of pull requests would fill it. `KEEP_PRODUCTION` is 2: the live deployment and the one before it, for a rollback.
+
+<Aside type="tip" title="When in doubt, delete nothing">
+The prune script looks up which deployment is live through the production domain, so a rollback to an older build is safe. If it can't tell which one is live, it deletes nothing. A clean-up job should fail towards keeping.
+</Aside>
+
+## Supabase (the free plan)
+
+| Limit when this was written | What the code does |
+| --- | --- |
+| **500 MB database** | Player data is bounded (see below); the Usage tab shows the size against the quota. |
+| **2 GB disk**, read-only at 95 % | The same tab adds the database and its write-ahead log and warns early. |
+| **1 GB file storage** | The editor allows itself 500 MB, half of it. Each image is shrunk in the browser to about 600 KB before upload; unused images are deleted daily. |
+| **200 Realtime connections** | Rally Sync rooms share a budget of 180 browsers. |
+| **No backups** | A weekly encrypted backup of the content and admin tables and the content images, kept 90 days. |
+
+### The connection budget
+
+Every browser with a Rally Sync room open holds one live connection. The owner sets, per room type, how many rooms may be open and how many browsers each takes. The defaults in `capacity.ts` are a battle day on the castle and its turrets:
+
+| Room type | Rooms | Browsers per room | Together |
+| --- | --- | --- | --- |
+| Rally | 5 | 12 | 60 |
+| Garrison | 5 | 22 | 110 |
+| Counter-rally | 1 | 10 | 10 |
+| | | **Total** | **180** |
+
+`BROWSER_BUDGET` is 180, twenty below the plan's 200, because a room open in two tabs of one browser counts once but connects twice. The settings form refuses to save numbers whose total is over the budget, and database triggers repeat the same limits, so two moderators at once can't slip past. A browser counts only while it had the room on screen in the last ten minutes, so one that left frees its place.
+
+### Bounded by design
+
+A form that strangers can fill is a way to fill a database. Every player-facing table has a ceiling:
+
+- **Battle feedback**: 600 answers per form by default, texts of at most 500 characters, deleted after a retention period.
+- **Ministry sign-ups**: at most 600 per round, deleted two weeks after the round ended.
+- **Room chat**: the database keeps the last 100 messages per room and deletes them with the room.
+- **Rally Sync rooms**: closed after 30 minutes without a visitor, deleted every five minutes.
+- **Gift codes**: deleted 30 days after they ended.
+
+## GitHub
+
+Actions is free for a public repository, which is why every scheduled job runs there (see [What runs on its own](/kingdom-1241/en/big-picture/what-runs-on-its-own/)). Two costs come with it. The repository is public, so a plain database dump must never be uploaded: the backup is encrypted before it leaves the job. And GitHub pauses schedules after 60 days without a commit, so the Usage tab judges each job by the age of its last run.
+
+## Anthropic: the one bill
+
+Translation is paid per use. SETUP.md puts it at about a dollar a month for this site. The code keeps it there by translating only when text changes, only the column that changed, on the smallest model. [The AI bill](/kingdom-1241/en/costs/the-ai-bill/) has the details. The site also runs with no AI at all: `TRANSLATION_PROVIDER=off` leaves every language on its English fallback.
+
+## Keeping the site light
+
+Some limits are answered by not spending in the first place. Hero portraits and item icons are 128 px files rendered with `unoptimized`, so they use none of Vercel's image transformations. Japanese and Chinese use the device's own fonts. New dependencies need a clear reason. A smaller build is also a smaller entry in the 10 GB.
+
+## Where to look in the code
+
+- <CodeLink path="next.config.ts" />: the cache profile and its comment about the ISR allowance.
+- <CodeLink path="src/lib/vercel/prune.ts" />: which deployments are kept, pure and short.
+- <CodeLink path="src/lib/rally-sync/capacity.ts" />: `REALTIME_CONNECTIONS`, `BROWSER_BUDGET`, the defaults and bounds.
+- <CodeLink path="src/lib/usage/health.ts" />: `FREE_PLAN`, the Supabase figures the Usage tab judges against.
+- <CodeLink path="src/lib/content/images.ts" />: `IMAGE_TARGET_BYTES` and `IMAGE_BUDGET_BYTES`.
+- <CodeLink path="vercel.json" />: the region.
+- <CodeLink path="SETUP.md" />: the owner's side of every limit.
+
+<TryIt>
+1. Run `npx vitest run tests/lib/vercel/prune.test.ts --reporter=verbose` and read the test names: they are the keep rules in plain English.
+2. Open <CodeLink path="src/lib/rally-sync/capacity.ts" />, find `DEFAULT_CAPACITY` and check the table above with a calculator. Then find `CAPACITY_BOUNDS`: how many browsers may one garrison room take at most?
+3. Search the code for `FREE_PLAN`. Every use is a place where a limit became a check.
+</TryIt>
+
+## Interview questions
+
+<QA q="How do you run a production site on free tiers?">
+By treating every limit as a requirement. I listed what each plan counts and gave each one an answer in code. Page rebuilds are counted, so content is cached for a day and expired on edit. Build storage is capped, so a workflow deletes old deployments after each deploy and keeps two for rollback. The database is 500 MB, so every table players can write to has a row cap, text limits and a retention job. Realtime allows 200 connections, so rooms share a budget of 180 that the database enforces. And the owner has a page that shows each measured figure against its limit, so nothing fills up unnoticed.
+</QA>
+
+<QA q="Why enforce the connection limit in the database and not only in the app?">
+Because two requests can pass an application check at the same moment and both write. A trigger runs inside the transaction of each insert, so the 181st browser is refused no matter how many server instances are running. The app still checks first, but only to give a friendly message. A test compares the constants in the TypeScript file with the ones in the SQL migration, so the two can't drift apart.
+</QA>
+
+<QA q="What would make you leave the free plans?">
+Three signals: the monthly rebuild allowance running out on normal use, the database passing about 70 % of its quota with pruning already on, or battle days needing more than 180 live browsers. Each has a number I can watch. Paying is a fine answer then; the work was making sure the bill is a choice and not a surprise.
+</QA>
+
+## Read more
+
+<LinkCard title="Vercel pricing" description="The current allowances of the Hobby plan. Compare them with the numbers in the code's comments." href="https://vercel.com/pricing" />
+<LinkCard title="Supabase pricing" description="The current free plan: database size, storage, Realtime connections." href="https://supabase.com/pricing" />

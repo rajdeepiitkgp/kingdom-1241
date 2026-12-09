@@ -1,0 +1,176 @@
+---
+title: Sözlük
+description: Rehberin kullandığı her teknik kelime ve oyun kelimesi; sade bir dille ve bu projede nerede karşına çıktığıyla.
+sidebar:
+  order: 3
+---
+
+import { LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: c15d28e7b975 */}
+
+<OneMinute>
+Bu rehberde karşılaşacağın kelimeler, konuya göre gruplanmış halde: oyun, web, bu sitenin yapıldığı araçlar, veri ve güvenlik, değişikliklerin nasıl yayına çıktığı, test ve diller. Her birinin sade bir anlamı ve bu projeden bir örneği var. Şimdi bir kez göz at; bir bölüm bilmediğin bir kelime kullandığında geri dön.
+</OneMinute>
+
+## Ana kelimeler birbirine nasıl oturur
+
+```mermaid
+flowchart TB
+  B["🧭 Tarayıcı"] -->|"HTTP isteği"| CDN
+  subgraph Vercel
+    CDN["CDN önbelleği"] --> N["Next.js sunucusu<br/>Server Components · Server Actions<br/>route handlers"]
+  end
+  N -->|SQL| DB
+  subgraph Supabase
+    DB[("Postgres<br/>tablolar · RLS")] -.->|ping| RT["Realtime"]
+  end
+  B <-.->|WebSocket| RT
+  PR["GitHub: pull request"] -->|"CI kontrolleri, sonra merge"| M["main branch'i"]
+  M -->|deploy| N
+```
+
+## Oyun
+
+| Kelime | Anlamı | Bu projede |
+| --- | --- | --- |
+| **Kingshot** | Sitenin hizmet ettiği mobil strateji oyunu. | Oyundaki adlar ve görseller oyunun yayıncısına aittir; lisans bunu söyler. |
+| **Kingdom (krallık)** | Numarası olan tek bir oyun sunucusu. | 1241. |
+| **Alliance (ittifak)** | `[NAM]` gibi kısa bir etiketi olan oyuncu takımı. | Etiketler büyük/küçük harfe duyarlıdır: `[NAM]` ve `[Nam]`, 1241'in iki ayrı ittifakıdır. |
+| **R5 / council (konsey)** | Bir ittifakın lideri / krallığın liderler grubu. | Yönetim alanını kullanan kişiler. |
+| **Castle battle (kale savaşı)** | Krallığın içinde yapılan savaş. | Dört haftada bir cumartesi günü, KvK ile sırayla. |
+| **KvK** | Kingdom versus Kingdom: başka bir krallığa karşı yapılan savaş. | Dört haftada bir; ondan önceki beş gün **hazırlık günleridir** (prep days). |
+| **[KvK] ve [TMP]** | Savaş günü her oyuncunun katıldığı iki savaş ittifakı. | [KvK] kaleye ralli yapar, [TMP] karşı ralli yapar. Ana sayfadaki ittifak listesinde yer almazlar. |
+| **Rally (ralli)** | Bir oyuncunun başlattığı ve diğerlerinin katıldığı saldırı. Bir **ralli sayacı** (rally timer) geri sayar, sonra birlikler **yürür** (march) ve **vurur** (hit). | Rally Sync her ralli liderine bir başlangıç saati verir = vuruş − ralli sayacı − yürüyüş. |
+| **Garrison (garnizon)** | Bir binaya yerleştirilmiş savunucular. Düşman vuruşları arasında binayı taze birliklerle **yeniden doldururlar** (refill). | Rally Sync'teki garnizon odaları bu takviyeleri zamanlar. |
+| **Counter-rally (karşı ralli)** | Düşmanın rallisine cevap olarak, karşı ralli ittifakının başlattığı ralli. | Karşı ralli odaları, hepsi birlikte vursun diye bir başlatma sırası verir. |
+| **Governor ID** | Bir oyuncunun oyundaki numarası. | Geri bildirim formunda ve bakanlık kayıtlarında MightPulse üzerinden kontrol edilir. |
+| **Gift code (hediye kodu)** | Oyunda bedava eşya veren bir kod. | Ana sayfa çalışan kodları listeler; her saat kingshot.net'ten okunur. |
+| **Buff day / appointment (buff günü / randevu)** | KvK hazırlık haftasında kralın buff'larının (inşaat, araştırma, eğitim) her biri bir güne denk gelir ve her gün yarım saatlik 48 randevuya bölünür. | Oyuncular Bakanlık sayfasında bunlara kaydolur; kimin hangi yarım saati alacağını site hesaplar. |
+| **Transfer** | Belirli bir dönem içinde bir hesabı başka bir krallığa taşımak. | Transferler sayfası, transferin açık olup olmadığını ve hangi koşullarla açık olduğunu söyler. |
+
+## Web
+
+| Kelime | Anlamı | Bu projede |
+| --- | --- | --- |
+| **Browser (tarayıcı)** | Web sayfalarını gösteren program: Chrome, Safari, Firefox. | Tarayıcı testleri Chrome'u ve Safari'nin motorunu (WebKit) çalıştırır. |
+| **Server (sunucu)** | İsteklere cevap veren bir bilgisayar. | Vercel, sitenin sunucu kodunu Frankfurt'ta çalıştırır. |
+| **URL** | Bir sayfanın adresi. | `/de/events`, etkinlikler sayfasının Almancasıdır. |
+| **HTTP request / response (istek / yanıt)** | Tarayıcı ister (bir sayfa için GET, bir form için POST), sunucu bir **durum kodu** (status code) ve içerikle cevap verir. | 200 = tamam, 404 = bulunamadı, 403 = izin yok, 503 = sonra dene. |
+| **HTML, CSS, JavaScript** | Sayfanın yapısı, görünüşü ve davranışı. | HTML'in çoğu sunucuda üretilir; JavaScript yalnızca sayfanın tepki vermesi gereken yerde. |
+| **JSON** | Veri için bir metin biçimi: `{"en": "Hello", "de": "Hallo"}`. | Çevrilen her metin, dil başına bir anahtarı olan JSON olarak saklanır. |
+| **API** | Programların birbiriyle konuşma yolu. | Site, Anthropic'in, MightPulse'ın ve kingshot.net'in API'lerini çağırır ve kendi küçük yedi API'sini sunar. |
+| **Cookie (çerez)** | Tarayıcının sakladığı ve her istekle geri gönderdiği küçük bir değer. | Bir savaş sayfasının kilidini açmak imzalı bir cookie bırakır, böylece şifreyi tekrar yazmazsın. |
+| **Local storage (yerel depolama)** | Bir sayfanın tarayıcıda, yalnızca o cihazda tuttuğu veri. | Karanlık mod, yazı boyutu, işaretlenmiş kontrol listesi maddeleri, daha önce görülmüş turlar. |
+| **CDN** | Sayfaların kopyalarını ziyaretçilere yakın tutan, dünyaya yayılmış bir sunucu ağı. | Önbelleğe alınmış sayfaları Vercel'in CDN'i sunar. |
+| **Cache (önbellek)** | Aynı işi tekrar yapmaktan kurtaran saklanmış bir kopya. | Sayfalar en fazla bir gün önbellekte tutulur; herhangi bir düzenleme eski kopyayı anında atar. |
+| **WebSocket** | Sunucunun mesaj itebilmesi için açık kalan bir bağlantı. | Rally Sync, "bir şey değişti" haberini duymak için bir tane kullanır. |
+
+## Araçlar
+
+| Kelime | Anlamı | Bu projede |
+| --- | --- | --- |
+| **Node.js** | JavaScript'i tarayıcının dışında çalıştırır. | Her yerde sürüm 24. |
+| **npm / package (paket)** | Node'un paket yöneticisi / birinin yayımladığı bir kütüphane. | `package.json`, sitenin paketlerini listeler. |
+| **TypeScript** | Tipleri olan JavaScript; kod çalışmadan önce kontrol edilir. | Her kaynak dosya `.ts` ya da `.tsx`. |
+| **React** | Sayfaları **bileşenlerden** (component) kurmaya yarayan bir kütüphane: bileşen, sayfanın bir parçasını döndüren bir fonksiyondur. | `<BattleCountdown />` bir bileşendir. |
+| **Next.js** | React'in üzerinde bir framework: yönlendirme (routing), sunucuda render, önbellekleme. | Sürüm 16, App Router'ı ile: `src/app/` içinde sayfa başına bir klasör. |
+| **Server Component** | Yalnızca sunucuda çalışan bir React bileşeni. Kodu tarayıcıya hiç ulaşmaz, bu yüzden veritabanını okuyabilir. | Sayfaların çoğu. |
+| **Client Component** | `"use client"` ile işaretlenmiş, kodu tarayıcıya gönderilen bir bileşen; böylece dokunuşlara tepki verebilir ve state tutabilir. | Geri sayımlar, formlar, Rally Sync odaları: 96 dosya. |
+| **Hydration** | Tarayıcıdaki React'in, sunucunun gönderdiği HTML'i devralıp tıklama işleyicilerini bağlaması. | Sunucu ve tarayıcı farklı HTML çizerse (örneğin başka bir tarih), hydration başarısız olur: hata #418. |
+| **Server Action** | Bir formun doğrudan çağırabildiği bir sunucu fonksiyonu. | Yönetim alanındaki her kaydetme işlemi bir Server Action'dır. |
+| **Route handler** | Bir URL'e sayfa yerine veriyle cevap veren bir dosya. | `src/app/api/…/route.ts`, yedi tane. |
+| **Prerendering (ön render)** | Bir sayfanın HTML'ini istek başına değil, build sırasında üretmek. | Herkese açık sayfalar her dilde önceden render edilir. |
+| **ISR** | Incremental Static Regeneration: önceden render edilmiş bir sayfa, bayatladığında ya da süresi dolduğunda sonradan yeniden üretilir. Her yeniden üretim bir **ISR yazımıdır** (ISR write) ve para tutar. | Sayfaların beş dakikada bir değil, günde bir kez yenilenmesinin nedeni. |
+| **Tailwind CSS** | İşaretlemenin içindeki kısa sınıf adlarıyla stil verme (`p-4 text-sm`). | Sürüm 4, sitenin renkleri değişken olarak tanımlı. |
+| **Vercel** | Siteyi barındıran şirket. | Her pull request'i bir **preview** (önizleme), `main`'i ise production olarak build eder; yalnızca sitenin kullanmadığı dosyalar değiştiyse etmez. |
+| **Supabase** | Giriş, dosya depolama ve Realtime ile birlikte gelen, barındırılan bir Postgres veritabanı. | Sitenin verisi, yönetici girişi, görseller ve Rally Sync'in ping'leri. |
+| **PostgreSQL (Postgres)** | İlişkisel bir veritabanı: veri tablolarda durur, SQL ile sorgulanır. | 41 tablo. |
+| **Realtime** | Supabase'in, WebSocket üzerinden tarayıcılara mesaj iten servisi. | "Bu oda değişti" ping'lerini taşır, verinin kendisini asla. |
+
+## Veri ve güvenlik
+
+| Kelime | Anlamı | Bu projede |
+| --- | --- | --- |
+| **Table, row, column (tablo, satır, sütun)** | Tablo bir hesap çizelgesi gibidir: satırlar kayıtlar, sütunlar alanlardır. | `events` tablosunda etkinlik başına bir satır vardır; `name` bir sütundur. |
+| **SQL** | Bir veritabanını okumak ve değiştirmek için kullanılan dil. | Migration'lar ve trigger'lar SQL ile yazılır. |
+| **Migration** | Veritabanının yapısını değiştiren, sırayla ve bir kez uygulanan bir dosya. | `supabase/migrations/0001_init.sql` dosyasından `0040_…` dosyasına kadar. Uygulandıktan sonra asla düzenlenmez. |
+| **Trigger (tetikleyici)** | Bir satır değiştiğinde kendiliğinden çalışan SQL. | İngilizce metni kaydetmek, çevirisini tetikler. |
+| **RLS** | Row Level Security: bir anahtarın hangi satırları okuyabileceğine karar veren, veritabanındaki kurallar. | Herkese açık anahtar yalnızca yayımlanmış içeriği okuyabilir. |
+| **Publishable key / secret key** | Supabase'in iki anahtarı: biri tarayıcılar için güvenli (RLS ile sınırlı), diğeri her şeyi yapabilir. | Gizli (service-role) anahtar yalnızca sunucuda ve GitHub'ın secret'larında durur. |
+| **Environment variable (ortam değişkeni)** | Bir programa kodunun dışından verilen bir ayar. | Dizüstü bilgisayarında `.env.local`; production'da Vercel'in ve GitHub'ın ayarları. |
+| **Secret (sır)** | Asla yayımlanmaması gereken bir değer: bir anahtar, bir şifre. | Asla kodun içinde değil, çünkü kod herkese açık. |
+| **Hash** | Bir verinin tek yönlü parmak izi. | Rally Sync odaları şifrelerinin hash'ini (scrypt) saklar, şifrenin kendisini asla. |
+| **HMAC** | Gizli bir anahtarla üretilen hash; böylece geçerli olanını yalnızca sunucu üretebilir. | Savaş sayfası cookie'si, planın ve şifresinin bir HMAC'idir. |
+| **OAuth** | Başka bir servis üzerinden giriş yapmak. | Konsey üyeleri Discord ile giriş yapar. |
+| **Authentication / authorisation (kimlik doğrulama / yetkilendirme)** | Kim olduğun / ne yapabileceğin. | Kim olduğunu Discord söyler; ne yapabileceğini `profiles` içindeki rolün söyler. |
+| **Audit log (denetim kaydı)** | Kimin neyi ne zaman değiştirdiğinin kaydı. | Yönetim alanındaki her kaydetme `audit_log` tablosuna yazar. |
+| **Throttle (yavaşlatma)** | Tekrarlanan denemeleri yavaşlatmak. | Tek bir adresten çok fazla yanlış şifre: "try again in …". |
+
+## Değişiklik yapmak ve yayına çıkarmak
+
+| Kelime | Anlamı | Bu projede |
+| --- | --- | --- |
+| **Git / commit** | Sürüm kontrolü / değişikliklerin bir mesajla kaydedilmiş tek bir adımı. | İlk haftada 300 commit. |
+| **Branch (dal)** | Ayrı bir çalışma hattı. | Her değişiklik kendi branch'inde başlar, asla `main` üzerinde değil. |
+| **Pull request (PR)** | Bir branch'i birleştirme isteği; burada incelenir ve kontrol edilir. | Her PR'ı site sahibi inceler ve birleştirir. |
+| **CI** | Continuous integration (sürekli entegrasyon): her PR'da çalışan kontroller. | Lint, typecheck, birim testleri, build ve tarayıcı testleri. |
+| **GitHub Actions / workflow** | GitHub'ın makinelerinin, olaylar üzerine ya da bir takvime göre bir betik (workflow) çalıştırması. | Yedi workflow: CI, veritabanı deploy'u, bakım, hediye kodları, canlı kontrol, deployment temizliği ve bu rehber. |
+| **Cron** | Beş alanla yazılan bir zamanlama: dakika, saat, gün, ay, haftanın günü. | `23 * * * *` = her saat, 23. dakikada. |
+| **Deploy** | Yeni bir sürümü canlıya almak. | `main`'e merge etmek siteyi deploy eder ve yeni migration'ları uygular. |
+| **Preview deployment (önizleme)** | Bir PR'dan build edilen, sitenin özel bir kopyası. | Vercel bağlantısını PR'a yorum olarak yazar. |
+| **Rollback (geri alma)** | Bir önceki sürüme dönmek. | Canlı olandan bir önceki deployment bunun için her zaman saklanır. |
+| **Dependabot** | GitHub'ın paket güncellemeleri öneren botu. | Her pazartesi gruplanmış PR'lar; major bir sürüm kendi PR'ını alır. |
+| **Artifact** | Bir workflow'un çalıştıktan sonra sakladığı dosya. | Haftalık şifreli yedek, 90 gün saklanır. |
+
+## Kalite
+
+| Kelime | Anlamı | Bu projede |
+| --- | --- | --- |
+| **Lint (ESLint)** | Şüpheli ya da tutarsız kodu işaretleyen bir araç. | Tailwind sınıflarını da kontrol eder. Tek bir uyarı bile başarısızlık sayılır. |
+| **Typecheck (tip kontrolü)** | TypeScript'in, her değerin tipinin izin verdiği şekilde kullanıldığını kontrol etmesi. | `npm run typecheck`. |
+| **Unit test (birim testi, Vitest)** | Tek bir fonksiyonun küçük bir testi. | 1.249 tane, `tests/` içinde, `src/` yapısını yansıtacak şekilde. |
+| **Browser test (tarayıcı testi, Playwright)** | Gerçek bir tarayıcıyı sitede gezdiren bir test. | Üç cihazda 77 test, `e2e/` içinde. |
+| **QA spec (QA şartnamesi)** | Sitenin ne yapması gerektiğinin yazılı listesi; kural başına bir ID. | `docs/QA.md`, `RS-03` gibi ID'ler; her tarayıcı testi kendi ID'sini adında taşır. |
+| **Flaky test (kararsız test)** | Kodda bir neden olmadan bazen başarısız olan bir test. | Nedeni düzeltilir; asla yeniden denenmez. |
+
+## Diller
+
+| Kelime | Anlamı | Bu projede |
+| --- | --- | --- |
+| **i18n** | Internationalisation (uluslararasılaştırma): yazılımı birçok dilde çalışabilecek şekilde kurmak. (i ile n arasında 18 harf var.) | Oyuncunun gördüğü her metin bir sözlükten ya da çevrilmiş bir sütundan gelir. |
+| **Locale** | URL'de ve kodda kullanılan dil kodu. | `en`, `de`, `ko`, `pl`, `ar`, `tr`, `it`, `ja`, `zh-TW`, `fr`. |
+| **RTL** | Right to left: sağdan sola. | Arapça: bütün yerleşim aynalanır. |
+| **Fallback (yedek)** | Bir çeviri eksik olduğunda gösterilen şey. | Her zaman İngilizce. |
+| **Machine translation (makine çevirisi)** | Bir yapay zekâ modelinin yaptığı çeviri. | Claude Haiku; İngilizce metin kaydedildiğinde çalışır. |
+| **Glossary (çeviri sözlüğü)** | Çevirmenin oyun terimleri için kullanmak zorunda olduğu sabit kelimeler. | `src/lib/translate/glossary.ts`. |
+| **Seed** | Kodla birlikte gelen başlangıç içeriği. | Veritabanı olmadığında site bununla çalışır. |
+
+<TryIt>
+Tablolardan bilmediğin beş kelime seç ve her biri için kodda onu kullanan bir yer bul: depoyu VS Code'da aç ve bütün dosyalarda aramak için <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>F</kbd> tuşlarına bas (Mac'te <kbd>⌘</kbd> + <kbd>Shift</kbd> + <kbd>F</kbd>). `"use client"`, `revalidateTag`, `createAdminClient`, `cron` ve `hmac` kelimelerini dene.
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Server Component ile Client Component arasındaki fark nedir?">
+Server Component yalnızca sunucuda çalışır: kodu tarayıcıya hiç gitmez, bu yüzden veritabanını okuyabilir ya da gizli anahtarları kullanabilir ve sayfanın indirme boyutuna hiçbir şey eklemez. Client Component de (`"use client"` ile işaretlenir) önce sunucuda HTML'e render edilir, ama kodu tarayıcıya gönderilir; tarayıcı onu "hydrate" eder, böylece dokunuşları işleyebilir, state tutabilir ve tarayıcı özelliklerini kullanabilir. Bu sitede her sayfanın büyük kısmı sunucuda render edilir; client component'ler etkileşimli adacıklardır: geri sayımlar, formlar, Rally Sync.
+</QA>
+
+<QA q="Hydration nedir ve nasıl ters gidebilir?">
+Sunucu, sayfa hızlı görünsün diye bitmiş HTML gönderir; sonra tarayıcıdaki React aynı bileşenleri çalıştırır ve olay işleyicilerini o HTML'e bağlar. React ikisinin de tam olarak aynı şeyi çizmesini bekler. Çizmezlerse, örneğin sunucu bir tarihi UTC ile, tarayıcı ise kendi saat dilimiyle biçimlendirdiği için, React bir hydration hatası bildirir ve o kısmı yeniden çizer. Bu site, sunucu tarafındaki tarihleri UTC ile biçimlendirerek ve yerel saatleri ancak sayfa tarayıcıda çalışmaya başladıktan sonra göstererek bundan kaçınır.
+</QA>
+
+<QA q="Authentication ve authorisation: fark nedir? Projenden bir örnekle anlat.">
+Authentication (kimlik doğrulama) kim olduğunu kanıtlamaktır; authorisation (yetkilendirme) ne yapabileceğine karar vermektir. Konsey üyeleri kimliklerini Discord ile doğrular (Supabase Auth üzerinden OAuth). Yetkilendirme ise `profiles` tablosundaki rolleridir (üye, moderatör, yönetici); yalnızca sayfa çizilirken değil, yönetim alanındaki her işlemin içinde yeniden kontrol edilir.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="Web nasıl çalışır" description="MDN, baştan sona. Tarayıcıların, sunucuların, isteklerin ve yanıtların en açık kısa anlatımı." href="https://developer.mozilla.org/en-US/docs/Learn_web_development/Getting_started/Web_standards/How_the_web_works" />
+<LinkCard title="HTTP: genel bakış" description="MDN. “HTTP Messages” kısmını oku: bir isteğin ve bir yanıtın gerçekte ne içerdiği." href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Overview#http_messages" />
+<LinkCard title="Server ve Client Components" description="Next.js belgeleri. Önce “When to use Server and Client Components” kısmını oku; gerisini 5. Kısma geldiğinde." href="https://nextjs.org/docs/app/getting-started/server-and-client-components#when-to-use-server-and-client-components" />
+<LinkCard title="5 dakikada TypeScript" description="TypeScript el kitabının, biraz JavaScript bilenler için hızlı turu." href="https://www.typescriptlang.org/docs/handbook/typescript-in-5-minutes.html" />

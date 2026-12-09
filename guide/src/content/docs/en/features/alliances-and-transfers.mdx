@@ -1,0 +1,149 @@
+---
+title: Alliances and transfers
+description: How the alliance list follows an outside source without ever trusting it blindly, what happens on battle days and when a tag changes, and the small transfers page.
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+<OneMinute>
+Home lists the kingdom's alliances with power, leader and member count. Those numbers come once a day (06:07) from MightPulse, an outside statistics service. The sync is split in two: one file fetches and writes, and one pure function, `planSync`, decides what to write. The plan matches alliances by the game's permanent id, never by name, so a renamed alliance is followed; it never adds an alliance by itself; and on battle days, when every player sits in one of two temporary battle alliances, it leaves the numbers alone. The transfers page is a few optional settings read by a parser that treats anything unreadable as "not set".
+</OneMinute>
+
+## Fetch, plan, apply
+
+```mermaid
+flowchart TB
+  T["Daily job 06:07 · or the owner's Sync now"]
+  F["sync.ts · fetch<br/>the kingdom's ranking, 1 call<br/>+ each listed alliance, 1 call each"]
+  P["sync-plan.ts · planSync, pure<br/>no network, no database"]
+  W["sync.ts · apply<br/>one update per alliance"]
+  S["Remember the result in app_config<br/>audit log · expire cached pages"]
+  T --> F -->|"answers, or null where a call failed"| P
+  P -->|"writes · missing · battle alliances"| W --> S
+```
+
+Keeping a copy of someone else's data in step is called **reconciliation**. The risky part is the deciding, so the deciding is a function with no side effects: it gets our rows and their answers and returns a list of writes. That function has no network and no database, so its tests are a few lines each and cover cases that would be awkward to stage for real: a renamed alliance, a tag that passed to strangers, MightPulse down.
+
+`sync.ts` around it is deliberately dull: fetch with a time limit, call the plan, write each row, record what happened. It never throws. A failed call becomes `null`, and "MightPulse didn't answer" leaves every row as it was.
+
+## Match by id, never by name
+
+An alliance has a tag (`[ABC]`) and a name, and its leaders can change both. The game also gives each alliance a number that never changes, and MightPulse passes it on as `aid`. The site stores it in `mightpulse_aid`.
+
+A row starts **unlinked** (from the seed, or typed by hand): the first sync finds it by its exact tag and stores the id. From then on it is found by id only.
+
+### A worked example
+
+From the unit tests. Three rows of our list, and what MightPulse says about each:
+
+| Our row | MightPulse | The plan says |
+| --- | --- | --- |
+| `[OLD] Old name`, id 2 | id 2 is now `[NEW] Renamed` | Synced. Write the new tag and name; note "renamed from [OLD] Old name" |
+| `[EOL]`, no id yet | `[EOL]` has id 3 | Synced and **linked**: store id 3 |
+| `[GONE]`, id 9 | no id 9. Another alliance now uses the tag `GONE` | **Missing.** The stranger's numbers are not taken |
+
+The third row is the reason for the id. A tag can pass to another alliance; matching by tag would have put a stranger's power under our alliance's name.
+
+<Aside type="caution" title="Tags are case-sensitive">
+`[NAM]` and `[Nam]` are two different alliances of this kingdom. The code never upper- or lower-cases a tag, and `rowByTag` compares with `===`. A helpful "ignore case" would merge two alliances.
+</Aside>
+
+For each alliance there are two answers: the ranking (a daily snapshot) and a call for that one alliance (fresher). The fresher one wins, but only when it carries the same id.
+
+## The list is the owner's
+
+MightPulse knows every alliance in the kingdom. The site shows only those the owner put on the list. An alliance that climbs into the top six (`TOP_ALLIANCES`) without being on the list is flagged "Held for review" on the owner's settings page, and that is all. Adding it is a person's decision.
+
+The reason is trust: an outside service should be able to update numbers, not decide what appears on the kingdom's front page.
+
+## Battle days
+
+For the castle battle and KvK, every player leaves their alliance and joins one of two **battle alliances**, `[KvK]` or `[TMP]`. On those days the two top the ranking and the home alliances look empty. A sync that morning would show every alliance on Home with almost no power.
+
+Two rules deal with it:
+
+- The battle alliances are recognised (by exact tag the first time, by id afterwards), kept apart, never listed on Home, and left out of the ranks.
+- **Battle days are a date, never a guess from the numbers.** `battleHold` is true from 00:00 on every second Saturday, or on the active battle plan's date if a battle was moved, until noon the day after. While it holds, each planned write has `numbers: false`: tag and name still follow, power, leader and members stay as they were.
+
+From the test: 7 November 06:07 holds (KvK day). 8 November 11:59 still holds. 8 November 12:00 does not. Saturday 31 October doesn't either, because it is the Saturday in between.
+
+## When a tag changes, who else must know
+
+Other tables name an alliance by its tag as plain text: a council member's profile, a battle plan's coordinators and rally leaders, feedback answers, a guide's alliance sections. There is no foreign key (a database rule linking two tables).
+
+So a **trigger** does the job. A trigger is a function the database runs by itself when a row changes:
+
+```sql
+-- supabase/migrations/0017_alliance_sync.sql (trimmed)
+create trigger alliances_follow_tag after update of tag on public.alliances
+  for each row when (old.tag is distinct from new.tag)
+  execute function public.alliances_follow_tag();
+```
+
+The function rewrites the old tag to the new one in those five tables, in the same transaction as the rename. It doesn't matter who changed the tag: the sync, the owner's form or a restore. After a rename the sync route also expires the battle plan's cache, since the plan's pages show those tags.
+
+## Alliance pages and the daily run
+
+Each listed alliance has a page at `/alliances/<tag>`. The numbers are the synced ones; description, requirements, languages and a Discord invite are written by moderators ([the content editor](/kingdom-1241/en/admin/the-content-editor/)); below is a list of the guides in which this alliance has its own section. The tag goes through `encodeURIComponent` because a tag may hold any character.
+
+The daily run is the Maintenance workflow calling `POST /api/alliances/sync` with the shared secret. The route answers 503 when the sync did not run, so the run turns red in GitHub and the owner gets an e-mail. The owner's "Sync now" button calls the same function and has a one-minute cool-down. While MightPulse is down the owner can correct numbers by hand; the next successful sync replaces them.
+
+## Transfers
+
+Players from other kingdoms can move in during transfer windows. The page at `/transfers` shows open or closed, the game's terms for the window, a free text, and whom to ask. Administrators set all of it.
+
+The terms are numbers and times stored as one JSON value. `parseTransferTerms` reads it **tolerantly**: a missing row, an older shape, or a half-filled pair all come out as "not set" instead of an error.
+
+| Stored | Read as |
+| --- | --- |
+| Kingdoms from 1201, no "to" | No kingdom range (half a pair is dropped) |
+| Window ends before it starts | No window |
+| Power cap `"150M"` (text, not a number) | No cap |
+
+The page then shows only the parts that are set: the terms and the free text only while transfers are open, whom to ask always. The Discord button prefers the transfer server's invite, then the kingdom's, and disappears when neither exists.
+
+## Where to look in the code
+
+- <CodeLink path="src/lib/alliances/sync-plan.ts" />: `planSync`, `battleHold`, `heldForReview`. The top comment is the design in one paragraph.
+- <CodeLink path="src/lib/alliances/sync.ts" />: the shell: fetch, plan, write, record.
+- <CodeLink path="src/lib/alliances/mightpulse-data.ts" />: turns MightPulse's JSON into typed rows; a row with an odd shape is dropped.
+- <CodeLink path="src/app/api/alliances/sync/route.ts" />: the endpoint the daily job calls.
+- <CodeLink path="supabase/migrations/0017_alliance_sync.sql" />: the `alliances_follow_tag` trigger; <CodeLink path="supabase/migrations/0021_guide_sections.sql" /> redefines its function to cover the guide sections too.
+- <CodeLink path="src/app/[locale]/alliances/[tag]/page.tsx" />: an alliance's page.
+- <CodeLink path="src/lib/transfers/terms.ts" />: the tolerant parser and the window's date format.
+- <CodeLink path="tests/lib/alliances/sync-plan.test.ts" />: every rule above as a test.
+
+<TryIt>
+1. Run `npx vitest run tests/lib/alliances/sync-plan.test.ts --reporter=verbose`.
+2. In that test file, find "prefers the fresher one-alliance answer, but only for the same alliance". What does the plan do when the tag `NAM` suddenly answers with id 99?
+3. Open <CodeLink path="src/lib/alliances/sync-plan.ts" /> and read `battleHold`. Work out by hand whether it holds on a Sunday at 13:00 after a battle Saturday.
+</TryIt>
+
+## Interview questions
+
+<QA q="How do you keep your data in sync with an external API?">
+I split it into fetch, plan and apply. The plan is a pure function: it takes my rows and the API's answers and returns the list of writes, so every rule is unit-tested without a network. I match on the source's immutable id, not on names, so renames follow and a reused name is never mistaken for the old owner. A failed call is a null, not an exception, and the plan then changes nothing. The source may update fields of rows I already have; it can never add or remove rows. New candidates are flagged for a person to review.
+</QA>
+
+<QA q="Why match on an id when the tag is what users see?">
+Because the tag is mutable and reusable. In my tests there is a case where an alliance I track is gone and another alliance has taken its tag: matching by tag would write a stranger's numbers under the old name. With the id, the plan reports the row as missing. Tags here are also case-sensitive, so I never normalise them.
+</QA>
+
+<QA q="A fact changes in one table and five others refer to it. How do you keep them consistent?">
+The clean answer is a foreign key to an id. Here the other tables store the tag as plain text, without a foreign key. So I use a database trigger on the tag column that rewrites the old value in the five tables inside the same transaction. It lives in the database, so it works whoever makes the change, including a script or a restore, and there is no moment where the tables disagree.
+</QA>
+
+<QA q="Tell me about a bug that only happens on certain days.">
+On battle days all players move into two temporary battle alliances, so the daily sync would have shown every real alliance as nearly empty. I didn't try to detect that from the numbers. Battles follow a calendar, every second Saturday, so a pure function answers "is this a battle day or the morning after" from the date and the active plan, and on those days the sync only follows tags and names. A date is testable and predictable; a threshold on power would have been a guess.
+</QA>
+
+## Read more
+
+<LinkCard title="Triggers" description="PostgreSQL docs, “Overview of Trigger Behavior”: row-level triggers, before and after." href="https://www.postgresql.org/docs/current/trigger-definition.html" />
+<LinkCard title="AbortSignal.timeout()" description="MDN: how the sync gives each outside call a time limit." href="https://developer.mozilla.org/en-US/docs/Web/API/AbortSignal/timeout_static" />

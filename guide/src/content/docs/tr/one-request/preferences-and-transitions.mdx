@@ -1,0 +1,153 @@
+---
+title: Tercihler ve geçişler
+description: Kütüphanesiz ve parlamasız koyu mod ve metin boyutu, bir dil değişiminden nasıl sağ çıktıkları ve dokunuşları yutan geçiş efekti.
+sidebar:
+  order: 5
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: f466264d376d */}
+
+<OneMinute>
+Bir ziyaretçinin teması ve metin boyutu tarayıcının local storage'ında saklanır ve `html` elemanı üzerinde bir sınıf ve bir nitelik olarak görünür. Server bunları bilemez ve sayfalar herkes için önbelleğe alınır; bu yüzden minicik bir inline script onları ilk boyamadan önce uygular. İkinci bir parça, bir dil değişimi React'in `html` elemanını yeniden kurmasına yol açtığında onları geri koyar. Sayfa, tema, metin boyutu ve dil değişimleri, tarayıcının View Transitions API'si üzerinden yumuşak geçişle (crossfade) olur; gerçek hatalardan öğrenilmiş üç korumayla: biri sürerken asla yeni bir geçiş başlatma, ilk yüklemeyi asla canlandırma ve bunların dışında her yerde anında değişikliğe geri düş.
+</OneMinute>
+
+## Saklanan değerden ilk boyamaya
+
+```mermaid
+flowchart TB
+  LS[("localStorage<br/>theme · kd1241_text_scale")]
+  SH["Önbellekteki HTML, herkese aynı<br/>head içinde tek inline script"]
+  SC["Script ilk boyamadan önce çalışır:<br/>dark sınıfı ve data-text-scale ekler"]
+  FP["İlk boyama: zaten koyu, zaten büyük"]
+  HY["Hydration: düğme ve A+ store'u okur"]
+  OB["PersistentUiState html elemanını izler<br/>React'in sildiğini geri koyar"]
+  SH --> SC
+  LS --> SC
+  SC --> FP --> HY --> OB
+```
+
+## İki tercih, iki minicik store
+
+| | Tema | Metin boyutu |
+| --- | --- | --- |
+| Değerler | `light`, `dark` | `s`, `m`, `l`, `xl` |
+| Sayfada | `html` üzerinde `dark` sınıfı, artı `color-scheme` | `html` üzerinde `data-text-scale` niteliği (`m` için yok) |
+| Etkisi | Tailwind'in `dark:` varyantları ve renk token'ları değişir | kök font boyutu %87,5, %100, %112,5 ya da %125 olur |
+| Saklandığı anahtar | `theme` | `kd1241_text_scale` |
+
+Metin boyutu çalışır, çünkü sitedeki her şey `rem` ile boyutlandırılmıştır; bu, kök font boyutuna göre göreli bir birimdir. Tek bir sayıyı değiştir, her metin, her boşluk (padding) ve her ikon onu izlesin. `m` tarayıcının kendi varsayılanıdır; böylece telefonunun ayarlarında metni zaten büyütmüş bir oyuncu oradan başlar.
+
+Tema kütüphanesi yok. `src/lib/theme.ts` yaklaşık kırk satırdır: `readStoredTheme`, `applyTheme` (sınıfı ayarla, kaydet, `window` üzerinde bir `kd1241:theme` olayı tetikle) ve init script. Düğme onu, saatin kullandığı hook ile okur:
+
+```ts
+export function useTheme() {
+  const theme = useSyncExternalStore(subscribe, readStoredTheme, serverSnapshot);
+  return { theme, setTheme: applyTheme };
+}
+```
+
+`subscribe`, sitenin kendi olayını ve tarayıcının, başka bir sekme local storage'ı değiştirdiğinde tetiklenen `storage` olayını dinler. Böylece ikinci bir sekme de onu izler. Server snapshot'ı `null`'dır: düğme hydration'a kadar nötr bir ikon çizer; nedeni [Server Component'ler ve client adaları](/kingdom-1241/tr/one-request/server-and-client/) bölümünde: server ve tarayıcı ilk olarak aynı şeyi çizmek zorundadır.
+
+Her storage çağrısı bir `try`/`catch` içinde durur. Gizli bir pencerede ya da storage engellenmişken tema o sayfa görüntülemesi için yine de uygulanır.
+
+## Parlama yok: init script
+
+HTML önbellekten gelir; herkes için aynı, açık modda. React koyu sınıfı hydration'dan sonra uygulasaydı, koyu modu seçmiş bir ziyaretçi önce beyaz bir sayfanın parladığını görürdü.
+
+Bu yüzden layout'un `head` kısmında küçük bir inline script durur. Local storage'ı okur ve sınıfı ve niteliği, tarayıcı herhangi bir şey boyamadan önce doğrudan ayarlar:
+
+```ts
+export const THEME_INIT_SCRIPT = `try{var t=localStorage.getItem("theme")==="dark"?"dark":"light";
+  var r=document.documentElement;r.classList.add(t);r.style.colorScheme=t}catch(e){}`;
+```
+
+(Gerçek metin anahtarı `JSON.stringify` ile kurar ve satır sonu içermez.) `html` elemanı `suppressHydrationWarning` taşır, çünkü script onu React karşılaştırma yapmadan önce değiştirir.
+
+Script server'ın HTML'ine `useServerInsertedHTML` üzerinden yazılır ve tarayıcıda asla React tarafından render edilmez. Bir dil değişimi root layout'u yeniden mount eder ve React orada yeniden oluşturmak zorunda kalacağı her `script` elemanı için uyarı verir. Aynı ekleme üçüncü bir parçayı da taşır: bir tarayıcının sayfa çevirisi metin düğümlerini yerinden oynattığında React'i ayakta tutan koruma.
+
+## Bir dil değişiminden sağ çıkmak
+
+Dili değiştirmek, root param olan `[locale]` değerini değiştirir; bu yüzden React yeni bir root layout mount eder. `html` elemanını yeniden devralır ve niteliklerini layout'un kodunun söylediğine sıfırlar: `lang`, `dir`, font sınıfı. `dark` sınıfı ve `data-text-scale` o kodda yoktur, bu yüzden ikisi de hâlâ kayıtlı olduğu halde kaybolurlar.
+
+Onları yeniden uygulayan bir effect yetmez: React bu sıfırlamayı çocukların effect'leri çalıştıktan sonra yapar. `PersistentUiState` onun yerine bir `MutationObserver` kullanır; bu, bir elemanın nitelikleri her değiştiğinde geri çağrı yapan bir tarayıcı API'sidir:
+
+```ts
+const observer = new MutationObserver(sync);
+observer.observe(root, { attributes: true, attributeFilter: ["class", TEXT_SCALE_ATTRIBUTE] });
+```
+
+`sync` elemanı local storage ile karşılaştırır ve yalnızca farklı olduklarında yazar; böylece kendi yazması onu bir döngüye sokamaz.
+
+<Aside type="tip" title="Yeni tercihler için kural">
+Cihaz başına her yeni tercih, bir bileşenin kendi state'ine değil, `PersistentUiState` içine girer. Aksi halde bir sonraki dil değişiminde kaybolur.
+</Aside>
+
+## Yumuşak geçişler
+
+**View Transitions API**, bir sayfanın şunu demesine izin verir: ekranın şimdi bir resmini çek, sayfayı değiştirmeme izin ver, sonra resimden yeni duruma doğru yumuşakça geçiş yap. Site bunu, her biri 200 ms süren üç yerde kullanır:
+
+| Değişiklik | Nasıl başlar |
+| --- | --- |
+| Başka bir sayfaya gitmek | `template.tsx` içindeki React'in `<ViewTransition>` bileşeni. Bir template her gezinmede yenidir, bu yüzden eski sayfa çıkar ve yenisi girer. |
+| Tema ya da metin boyutu | `html` elemanındaki değişikliğin çevresinde `withViewTransition(update)`. |
+| Dil | `withNavigationTransition(navigate)`: eski resim, yeni layout `markNavigationSettled()` ile haber verene ya da 1,5 saniye geçene kadar kalır. |
+
+Header ve alt çubuğun kendi `view-transition-name` değeri vardır; böylece içerik altlarında geçiş yaparken onlar yerinde kalır. API'nin olmadığı yerde ya da ziyaretçi azaltılmış hareket istediyse her değişiklik anında olur. Buna **feature detection** (özellik algılama) denir: tarayıcıda özelliğin olduğunu kontrol et, asla varsayma.
+
+## Üç sorun, üç koruma
+
+```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 200}}}%%
+flowchart LR
+  B1["Sayfa değişince kaydırılmış içerik yukarı kayardı"] --> F1["Boundary layout'ta değil, template'te"]
+  B2["Sayfa geçişinde temaya dokununca konsol hatası"] --> F2["Biri sürerken yeni geçiş yok: değişiklik anında olur"]
+  B3["İlk yüklemenin hemen ardından dokunuş boşa gitti"] --> F3["update=none: yalnızca sayfa değişimi geçişli"]
+```
+
+**Kayma.** Layout'taki bir boundary mount edilmiş halde kalır; bu yüzden tarayıcı bir sayfa değişimini yerinde bir güncelleme olarak görür ve içeriği eski kaydırma konumundan yenisine doğru canlandırırdı; bu da hızlı bir kaydırma gibi görünür. Template'te ise bu bir çıkış ve bir giriştir.
+
+**Atlanan geçiş.** Bir geçiş başlatmak, süren bir geçişi iptal eder. React, iptal edilen kendi sayfa geçişini yakalanmamış bir hata olarak bildirir: "Transition was skipped". Bu yüzden `view-transition.ts` içindeki `startViewTransition()`, bir geçiş sürerken hiçbir şey döndürmez ve tema ya da dil geçişsiz değişir.
+
+**Yutulan dokunuş.** Bir view transition sürerken tarayıcı dokunuşları yok sayar. İlk yüklemede, akarak gelen bir Suspense boundary (hazırlık tablosu, bir savaş sayfası kapısı, bir Rally Sync odası) React tarafından bir view transition içinde ortaya çıkarılıyordu. İlk yarım saniyede "?" düğmesine dokunan bir oyuncu hiçbir şey almadı. Tarayıcı testleri bunu Kasım 2026'da iki kez iPhone işinde yakaladı. Çözüm tek bir nitelik: `update="none"`. Bir sayfanın içindeki değişiklikler asla canlandırılmaz, sayfa değişimleri ise hâlâ canlandırılır. Artık bir tarayıcı testi, bir ilk yüklemedeki geçişleri sayıyor.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="src/lib/theme.ts" /> ve <CodeLink path="src/lib/text-scale.ts" />: iki store ve init script'leri.
+- <CodeLink path="src/components/layout/useTheme.ts" /> ve <CodeLink path="src/components/layout/ThemeToggle.tsx" />: hook ve düğme; geçişin içindeki `flushSync` çağrısına dikkat et.
+- <CodeLink path="src/components/layout/UiInit.tsx" />: script'leri server HTML'ine bir kez ekler.
+- <CodeLink path="src/components/layout/PersistentUiState.tsx" />: observer ve "yeni dil ekranda" sinyali.
+- <CodeLink path="src/lib/view-transition.ts" />: `withViewTransition`, `withNavigationTransition`, korumalar.
+- <CodeLink path="src/app/[locale]/template.tsx" />: sayfa geçişi ve `update="none"` hikâyesi.
+- <CodeLink path="src/app/globals.css" />: `view-transition` ve `data-text-scale` ara.
+
+<TryIt>
+1. `npx vitest run tests/lib/view-transition.test.ts tests/lib/theme.test.ts tests/lib/text-scale.test.ts --reporter=verbose` komutunu çalıştır ve test adlarını yukarıdaki korumalarla eşleştir.
+2. Canlı sitede koyu moda geç, geliştirici araçlarını aç, **Application → Local storage** bölümüne git ve `theme` anahtarını bul. Değerini elle `light` yap ve sayfayı yenile.
+3. <CodeLink path="src/lib/text-scale.ts" /> içinde `applyTextScale` fonksiyonunu oku. `m` boyutu için ne saklanır ve bu init script'i neden kısa tutar?
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Sayfaları herkes için önbelleğe alınan bir sitede koyu modu nasıl kurdun?">
+"Tercih local storage'da yaşar ve html elemanı üzerinde bir sınıf olarak görünür. Önbellekteki HTML bunu bilemeyeceği için, head içindeki küçük bir inline script storage'ı okur ve sınıfı ilk boyamadan önce ayarlar; bu da yanlış temanın bir an parlamasını önler. Düğme aynı store'u, server snapshot'ı null olan useSyncExternalStore ile okur, böylece hydration eşleşir. Bir tema kütüphanesi kullanmadım: her şey yaklaşık kırk satır ve bir kütüphanenin script etiketi, root layout bir dil değişiminde yeniden mount edildiğinde React uyarılarına yol açıyordu."
+</QA>
+
+<QA q="Tercih, dil değiştirdikten sonra kayboldu. Neden ve onu ne düzeltti?">
+Dil bir root param'dır; bu yüzden onu değiştirmek yeni bir root layout mount eder ve React html elemanının niteliklerini layout'un prop'larına sıfırlar. Benim sınıfım onların arasında değildi. Bir effect çok erken, React'in sıfırlamasından önce çalıştı. html elemanı üzerindeki bir MutationObserver, kayıtlı değerler her kaybolduğunda onları geri koyar ve yalnızca DOM storage'dan farklı olduğunda yazar, bu yüzden döngüye giremez.
+</QA>
+
+<QA q="Testlerinin bulduğu ve kullanıcıların karşılaşacağı bir hatayı anlat.">
+iPhone'da bir sayfa yüklendikten hemen sonraki dokunuşlar bazen kayboluyordu. Nedeni: akarak gelen bir Suspense boundary bir view transition içinde ortaya çıkarılıyordu ve tarayıcılar bir geçiş sürerken girdiyi yok sayar. Bu, WebKit işinde kararsız bir test olarak ortaya çıktı. Bir yeniden deneme (retry) eklemedim; nedeni buldum ve geçiş boundary'sinde update değerini none yaptım, böylece yalnızca route değişimleri canlandırılıyor. Sonra bir ilk yüklemedeki view transition'ları sayan bir test ekledim.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="View Transition API" description="MDN: anlık görüntü ve yumuşak geçiş modeli ve CSS'in stillendirdiği sözde elemanlar (pseudo-elements)." href="https://developer.mozilla.org/en-US/docs/Web/API/View_Transition_API" />
+<LinkCard title="MutationObserver" description="MDN: bir elemanın niteliklerini izlemek." href="https://developer.mozilla.org/en-US/docs/Web/API/MutationObserver" />
+<LinkCard title="prefers-reduced-motion" description="MDN: geçişlerin uyduğu media query." href="https://developer.mozilla.org/en-US/docs/Web/CSS/@media/prefers-reduced-motion" />

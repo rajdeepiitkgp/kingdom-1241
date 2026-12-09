@@ -1,0 +1,152 @@
+---
+title: Browser tests
+description: Playwright driving a production build on three devices in far-apart time zones, with no keys, in-memory stores, no retries, and four flaky tests that were tracked to their cause.
+sidebar:
+  order: 5
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+<OneMinute>
+The browser suite uses Playwright to open the site in real browser engines and use it like a player: tap, type, read. It runs against a production build of the branch with every key blanked, so pages show the bundled starter content and Rally Sync and the ministry sign-ups keep their data in the server's memory. Nothing can reach production. Every test runs on a laptop, an Android phone and an iPhone, each in a different time zone. A console error fails a test. A failed test is never retried: a test that fails now and then gets its cause found.
+</OneMinute>
+
+## The setup
+
+```mermaid
+flowchart TB
+  subgraph runner["One machine, nothing leaves it"]
+    direction TB
+    PW["Playwright<br/>runs the test files in e2e/"]
+    subgraph dev["Three devices"]
+      direction TB
+      D1["Laptop · Chromium · Pago Pago, UTC−11"]
+      D2["Android 390 px · Chromium · Kiritimati, UTC+14"]
+      D3["iPhone 13 · WebKit · Seoul"]
+      D1 ~~~ D2 ~~~ D3
+    end
+    SRV["Production build on localhost:3100<br/>every key blank"]
+    MEM["Seed content +<br/>in-memory rooms and sign-ups"]
+    PW --> dev --> SRV --> MEM
+  end
+```
+
+**Playwright** is a tool that controls browsers from a script. Chromium is the engine of Chrome, WebKit the engine of Safari and of every browser on an iPhone. When this was written the suite had 61 tests, so 183 runs across the three devices.
+
+## Hermetic: a suite with no way out
+
+A test is **hermetic** when it depends on nothing outside itself: no shared database, no network service, no leftover state. `playwright.config.ts` sets more than a dozen environment variables to an empty text: the Supabase keys, the AI keys, the MightPulse key, the webhook secret. An empty value wins over a developer's local `.env.local`, so a run on a laptop is as offline as one in CI.
+
+The site already runs without keys: content loaders fall back to the bundled seed content. Three features need to *write*, and the KvK status pages read another site, so each of the four has a second store behind the same interface, picked by an environment variable:
+
+| Feature | Switch | What the memory store offers |
+| --- | --- | --- |
+| Rally Sync | `RALLY_SYNC_STORE=memory` | Any code starting `E2R`, `E2G` or `E2C` opens a fresh rally, garrison or counter-rally room. |
+| Joiner survey | `JOINER_STORE=memory` | The seed plan's survey is open with six demo players and four demo heroes. |
+| Ministry sign-ups | `MINISTRY_STORE=memory` | The next round is open with six demo players, and the training day is already past its deadline, so a roster shows. |
+| KvK status | `KVK_RECORD_STORE=memory` | A made-up record of KvKs with both kingdoms' numbers, so the status pages have something to show. |
+
+This is the **in-memory fake**: a real, working implementation that keeps its data in a `Map` instead of a database. The switches are ignored on Vercel, so the live site can't be pointed at a fake by accident.
+
+<Aside type="note" title="Tests in parallel, rooms apart">
+Tests run side by side. If two shared a Rally Sync room, one would move the other's hit time. So each test builds its own room code from its worker's number and a counter (`freshRoom`). Isolation is what lets the suite run in parallel without tests disturbing each other.
+</Aside>
+
+## Why three time zones
+
+The server draws a date in UTC. The browser then draws the page again in the visitor's zone and compares: this is hydration. If the code forgot `timeZone: "UTC"`, the two disagree whenever the zones are on different days, React reports error #418, and it only happens in production.
+
+Pago Pago and Kiritimati are 25 hours apart: at any moment at least one device is on a different calendar day from UTC. A forgotten time zone therefore fails every run, not only on unlucky evenings.
+
+## The helpers every test uses
+
+Tests import `test` and `expect` from `e2e/support/test.ts`, not from Playwright directly. That wrapper watches every page a test opens:
+
+```ts
+page.on("console", (message) => {
+  if (message.type() === "error" && !expected(message.text())) problems.push(`${page.url()}: ${message.text()}`);
+});
+page.on("pageerror", (error) => {
+  if (!expected(error.message)) problems.push(`${page.url()}: uncaught ${error.message}`);
+});
+```
+
+At the end of each test the list must be empty. A page that looks fine while an error scrolls past in the console fails.
+
+| Helper | What it does |
+| --- | --- |
+| `t(key)` | The interface text of a key, from the same seed file the page is built from. Rewording a button never breaks a test. |
+| `data-tour` markers | Tests find parts of a page by the markers the guided tours already use. |
+| `expectHealthyPage` | Right language and direction, exactly one page on screen, not the error page, nothing wider than the screen. |
+| `hydrated(locator)` | Waits until React has attached its handlers to an element, before tapping something that needs JavaScript. |
+| `otherDevice()` | Opens a second, separate browser with the same device settings: a second player. |
+
+## No retries
+
+Playwright can re-run a failed test and call it "flaky" if the second try passes. Here `retries` is `0`. A test that fails one run in twenty is saying that something fails one time in twenty, and often for players too. Four stories, each of which a retry would have buried:
+
+**1. The connection the server had already closed.**
+*Situation:* on the iPhone device, a form submit sometimes failed with "the network connection was lost".
+*Cause:* Node closes an idle connection after 5 seconds. WebKit reused a connection the server had just closed. Chromium retries such a request; WebKit retries a GET but never a POST.
+*Fix:* the test server keeps idle connections for two minutes (`--keepAliveTimeout`). The live site was never affected: Vercel's edge holds the browser's connections itself.
+*Lesson:* the fault was in the test setup, and knowing that for certain is worth as much as a fix.
+
+**2. The hint that moved the page.**
+*Situation:* two Rally Sync tests failed now and then on WebKit: a tap landed on the wrong control.
+*Cause:* a "Tap anywhere to allow sound" line sat in the status card and left 100 ms after the first tap. Everything below it shifted up, under a quick second tap.
+*Fix:* the hint became a floating toast that takes no space. A new spec, RS-20, measures that the first tap moves nothing.
+*Lesson:* this was a real bug. A leader tapping twice quickly on battle day would have hit it.
+
+**3. The reveal that swallowed taps.**
+*Situation:* the "?" tapped right after the prep page appeared did nothing, twice on the iPhone job.
+*Cause:* content that streams in was revealed inside a 200 ms view transition, and a browser drops every tap while one runs.
+*Fix:* the page template's boundary got `update="none"`, so only route changes crossfade. TOUR-02 now counts the view transitions of a first load and expects zero. [Preferences and transitions](/kingdom-1241/en/one-request/preferences-and-transitions/) tells it in full.
+*Lesson:* again real, and in every browser.
+
+**4. The slow machine.**
+*Situation:* tests that walk many pages ran out of time on the macOS runner.
+*Cause:* that machine needs three to five times longer than the Linux one for the same pages, and its speed varies by half between runs.
+*Fix:* such sweeps are marked `test.slow()`, which triples the 45-second budget, with a comment saying why.
+*Lesson:* a longer budget for a test that honestly does more work is not a retry. The test still has to pass first time.
+
+Two of four were bugs in the site. That is the argument for the rule.
+
+## Where to look in the code
+
+- <CodeLink path="playwright.config.ts" />: the blanked keys, the three devices, `retries: 0`, the keep-alive comment.
+- <CodeLink path="e2e/support/test.ts" />: the console watcher and `otherDevice`.
+- <CodeLink path="e2e/support/site.ts" />: `t`, `expectHealthyPage`, `hydrated`, `unlock`.
+- <CodeLink path="e2e/pages.spec.ts" />: every public page in every language, a short spec file to read first.
+- <CodeLink path="e2e/rally-sync.spec.ts" />: two-device tests, `freshRoom`, and RS-20.
+- <CodeLink path="src/lib/rally-sync/memory-store.ts" />: Rally Sync without a database.
+- <CodeLink path="src/lib/ministry/memory-store.ts" />: the ministry sign-ups without a database.
+- <CodeLink path="src/lib/secure-cookies.ts" />: why the test server's cookies drop the Secure flag, and why Vercel never does.
+- <CodeLink path=".github/workflows/ci.yml" />: the Linux job and the macOS job for the iPhone.
+
+<TryIt>
+1. Run `npx playwright test --list` from the repository root. It only lists the tests, it runs nothing. Find one test and see it three times, once per device.
+2. Open <CodeLink path="playwright.config.ts" /> and read `OFFLINE_ENV`. One secret is given a value instead of being blanked. Which one, and what does the comment above it say about production?
+3. Open <CodeLink path="e2e/rally-sync.spec.ts" />, find `RS-20`, and explain why it measures the button's place on the page, not on the screen.
+</TryIt>
+
+## Interview questions
+
+<QA q="How do you keep end-to-end tests from touching production?">
+The suite is hermetic. It runs against a production build of the branch with every key set to empty, so there is no database or API to reach. Public pages fall back to bundled seed content, and the features that write (the live rooms, the joiner survey, the sign-ups) and the KvK record switch to an in-memory store behind the same interface. Those switches are ignored on the hosting platform, so the real site can never run on a fake. The same setup means the suite needs no secrets, which matters in a public repository.
+</QA>
+
+<QA q="What do you do about flaky tests?">
+I fix the cause and allow no retries. A retry turns a one-in-twenty failure into a green tick, and the failure is often real. Two examples: a hint line that disappeared after the first tap shifted the layout under a quick second tap, and streamed content was revealed inside a view transition, during which browsers drop taps. Both showed up as occasional failures on the iPhone job and both were bugs players could hit. A third turned out to be the test server closing idle connections after five seconds, which Safari's engine doesn't recover from on a POST. That one I fixed in the test setup, knowing why.
+</QA>
+
+<QA q="Why run the same tests on three devices?">
+Because the bugs differ. The laptop and the 390-pixel phones have different menus, so navigation is tested on both. WebKit behaves differently from Chromium in real ways: it refuses a Secure cookie on plain http, it doesn't retry a failed POST. And each device sits in a far-apart time zone, 25 hours between two of them, so a date rendered on the server in UTC and again in the browser disagrees on every run if I forgot to pin the zone, instead of only at certain hours.
+</QA>
+
+## Read more
+
+<LinkCard title="Playwright: best practices" description="Playwright docs: test isolation, user-facing locators, and why to avoid waiting on timeouts." href="https://playwright.dev/docs/best-practices" />

@@ -1,0 +1,169 @@
+---
+title: Guided tours
+description: "The question-mark button on every page. Tours written as data, markers in the HTML, steps that leave themselves out, a voice that only shows where the device has one, and the crash that set the rule."
+sidebar:
+  order: 17
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+<OneMinute>
+Every finished page has a "?" that walks through its parts: the page dims, one part is lit, a card explains it. A tour is not code, it is a list: each step names a marker (`data-tour="…"` on an element) and two interface strings. When the tour starts, steps whose marker isn't drawn on the page are left out, so one tour fits a watcher and a coordinator alike. Nothing opens by itself. A speaker on the card reads steps aloud with the browser's own speech, and shows only where the device has a voice for the language. The tour is wrapped in its own error boundary: if anything in it fails, the tour closes and the page stays.
+</OneMinute>
+
+## A tour is a list
+
+```ts
+// src/lib/tour/home.ts (trimmed)
+export const HOME_TOUR: Tour<UiKey> = {
+  id: "home",
+  version: 3,
+  steps: [
+    uiStep("site-nav", "site.nav"),
+    uiStep("home-clock", "home.clock"),
+    uiStep("home-gift-codes", "home.giftCodes", "home.giftCodes"),
+  ],
+};
+```
+
+`uiStep("home-clock", "home.clock")` means: light up the element marked `data-tour="home-clock"`, and show the strings `tour.home.clock.title` and `tour.home.clock.body` in the visitor's language. One hook, `useGuidedTour`, plays any such list. Adding a tour to a new page means writing a list and putting markers on elements, not writing overlay code again.
+
+This is **data-driven** design: behaviour lives in one place, and the things that vary are plain data that a test can read.
+
+## What happens on a tap
+
+```mermaid
+flowchart TB
+  Q["Tap on ?"] --> M["Remember: this device<br/>has seen this tour version"]
+  M --> F["For each step: is an element with<br/>its marker drawn on the page?"]
+  F -->|"some are"| O["Open with those steps"]
+  F -->|"none"| E["Open one card:<br/>nothing to walk through right now"]
+  O --> P["Scroll the element into view,<br/>dim the rest, follow it every frame"]
+  P --> N["Next / Back / Esc / tap outside"]
+```
+
+### Steps that leave themselves out
+
+The same room page looks different to a rally leader and to the coordinator; a locked page shows only a password card. Instead of one tour per case, there is one tour and a filter:
+
+```ts
+// src/components/tour/GuidedTour.tsx (trimmed)
+const find = (target: string) =>
+  [...document.querySelectorAll<HTMLElement>(`[data-tour="${target}"]`)]
+    .find((element) => element.getClientRects().length > 0) ?? null;
+```
+
+"Drawn" is the important word. `getClientRects()` is empty for an element that exists but is hidden, for example the desktop menu on a phone. The header's menu and the phone's bottom bar carry the same marker, and the tour lights whichever one this screen shows. If no step is left, a single card says so, because a "?" that does nothing looks broken.
+
+### Nothing opens by itself
+
+A player often arrives by a link shared seconds before a rally. A tour popping up over the countdown would be the worst welcome. So the tour only starts on a tap. For a first-time visitor the "?" is solid blue and a quiet "New here?" line sits beside it, until this device has opened or dismissed that tour. A page can also ask for quiet (no line, no solid button) while something urgent is on screen.
+
+What was seen is kept in `localStorage` as `{ "home": 3 }`: tour id and version. Raising a tour's `version` in the code brings the line back once, which is how new steps get noticed.
+
+## The words stay in step with the page
+
+A step that says "tap Edit" is wrong the day the button is renamed, and wrong in nine languages. Two small devices prevent that:
+
+- A step about a labelled element can take **that label's key** as its title (the third argument of `uiStep`). The title is then always the button's own text.
+- A step's body can contain `{{ui:sync.edit}}`. Before display, `fillUiLabels` replaces it with the dictionary entry for `sync.edit`, in the same language.
+
+So the German tour says "Tippe auf Bearbeiten" because the German button says "Bearbeiten", and neither can drift.
+
+## The test that keeps tours whole
+
+Leaving out steps silently has a cost: after a redesign a tour could shrink and nobody would notice. An architecture test closes that gap. It reads every source file, collects every marker, and fails when a step points at a marker that no longer exists anywhere. It also checks that every player-facing step has its text in all five hand-written languages. The other architecture tests are in [their own chapter](/kingdom-1241/en/testing/architecture-tests/).
+
+## Following a moving target
+
+The card and the highlight are placed by hand, not by React state. Once per step the page is scrolled so the element sits between the site header and the card. Then a `requestAnimationFrame` loop measures the element every frame and moves the highlight when it moved. A live room re-renders, a line above disappears, a translated page reflows: the highlight follows.
+
+The dimming is one CSS trick: the highlight box has a huge spread shadow (`0 0 0 200vmax` of 60 % black), so everything except the box is dark and no cut-out has to be computed.
+
+<Aside type="note" title="Why the card is rebuilt for every step">
+Browsers can translate a page by swapping its text for their own. If React then updated the old text in place, the visitor would keep seeing the translated first step. The card's content has `key={index}`, so each step gets fresh elements the translator sees as new.
+</Aside>
+
+## Read aloud, where the device can
+
+The speaker uses the **Web Speech API** (`speechSynthesis`): the browser reads text with voices installed on the device. No audio files, no service, no cost, and it works in every language the phone speaks.
+
+But which voices exist differs on every device. Checking before using is called **feature detection**, and here it has three levels:
+
+| Check | If it fails |
+| --- | --- |
+| Is `speechSynthesis` in `window`? | No speaker button |
+| Does `pickVoice` find a voice for the page's language? | No speaker button |
+| Does speaking throw? | Speech is cancelled; the tour goes on, silent |
+
+`pickVoice` scores each voice of the right language: the device's default voice first, then an exact match of the tag (`zh-TW` before `zh-CN`), then an ordinary voice before one of Apple's novelty voices. On a Mac the first Korean voice in the list is a character voice called Eddy; the test checks that Yuna is chosen.
+
+The text is prepared by `speechParts`: emoji are removed (a voice would read them out by name), and the body is split into sentences with `Intl.Segmenter`, because some voices stop part-way through a long passage. Reading is off until the visitor taps the speaker; that choice is remembered for every tour.
+
+## The Android crash
+
+Read-aloud once crashed tours on Android phones. Android Chrome labels its voices `en_US`, with an underscore. The standard form is `en-US`, and `Intl.Segmenter`, which splits the text into sentences, throws an error when given a tag it can't read. An uncaught error inside a React component replaces the whole page with the error page. So a helper, optional by nature, could take down the page under it.
+
+The fix came in layers, and the owner made it a standing rule: **every browser, or hidden, never the error page.**
+
+1. Speech runs on the tour's own language tag, not the voice's.
+2. Underscores are turned into hyphens before the tag reaches `Intl.Segmenter`, and the sentence splitter falls back to "the whole text as one piece" on any error.
+3. Every speech call is in a `try`.
+4. `TourBoundary`, an **error boundary** (a component that catches errors thrown by the components inside it), wraps the open tour. On any error it renders nothing and calls `close`.
+
+```ts
+// src/components/tour/GuidedTour.tsx (trimmed)
+class TourBoundary extends Component<{ onError: () => void; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch() { this.props.onError(); }
+  render() { return this.state.failed ? null : this.props.children; }
+}
+```
+
+The fourth layer is the one to remember. The first three fix the bug that was found. The boundary limits the damage of the next one.
+
+## Where to look in the code
+
+- <CodeLink path="src/lib/tour/tour.ts" />: the types, `uiStep`, `fillUiLabels`, seen-versions, and the scroll and card-side maths. Pure.
+- <CodeLink path="src/lib/tour/voice.ts" />: `pickVoice` and `speechParts`. Pure.
+- <CodeLink path="src/lib/tour/home.ts" />: a whole tour in one short file.
+- <CodeLink path="src/lib/tour/tools.ts" />: the Tools page's tour, three steps per calculator.
+- <CodeLink path="src/components/tour/GuidedTour.tsx" />: `useGuidedTour`, `TourBoundary`, the overlay.
+- <CodeLink path="src/components/tour/PageGuide.tsx" />: the "?" as public pages place it.
+- <CodeLink path="src/lib/admin/tours.ts" />: the admin pages' tours, in plain English.
+- <CodeLink path="tests/architecture/tour-targets.test.ts" />: the test that fails on a step without a marker.
+- <CodeLink path="tests/lib/tour/" />: tests of the pure parts, including Android's tags.
+
+<TryIt>
+1. Run `npx vitest run tests/lib/tour/ tests/architecture/tour-targets.test.ts --reporter=verbose`.
+2. In <CodeLink path="tests/lib/tour/voice.test.ts" />, find the test with `"de_DE"` and `"not a tag"`. That is the Android crash, kept as a test.
+3. Search the code for `data-tour="home-clock"`. Then rename it in your editor (don't save) and ask yourself which test would fail, and what its message would say.
+</TryIt>
+
+## Interview questions
+
+<QA q="How did you build onboarding that works on every page without duplicating code?">
+Tours are data. A tour is an id, a version and a list of steps; a step is a marker name and two translation keys. Pages put `data-tour` attributes on their elements, and one hook plays any tour: it filters out the steps whose element isn't drawn right now, dims the page around the current element and shows a card. Because a tour is plain data, a test can check that every step still has a marker in the source and a text in every language. A new page costs a list and a few attributes.
+</QA>
+
+<QA q="What is feature detection, and can you give an example from your project?">
+Checking whether the browser can do something before offering it, instead of guessing from the browser's name. My tours can be read aloud with the Web Speech API. The speaker button renders only if `speechSynthesis` exists and the device has a voice for the page's language; on a phone without a Korean voice, the Korean page has no speaker. And detection isn't enough on its own: the call can still fail, so it is wrapped in a try/catch and the feature goes quiet instead of breaking the page.
+</QA>
+
+<QA q="Tell me about a production bug and what you changed afterwards.">
+The read-aloud feature crashed pages on Android. Android Chrome reports voice languages as `en_US` with an underscore, and `Intl.Segmenter` throws on that. The error was uncaught inside a React component, so the whole page turned into the error screen. I fixed the cause by normalising tags and using the page's own tag, but the lesson was about blast radius: an optional helper must not be able to take down the page. So the tour now sits inside its own error boundary that closes it on any error, and the project has a rule that anything beyond plain HTML is detected, guarded and tested in both Chromium and WebKit.
+</QA>
+
+<QA q="What is an error boundary?">
+A React component that catches errors thrown while rendering its children and shows something else instead. Without one, an error unmounts the whole tree up to the nearest boundary, which in Next.js is the route's error page. It is still written as a class, with `getDerivedStateFromError`. I use a small one around the tour overlay: its fallback is nothing at all, and it tells the parent to close the tour, so the page underneath is untouched.
+</QA>
+
+## Read more
+
+<LinkCard title="Using the Web Speech API" description="MDN. Read the “Speech synthesis” half: voices, utterances and the voiceschanged event." href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Speech_API/Using_the_Web_Speech_API" />
+<LinkCard title="Catching rendering errors with an error boundary" description="React docs, in the Component reference: the two methods TourBoundary uses." href="https://react.dev/reference/react/Component#catching-rendering-errors-with-an-error-boundary" />

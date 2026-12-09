@@ -1,0 +1,151 @@
+---
+title: Bakanlık randevu çizelgesi
+description: Moderatörlerin taslağı ve oyuncuların yayınlanmış kopyası, elle taşımalar ve takaslar, boş yarım saatlere geç kayıtlar ve iki kişiyi tek bir slottan uzak tutan SQL fonksiyonları.
+sidebar:
+  order: 10
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: 0eb4bc7540df */}
+
+<OneMinute>
+Bir buff gününün son başvuru anından sonra randevu çizelgesi görünür: 48 yarım saat, her birinde bir oyuncu ya da boş. Randevu çizelgesi iki kez vardır. Moderatörler randevu tablosu üzerinde, yani taslakları üzerinde çalışır; oyuncular ise yalnızca bir moderatör Publish'e bastığında değişen yayınlanmış bir kopyayı görür. Randevusu olmayan bir oyuncu son başvuru anından sonra da boş bir yarım saati alabilir ve bu tek yazma iki kopyaya birden gider. Yedi SQL fonksiyonu gün başına tek bir kilit altında transaction olarak çalışır ve tablodaki iki unique constraint, tek bir slotta iki oyuncuya karşı son savunma hattıdır. Site oyunda kimseyi atamaz: bu bir listedir, atamayı bir moderatör yapar.
+</OneMinute>
+
+## Bir günün yaşamı
+
+```mermaid
+stateDiagram-v2
+  [*] --> Open: moderatörler turu açar
+  Open --> Published: son an geçer, ilk okuma atamayı yapar
+  Published --> Draft: moderatör taşır, ekler, yeniden atar
+  Draft --> Published: Publish
+  Draft --> Published: Discard the draft
+  Published --> Published: geç bir oyuncu boş saat alır
+  Draft --> Draft: geç bir oyuncu boş saat alır
+```
+
+## Taslak ve yayınlanmış
+
+Başta oyuncular bir moderatörün yaptığı her değişikliği anında, ok dokunuşu ok dokunuşu görüyordu. Site sahibi bir taslak istedi. Migration 0028'den beri iki biçim var:
+
+| | Çalışma çizelgesi (taslak) | Yayınlanmış kopya |
+| --- | --- | --- |
+| Nerede | `ministry_appointments` tablosu, dolu yarım saat başına bir satır | `ministry_rosters.published` sütunu, gün başına bir JSON listesi |
+| Kim görür | Moderatörler, yönetim sayfasında | Oyuncular |
+| Ne değiştirir | Atama, her elle taşıma, geç oyuncular | Son başvuru anındaki çalıştırma, Publish, geç oyuncular |
+
+Yayınlanmış kopya bir **snapshot**'tır (anlık görüntü): tek bir anda alınmış tam bir kopya. Oyuncu tarafındaki her okuma `publishedRoster` üzerinden geçer, bu yüzden hiçbir sayfa taslağı yanlışlıkla gösteremez. Yönetim sayfası ikisini saf `draftChanges` ile karşılaştırır ve farklı olan yarım saatleri işaretler. Discard, snapshot'ı taslağın üzerine geri kopyalar, günün listesinde hâlâ olan oyuncular için (`onDayList`): yayından beri çıkarılan, kenara ayrılan ya da artık o günde olmayan bir oyuncu randevusunu geri almaz, çünkü bir sonraki atama onlarsız planlar ve onunla çakışırdı. Bir yayından sonra çıkarılan bir oyuncu da bir sonraki Publish'e kadar snapshot'ta kalır; böylece karşılaştırma o yarım saati değişmiş sayar ve sayfa bir Publish ister. Son başvuru anındaki çalıştırma kendini ikinci bir çağrıyla yayınlar; gün o zamana kadar atanmış olarak işaretlendiği ve onun için hiçbir şey geri gelmeyeceği için bu çağrı üç kereye kadar denenir (`publishRun`).
+
+## Moderatörler ne yapabilir
+
+- **Bir satırdaki ▲ ▼**, bir oyuncuyu yarım saat erkene ya da geçe taşır (`shiftMinistryEntry`). Başkasının tuttuğu bir saate taşınırsa ikisi yer değiştirir. Sürükle-bırak yerine oklar seçildi, çünkü telefonda da aynı çalışırlar ve kütüphane gerektirmezler.
+- **Move a player by hand** [bir oyuncuyu elle taşı], günün listesindeki herkesi herhangi bir boş yarım saate koyar, seçtiği saatlerin dışına da (`placeMinistryEntry`). Açılır listesi önce oyuncunun kendi saatlerini, en çok istenenden başlayarak, her birini tercih numarası ve kimin tuttuğuyla listeler; böylece elle bir taşıma da oyuncunun sırasına uyabilir.
+- **Assign this day again** [bu günü yeniden ata] eşlemeyi sabit yerleştirmelerin etrafında yeniden çalıştırır; **Start this day from scratch** [bu güne sıfırdan başla] onları da unutur.
+- **Günün atamasından sonra eklenen ya da değiştirilen bir kayıt**, kendi saatleri arasında en çok istediği boş saati hemen alır (`placeAfterwards`). Bu yerleştirme elle yapılmış olarak saklanır, böylece sonraki bir *Assign this day again* onu korur: moderatör de oyuncu da o saati gördü ve bir yeniden çalıştırma onu sessizce geri almamalı. Aralık 2026'ya kadar `auto` olarak saklanıyordu ve bir yeniden çalıştırma oyuncuyu taşıyabiliyordu.
+- **Copy for game chat** [oyun sohbeti için kopyala], günü saat ve isim satırları olarak verir (`rosterChat`).
+
+İlk üçünün her biri bir denetim kaydı yazar ve yalnızca taslağı değiştirir. Kopyalama hiçbir şeyi değiştirmez.
+
+## Geç kayıtlar
+
+Son başvuru anını geçmiş bir gün, bir yarım saat boş olduğu sürece, o gün randevusu olmayan oyuncular için formdaki kartını korur. Bunu güvenli tutan kural: **geç bir oyuncu asla bir taslağa dokunmaz**. `lateSlots` yalnızca yayınlanmış kopyada **ve** taslakta boş olan ve başlamamış yarım saatleri sunar. Taslağın doldurduğu bir saat sunulmaz; taslağın boşalttığı bir saat Publish'ini bekler.
+
+Oyuncu alabileceği boş yarım saatlere dokunur ve dokunduğu sırayla, bunlardan hâlâ boş olan ilkini alır. Bir oyuncu geç bir randevuyu geri veremediği için (bunu bir moderatör yapar), kaydetme önce bir pop-up `<dialog>` içinde sorar.
+
+## İki oyuncu, bir slot
+
+Bir **race condition** (yarış durumu), yalnızca iki şey neredeyse aynı anda olduğunda ortaya çıkan bir hatadır. Burada: iki geç oyuncu sayfayı 14:00'te yükler, ikisi de 14:30'u boş görür, ikisi de aynı saniyede kaydet'e basar. Uygulama kodunda kontrol edilseydi, iki istek de "boş" okur ve ikisi de yazardı.
+
+Bu yüzden kontrol ve yazma tek bir SQL fonksiyonunda, `ministry_take_late` içinde yaşar; bu fonksiyon bir **transaction** olarak çalışır (ya hep ya hiç) ve bir kilit alarak başlar:
+
+```sql
+perform pg_advisory_xact_lock(hashtext('ministry_assign:' || p_round::text || ':' || p_day::text));
+...
+if exists (select 1 from public.ministry_appointments where round = p_round and day = p_day and slot = p_slot)
+   or exists (select 1 from jsonb_array_elements(v_published) as entry where (entry ->> 'slot')::integer = p_slot) then
+  return 'taken';
+end if;
+```
+
+İlk istek kilidi tutar, kontrol eder, satırı ve yayınlanmış kopyayı yazar ve commit eder. İkincisi kilitte bekler, sonra slotu tutulmuş bulur ve `taken` alır. Site ardından oyuncunun saatleri içindeki bir sonraki boş yarım saati dener; hiçbiri kalmamışsa kayıt randevusuz saklanır ve seçici güncel teklifi gösterir.
+
+| Fonksiyon | Tek transaction'da ne yapar | Neyi önler |
+| --- | --- | --- |
+| `ministry_assign` | Günün `auto` satırlarını değiştirir ve günü atanmış olarak işaretler | Yarı yazılmış bir randevu çizelgesi; son başvuru anı çalıştırmasının iki kez olması |
+| `ministry_take_late` | İki kopyayı da kontrol eder, randevuyu ekler, onu yayınlanmış kopyaya ekler | Tek slotta iki oyuncu; bir kopyada eksik olan geç bir oyuncu; bir oyuncuya ikinci bir randevu |
+| `ministry_publish` | Yayınlanmış kopyayı randevulardan yeniden kurar | "Taslağı oku" ile "kopyayı yaz" arasında gelen geç bir oyuncunun dışarıda kalması |
+| `ministry_swap` | Bir oyuncuyu çıkarır, diğerini kaydırır, ilkini boşalan yarım saate geri koyar | Bir takas yarıda durduğunda randevusuz kalan bir oyuncu |
+| `ministry_restore` | Discard the draft: günü boşaltır ve günün listesinde hâlâ olan oyuncular için yayınlanmış kopyayı geri koyar | "Kopyayı oku" ile "geri yaz" arasında gelen geç bir oyuncunun kopyada olup taslakta olmaması, böylece bir sonraki Publish'in saati elinden alması |
+| `ministry_assign_fresh` | Sıfırdan başla: bütün günü boşaltır ve yeni çalıştırmanın yerlerini yazar | İki çağrının ikincisi başarısız olduğunda boş bir gün; çalıştırmanın hiç görmediği geç bir oyuncunun silinmesi (planladığı randevu sayısını karşılaştırır ve "press again" [yeniden bas] cevabı verir) |
+| `ministry_clear_roster` | Geri alınmış bir son başvuru anı: günün randevularını ve işaretini kaldırır | Yeniden kayıt alan bir günde geride kalmış geç bir oyuncu randevusu |
+
+Yedisi de bir tur ve gün için aynı kilidi alır, böylece bir çalıştırma, bir yayın, geç bir oyuncu, bir takas, bir discard ve temizlenen bir gün asla iç içe geçmez. Son üçü migration 0036 ile geldi; bir fonksiyon eksikken (migration'ından önde koşan bir deploy), store daha önce yaptığı ayrı çağrılara geri döner.
+
+## Son savunma hattı
+
+Her yazma bu fonksiyonlardan geçmez. Bir moderatörün oku düz tablo yazmalarıdır. Bu yüzden tablonun kendisi her zaman geçerli olması gereken iki kuralı taşır:
+
+```sql
+constraint ministry_appointments_one_per_slot unique (round, day, slot),
+constraint ministry_appointments_one_per_player unique (round, day, signup_id)
+```
+
+Bir **unique constraint**, kim yazarsa yazsın ve kod oraya nasıl gelirse gelsin, veritabanının aynı değerlere sahip ikinci bir satırı reddetmesini sağlar. Store bu reddi (Postgres hatası `23505`) `slotTaken` olarak okur ve sayfa "someone took that time a moment ago" [biri o saati az önce aldı] der.
+
+Constraint takasın biçimini bile belirler. İki satır slotlarını yerinde değiş tokuş edemez, çünkü bir anlığına ikisi de aynı slotu tutardı. Bu yüzden ikinci oyuncu dışarı çıkar, ilki kayar ve ikincisi ilkinin yarım saatine geri gelir.
+
+Bunlar üç ifadedir ve birbirlerinden ayrılmamaları gerekir: sonuncusu tek başına başarısız olsaydı ikinci oyuncu randevusuz kalırdı. Bu yüzden diğerleri gibi tek bir SQL fonksiyonunda, `ministry_swap` içinde yaşarlar: ya iki oyuncu da taşındı ya da hiçbir şey değişmedi.
+
+<Aside type="note" title="Bu nasıl bulundu">
+Aralık 2026'ya kadar takas, server'dan üç ayrı çağrıydı. Bu bölümü yazmak, son çağrı başarısız olduğunda tam olarak ne olduğunu söylemek demekti ve dürüst cevap "bir moderatör oyuncuyu elle yeniden yerleştirir"di. O cümle hata raporuydu. Fonksiyon eksikken (bir deploy, migration'ından bir an önde koşar), store hâlâ üç çağrıya geri döner.
+</Aside>
+
+## Site neden kimseyi atamaz
+
+Oyunun sitenin çağırabileceği bir arayüzü yok. Randevu çizelgesindeki bir randevu, bir moderatörün o oyuncuyu oyunda o saatte atayacağına dair bir sözdür. Otomatik çalıştırma ve elle taşımalar için moderatörler zaten listeye bakar. Geç bir kayıt ise kimse bakmıyorken olur, bu yüzden üç şey gelir: oyuncunun kartı ona oyunda bir moderatöre mesaj atmasını söyler, yönetim tablosu satırı "took a free time" [boş bir saat aldı] diye işaretler ve konseyin Discord kanalı buff günü ve yarım saatle bir satır alır (`notifyCouncil` üzerinden `lateNotice`).
+
+Oyuncular Governor ID'leri de asla almaz. Randevu çizelgesi yalnızca isim taşır; "find me" [beni bul] server'a bir ID gönderir, server da o oyuncunun randevularıyla cevap verir; adres başına saatte en fazla 30 sorgu.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="src/lib/ministry/roster.ts" />: `rosterFor`, `rosterDays`, `lateOffer`.
+- <CodeLink path="src/lib/ministry/assign.ts" />: `draftChanges`, `lateSlots`, `lateCandidates`, `placementProblem`, `rosterChat`.
+- <CodeLink path="src/lib/ministry/store.ts" />: veritabanı çağrıları; `takeLate`, `publish` ve `swap`'ı oku.
+- <CodeLink path="src/lib/ministry/store-types.ts" />: `MinistryStore` arayüzü ve `publishedRoster`.
+- <CodeLink path="src/lib/admin/ministry-actions.ts" />: moderatörlerin Server Action'ları.
+- <CodeLink path="supabase/migrations/0028_ministry_roster_publish.sql" />: yayınlanmış kopya.
+- <CodeLink path="supabase/migrations/0029_ministry_late_signups.sql" />: `ministry_take_late` ve `ministry_publish`.
+- <CodeLink path="supabase/migrations/0031_ministry_swap.sql" />: `ministry_swap`.
+- <CodeLink path="supabase/migrations/0036_ministry_roster_lock.sql" />: `ministry_restore`, `ministry_assign_fresh` ve `ministry_clear_roster`.
+- <CodeLink path="src/components/ministry/MinistryRoster.tsx" />: oyuncuların tablosu.
+
+<TryIt>
+1. `npx vitest run tests/lib/ministry/assign.test.ts -t "late sign-ups" --reporter=verbose` komutunu çalıştır.
+2. <CodeLink path="tests/lib/ministry/assign.test.ts" /> içinde o bloğun `published` ve `working` listelerini oku. Beklenen sonuca bakmadan önce geç bir oyuncuya sunulacak ilk dört yarım saati listele.
+3. <CodeLink path="supabase/migrations/0029_ministry_late_signups.sql" /> dosyasını aç ve `ministry_take_late`'in dört olası cevabını bul. Sonra <CodeLink path="src/lib/ministry/store.ts" /> içinde her birinin sitenin kullandığı bir kelimeye nerede dönüştüğünü bul.
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="İki kullanıcı aynı anda son boş slotu almaya çalışıyor. Ne olur?">
+İki istek de kontrolü ve yazmayı tek bir transaction'da yapan bir SQL fonksiyonunu çağırır. Fonksiyon önce tur ve güne göre anahtarlanmış bir advisory lock alır, böylece ikisi art arda çalışır. İlki satırını ekler; ikincisi ardından slotu tutulmuş görür ve 'taken' alır, benim kodum da ona seçtiği saatler arasındaki bir sonraki boş yarım saati sunar. Bunun arkasında tablonun tur, gün ve slot üzerinde bir unique constraint'i var; böylece fonksiyonu atlayan bir yazma bile tek bir slota iki oyuncu koyamaz.
+</QA>
+
+<QA q="Neden her satırda bir taslak bayrağı yerine yayınlanmış bir kopya tutuyorsun?">
+Moderatörler memnun kalana kadar birçok satırı yeniden düzenler ve oyuncular ya eski randevu çizelgesini ya da yenisini görmeli, asla bir karışımı değil. Gün başına bir snapshot bunu verir: Publish onu tek bir ifadeyle değiştirir, Discard onu geri kopyalar. Satır başına bir bayrakla taslak için zaten ikinci bir satır setine ihtiyacım olurdu ve oyuncu tarafındaki her sorgu doğru filtreye ihtiyaç duyardı. Şimdi oyuncu sayfaları tek bir fonksiyon, `publishedRoster` üzerinden okur ve onu yanlış yapamaz.
+</QA>
+
+<QA q="Mantığı ne zaman uygulama kodu yerine bir veritabanı fonksiyonuna koyarsın?">
+Bir kontrol ve bir yazma birbirinden ayrılmaması gerektiğinde. Server'ım ifade başına bir ağ çağrısı yapar ve iki çağrı arasına başka istekler sızabilir. Bir Postgres fonksiyonunun içinde ifadeler tek bir transaction'ı ve tek bir kilidi paylaşır. Karar vermeyi saf ve birim testli olduğu TypeScript'te tutarım ve veritabanına yalnızca son, ya hep ya hiç yazmayı bırakırım. Randevu çizelgesi için böyle yedi fonksiyonum ve buff günlerini taşımak için bir tane var.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="Constraints" description="PostgreSQL belgeleri, “Unique Constraints” kısmı: kim yazarsa yazsın veritabanının uyguladığı kurallar." href="https://www.postgresql.org/docs/current/ddl-constraints.html" />
+<LinkCard title="The dialog element" description="MDN: geç kaydın onayı için kullanılan yerleşik pop-up." href="https://developer.mozilla.org/en-US/docs/Web/HTML/Element/dialog" />

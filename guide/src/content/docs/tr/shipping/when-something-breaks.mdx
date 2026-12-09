@@ -1,0 +1,134 @@
+---
+title: Bir şey bozulduğunda
+description: Bir oyuncunun ekran görüntüsünün arkasındaki log satırını bulmak, bir deployment geri gitmek ve durum, neden, çözüm ve ders olarak anlatılan dört gerçek olay.
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: b52f71871a39 */}
+
+<OneMinute>
+Bir şey ters gitmeden önce üç şey hazırdır. Her server log satırı bir request id taşıyan tek bir JSON nesnesidir ve aynı id tarayıcıya geri döner, böylece bir bildirim kendi log satırıyla eşleştirilebilir. Hata sayfası, server log'unun da tuttuğu kısa bir referans kodu gösterir. Ve bir önceki production build'i her zaman saklanır, yani geri gitmek yeniden build gerektirmez. Bu bölümün geri kalanı, deponun kaydettiği dört olaydır: eski stillerle yeşil bir deploy, yalnızca deploy günlerinde başarısız olan bir kontrol, iki saniye kaybeden bir geri sayım ve testlerde form gönderimlerini düşüren bir tarayıcı.
+</OneMinute>
+
+## Önce nereye bakmalı
+
+```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 200}}}%%
+flowchart LR
+  A["Oyuncu hata sayfasının<br/>ekran görüntüsünü yollar"] --> A1["Sayfadaki referans kodu<br/>= server log'undaki digest"]
+  B["Action ya da API çağrısı hata verdi"] --> B1["x-request-id header'ı<br/>= her log satırında reqId"]
+  C["Bir workflow kırmızı oldu"] --> C1["Çalıştırmanın log'u ve özeti,<br/>test-reports artifact'i"]
+  D["Canlıdaki deploy hatalı"] --> D1["Saklanan build'e geri dön,<br/>sonra incele"]
+  E["Veritabanı işi merge'den<br/>sonra başarısız oldu"] --> E1["Site hâlâ eski şemada<br/>çalışır: yeni migration'la<br/>ileriye düzelt"]
+```
+
+## Bütün istek boyunca tek bir id
+
+Production'da logger her olay için bir JSON satırı yazar: `time`, `level`, `scope` (kodun hangi kısmı, örneğin `translate` ya da `kvk`), `msg` ve diğer alanlar. Buna **structured logging** (yapılandırılmış log) denir: Vercel'in log görüntüleyicisi serbest metin aramak yerine bir alana göre filtreleyebilir.
+
+En kullanışlı alan `reqId`'dir, bir **correlation id** (ilişkilendirme kimliği). Proxy her isteğe bir tane verir (varsa Vercel'in kendi `x-vercel-id`'si, yoksa sekiz rastgele karakter), route handler'lar ve Server Action'lar onunla log yazar ve yanıt onu `x-request-id` header'ı olarak geri taşır. API route'ları onu JSON cevaplarına da koyar. O id için tek bir arama, o isteğin yaptığı her şeyi sırayla gösterir. Logger'ın nasıl kurulduğunu [log ve hatalar](/kingdom-1241/tr/one-request/logging-and-errors/) bölümü gösterir.
+
+Bir sayfa render edilemediğinde hata sayfası bir "Reference" kodu yazar. Bu, hatanın `digest`'idir: Next.js'in server log'una da yazdığı kısa bir parmak izi. Sayfa, oyuncudan bunu kendi dilinde, Discord'da bir yöneticiye iletmesini ister.
+
+<Aside type="note" title="Log'ların asla tutmadıkları">
+Id'ler, tablo adları, sayılar ve süreler: evet. Şifreler, cookie'ler, isimler, cevaplar ve satır içerikleri: hayır. Production'da logger bir veritabanı hatasının `details` ve `hint` alanlarını da atar, çünkü bunlar bir satırın değerlerini tekrarlayabilir. Okunması güvenli bir log, aceleyle açabileceğin bir log'dur.
+</Aside>
+
+Daha derin bir bakış için Vercel'in ayarlarındaki `LOG_LEVEL=debug` (ve bir redeploy), çeviri pipeline'ının parti başına ayrıntısını ekler. Sonrasında eski haline getir.
+
+## Geri gitmek
+
+Bir deployment build edildiği gibi kalır. "Deploy etmek", production adresini yeni bir deployment'a yönlendirmek demektir, yani geri gitmek onu eski birine yönlendirmektir. SETUP.md düğmenin adını verir: Vercel panelinde Deployments altında Instant Rollback. Hiçbir şey yeniden build edilmez.
+
+Bu ancak eski deployment hâlâ duruyorsa işe yarar. Bu yüzden eski build'lerin temizliği her zaman iki production deployment'ı saklar (`KEEP_PRODUCTION = 2`: canlı olan ve ondan önceki) ve "en yenisi" diye varsaymak yerine Vercel'e production adresinin hangi deployment'ı sunduğunu sorar. Bir rollback'ten sonra canlı build daha eski biridir ve o da korunur. Bir önceki sürümü mevcut olanın yanında hazır tutmak, **blue-green deployment** fikrinin ta kendisidir.
+
+Rollback kodu taşır, veritabanını değil. Migration'ların yalnızca eklemesinin bir nedeni daha budur: önceki build bugünün tablolarıyla hâlâ çalışabilmelidir.
+
+## Dört olay
+
+### 1. Dünün stilleriyle yeşil bir deploy
+
+- **Durum.** 6 Kasım 2026'da bir production deploy'u doğru commit'i build etti, yeşil oldu ve bir önceki build'in stil dosyasını sundu.
+- **Neden.** Vercel son build'in cache klasörünü geri yüklemişti ve Turbopack'in dosya sistemi önbelleği, değişmiş bir `globals.css` için derlenmiş bir stil dosyasını yeniden kullandı.
+- **Çözüm.** `next.config.ts` içinde `turbopackFileSystemCacheForBuild: false`. Artık her build sıfırdan derler ve biraz daha uzun sürer.
+- **Ders.** Build önbelleği gizli bir girdidir: aynı commit farklı çıktı üretebilir. Bu kadar küçük bir site için, her zaman doğru olan yavaş bir build, genelde doğru olan hızlı bir build'den iyidir. Ve "yeşil", build'in bittiği demektir, doğru olduğu değil.
+
+### 2. Yalnızca deploy günlerinde başarısız olan kontrol
+
+- **Durum.** Canlı sitenin günlük salt okunur kontrolü her deploy'dan sonra kırmızıydı, hep aynı spec'te: bulunamadı (not-found) sayfası.
+- **Neden.** Kontrol, link prefetch'lerine kendisi boş bir cevapla yanıt verir, böylece kimsenin açmadığı sayfalara ISR yazması harcamaz. Ama Next.js, son deploy'dan beri render edilmemiş bir adresi, sonra kendi içeriğini çeken boş bir kabuk olarak sunar ve bunu bir link prefetch'iyle aynı header'larla yapar. Kontrolün stub'ı bu isteğe de cevap verdi, bu yüzden sayfa boş kaldı.
+- **Çözüm.** Sayfanın kendi adresinde bütün sayfa için gelen bir isteğin geçmesine izin verilir; başka adreslerin prefetch'lerine yine boş cevap verilir.
+- **Ders.** Testin kendi stub'ı, test edilen sistemin bir parçasıydı. İpucu kalıptaydı: deploy'ları takip eden bir hata, bir deploy'dan hemen sonra farklı olan bir şeyi işaret eder. Ayrıntılar [canlı kontrol](/kingdom-1241/tr/testing/the-live-check/) bölümünde.
+
+### 3. Atlantik'in üzerinde kaybolan iki saniye
+
+- **Durum.** Bir Rally Sync Re-sync'i, geri sayım görünmeden önce güvenlik payının yaklaşık iki saniyesini kaybediyordu.
+- **Neden.** Server kodu Vercel'in Washington'daki varsayılan bölgesinde çalışıyordu, veritabanı ise Frankfurt'ta. Tek bir sorgu 0,6 ila 0,7 saniye sürüyordu ve bir Re-sync art arda sekiz kadar çağrı yapar.
+- **Çözüm.** `vercel.json` içinde tek satır: `"regions": ["fra1"]`.
+- **Ders.** Gecikme, gidiş-dönüş sayısıyla çarpılır. Kodu hızlandırmadan önce nerede çalıştığını kontrol et.
+
+### 4. WebKit'te kaybolan form gönderimleri
+
+- **Durum.** iPhone profilindeki tarayıcı testleri bazen bir Server Action'ı "The network connection was lost" ile başarısız ediyordu.
+- **Neden.** Node, boştaki bir bağlantıyı varsayılan olarak 5 saniye sonra kapatır. WebKit, test sunucusunun bir an önce kapattığı bir bağlantıyı yeniden kullandı. Bu durumda bir GET'i tekrar dener, bir POST'u asla. Chromium ikisini de tekrar dener.
+- **Çözüm.** Test sunucusu boştaki bağlantıları iki dakika tutar. Yalnızca test sunucusu etkilenmişti: Vercel'de tarayıcının bağlantılarını edge tutar.
+- **Ders.** WebKit bir POST'u kendiliğinden yeniden göndermez. Bir POST'un idempotent olduğu garanti değildir: onu iki kez göndermek işi iki kez yapabilir. Ve projenin kuralı geçerli kaldı: kararsız bir testin nedenini düzelt, tekrar deneme ekleme. Bu türden daha fazla hikâye [tarayıcı testleri](/kingdom-1241/tr/testing/browser-tests/) bölümünde.
+
+## Kapalı ya da açık başarısız olmak
+
+Bir parça işini yapamadığında yine de *bir şey* yapmak zorundadır. Proje her durum için, hangi hatanın daha kötü olduğunu sorarak seçer.
+
+| Parça | Emin olmadığında | Neden |
+| --- | --- | --- |
+| Deployment temizliği | Hiçbir şey silmez (**kapalı**) | Silinmiş canlı bir build zamanında geri getirilemez |
+| Geçerli bir site sahibi olmayan production build'i | Build etmeyi reddeder (**kapalı**) | Eski site ayakta kalır; site sahibi olmayan bir site canlıya çıkmamalıdır |
+| Ignored build step | Build eder (**açık**) | Boşa giden bir build ucuzdur, bayat kod değil |
+| MightPulse çökmüşken Governor ID kontrolü | Oyuncunun bir isim yazmasına izin verir (**açık**) | Oyuncular başkasının kesintisi yüzünden engellenmemelidir |
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="src/lib/log.ts" />: `createLogger`, `requestId` ve `serializeError`.
+- <CodeLink path="src/proxy.ts" />: bir isteğin id'sini, yanıtın da header'ını aldığı yer.
+- <CodeLink path="src/app/[locale]/error.tsx" />: referans koduyla birlikte hata sayfası.
+- <CodeLink path="src/lib/vercel/prune.ts" />: `KEEP_PRODUCTION` ve saklama kuralları.
+- <CodeLink path="next.config.ts" />: 1. olay, ayarın üstünde bir yorum olarak.
+- <CodeLink path="e2e/live/smoke.spec.ts" />: 2. olay, `isLinkPrefetch`.
+- <CodeLink path="vercel.json" />: 3. olay, tek satır.
+- <CodeLink path="playwright.config.ts" />: 4. olay, `KEEP_ALIVE_MS`'in üstündeki yorum.
+- <CodeLink path="SETUP.md" />: sondaki "Logs" ve "Troubleshooting".
+
+<TryIt>
+1. `npx vitest run tests/lib/log.test.ts --reporter=verbose` çalıştır ve request id ile ilgili testi bul. Sonra <CodeLink path="src/lib/log.ts" /> dosyasını aç, `requestId`'yi ve `.replace(` olan satırı bul. Dışarıdan gelen bir id neden birkaç güvenli karaktere ve en fazla 64 karaktere indirgeniyor?
+2. Her olay bir commit bıraktı. `git log --oneline | grep -i "from scratch"` ve `git log --oneline | grep -i "frankfurt"` çalıştır, sonra bunlardan birini `git show` ile aç ve mesajı oku: önce neden, sonra çözüm olarak yazılmıştır.
+3. <CodeLink path="src/app/[locale]/error.tsx" /> dosyasını aç ve digest'in nerede çizildiğini bul. Neden `dir="ltr"` içine sarılmış?
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Bir kullanıcı bir hata bildiriyor. Ne olduğunu nasıl bulursun?">
+Hata sayfası bir referans kodu gösterir; bu, Next.js'in server log'una da yazdığı digest'tir, ben de onu ararım. Action'lar ve API çağrıları için her yanıt bir x-request-id header'ı taşır ve o isteğin her log satırında aynı id bir reqId alanında durur. Log'lar satır başına bir JSON nesnesidir, yani o alana göre filtreler ve isteği sırayla okurum. Id'leri, sayıları ve süreleri tutarlar ama kişisel veri tutmazlar, bu yüzden yardım isterken bir satırı paylaşabilirim.
+</QA>
+
+<QA q="Düzelttiğin bir production hatasını anlat.">
+Bir deploy yeşil oldu ama site bir önceki stil dosyasını gösterdi. Commit doğruydu. Neden build önbelleğiydi: barındırıcı bir önceki build'in cache klasörünü geri yüklemişti ve bundler, değişmiş bir dosya için derlenmiş bir stil dosyasını yeniden kullandı. Dosya sistemi build önbelleğini kapattım, böylece her build sıfırdan derlenir. Build'ler biraz daha yavaş ve yeşil bir deploy artık eski CSS ya da JavaScript yayınlayamaz. Bundan çıkardığım: önbellek build'in bir girdisidir ve geçen bir pipeline yalnızca pipeline'ın çalıştığını kanıtlar.
+</QA>
+
+<QA q="Kötü bir deploy'u nasıl geri alırsın?">
+Deployment'lar değişmezdir (immutable), yani bir rollback production adresini hiçbir şey yeniden build etmeden bir önceki build'e yönlendirir. Temizlik işim her zaman canlı build'i ve ondan öncekini saklar ve hangi build'in gerçekten canlı olduğuna bakar, böylece bir rollback'ten sonra da doğru kalır. Veritabanı geri alınmaz: migration'lar ekleyicidir, yani önceki kod mevcut şemada hâlâ çalışır ve kötü bir migration yenisiyle düzeltilir.
+</QA>
+
+<QA q="Fail open ve fail closed ne demek? Her birine bir örnek ver.">
+Bir bileşenin karar veremediğinde ne yaptığını anlatırlar. Fail closed reddetmek demektir: deployment temizliğim, hangi build'in canlı olduğunu anlayamazsa hiçbir şey silmez. Fail open izin vermek demektir: oyuncu ID'lerini doğrulayan dış servis çöktüğünde geri bildirim formu, oyuncuyu engellemek yerine ismini kendisinin yazmasına izin verir. Hangi hatanın o noktada daha pahalıya mal olduğunu sorarak seçerim.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="Instant Rollback" description="Vercel dokümanları: bir rollback'in neyi yeniden yönlendirdiği ve neye dokunmadığı." href="https://vercel.com/docs/instant-rollback" />
+<LinkCard title="Error handling" description="Next.js dokümanları: App Router'daki error boundary'ler ve bir server hatasının digest'i." href="https://nextjs.org/docs/app/getting-started/error-handling" />

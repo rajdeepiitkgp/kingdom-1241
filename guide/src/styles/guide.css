@@ -172,3 +172,8 @@ h1#_top {
   max-width: none !important;
   margin-inline: auto;
 }
+
+/* A link card whose title is one long name (Intl.NumberFormat.prototype.formatToParts()) wraps instead of pushing the page wider than a phone. */
+.sl-link-card .title {
+  overflow-wrap: anywhere;
+}

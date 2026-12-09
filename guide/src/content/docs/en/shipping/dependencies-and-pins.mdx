@@ -1,0 +1,139 @@
+---
+title: Dependencies and pins
+description: How other people's code gets into the project, how each kind is held at a known version, how updates arrive, and what the license allows to be copied in.
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+<OneMinute>
+The project runs other people's code in four places: npm packages, the actions inside the workflows, the Supabase command-line tool, and Node itself. Each is **pinned**, held at a version that cannot change without a commit in this repository. Packages are fixed by the lockfile, actions by a full commit hash, the Supabase tool by a version number, Node by `.nvmrc` and `engines`. Updates are not automatic: every Monday Dependabot proposes them as pull requests, CI tests each one, and the owner merges. The code itself is public to read but not open source, which also limits what may be copied into it.
+</OneMinute>
+
+## Updates arrive as pull requests
+
+```mermaid
+flowchart TB
+  D["Dependabot, every Monday"] --> G
+  subgraph G[" "]
+    direction TB
+    A["npm packages of the site<br/>runtime group · tooling group<br/>a major version alone"]
+    B["npm packages of the guide<br/>one group"]
+    C["Actions in the workflows<br/>one group, new commit hashes"]
+    A ~~~ B ~~~ C
+  end
+  G --> CI["CI runs on each pull request"]
+  CI --> O["The owner reads and merges"]
+  O --> L["The lockfile or the workflow<br/>changes in a commit"]
+```
+
+**Dependabot** is GitHub's bot for this. Its whole behaviour is one file, `.github/dependabot.yml`:
+
+- **Minor and patch releases come grouped.** One pull request for the packages the site runs on (`runtime`), one for the tools around it (`tooling`). Fewer pull requests means each one gets read.
+- **A major release comes alone.** A major version is allowed to break things, so it gets its own pull request to be read against the upgrade notes.
+- **Two majors are held back on purpose.** `@types/node` must match the Node version actually running, so it moves with Node. A TypeScript major waits until the lint tooling supports it.
+- **At most five open pull requests** for the site's packages, three for the guide's.
+
+## Why pin at all
+
+A dependency is code you did not write that runs with your access. Two things can go wrong when its version floats.
+
+The first is plain breakage: a new release changes behaviour and your build fails on a day you changed nothing. The second is a **supply-chain attack**: someone takes over a package or an action and publishes a harmful version. Whoever fetches "the latest" runs it, with whatever secrets are within reach.
+
+Pinning does not make a dependency trustworthy. It makes it *the same one as yesterday*, and it turns every change into a pull request someone can look at.
+
+## Four kinds, four pins
+
+| What | Pinned by | Where |
+| --- | --- | --- |
+| npm packages | The lockfile, installed with `npm ci` | `package-lock.json` |
+| GitHub actions | A full commit hash, version in a comment | each workflow file |
+| The Supabase CLI | An exact version number | `SUPABASE_CLI_VERSION` in two workflows |
+| Node | The major version | `.nvmrc` and `engines` in `package.json` |
+
+### Packages: the range and the lockfile
+
+`package.json` mostly lists ranges. `"marked": "^18.2.1"` means "18.2.1 or any later 18.x". The exact versions that were actually installed, for every package and every package *those* depend on, are recorded in `package-lock.json`.
+
+Every workflow installs with `npm ci`, which installs exactly what the lockfile says and fails if the two files disagree. So a range in `package.json` is only a statement of what Dependabot may propose. Nothing moves until the lockfile changes in a commit.
+
+Four packages have no range at all: `next`, `react`, `react-dom` and `eslint-config-next` are written as exact versions. The framework is the part where a small release is most likely to change behaviour, so even the proposal is explicit.
+
+### Actions: a tag can move, a hash cannot
+
+```yaml
+- uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+```
+
+The usual way to write this is `actions/checkout@v7`. But `v7` is a git tag, and a tag is a label its owner can move to a different commit at any time. A commit hash is computed from the content: different code, different hash. Pinning to the hash means the workflow runs the exact code that was reviewed.
+
+The cost is readability, so the version sits in a comment, and Dependabot updates both the hash and the comment together.
+
+### The Supabase tool and Node
+
+The Supabase CLI applies migrations to production. A release that changed how it does that should not arrive unannounced, so its version is a fixed number in `deploy-database.yml` and `maintenance.yml`, kept equal. Dependabot does not watch this one: SETUP.md tells the owner to bump it by hand after a local dry run.
+
+Node 24 is named twice because two systems read it. `.nvmrc` is read by the workflows (`node-version-file`), `engines.node` by Vercel. Tests that pass on one Node and run in production on another prove less than they seem to.
+
+## A pin inside a pin
+
+`package.json` ends with an `overrides` block that forces one indirect dependency, `minimatch`, from version 10 to 11. The git history says why: a security advisory for version 10, while the lint tooling that pulls it in still asked for 10. An override is a patch over someone else's dependency list. The commit message also says when to remove it: once those tools ship with version 11 themselves.
+
+<Aside type="tip" title="Limit what a dependency can reach">
+Pinning is one half. The other is in the workflows: secrets are given to single steps, never to `npm ci`, which runs every package's install script. A compromised package that runs during install finds nothing to steal. See [The seven workflows](/kingdom-1241/en/jobs/the-workflows/).
+</Aside>
+
+## The license: public is not open
+
+The repository is public so the code can be read. It is not open source. `LICENSE` says "all rights reserved": no copying, no reuse, no re-creation with AI tools, no training on it. `package.json` says the same in the one word npm understands, `UNLICENSED`, and `private: true` stops an accidental publish.
+
+That choice has a consequence for what may come **in**:
+
+- **Using a package from npm is fine.** It stays a separate work under its own license; the LICENSE file says so.
+- **Copying code into the repository is different.** Code under a "copyleft" license such as the GPL requires whatever includes it to be opened under the same terms. The project's rule is to never copy such code in, and never to add an open-source license.
+- **The game's material belongs to its publisher.** Hero portraits and item icons are used on a non-commercial fan site, and the LICENSE says they are not covered by its notice.
+
+Files with novel logic start with a one-line copyright notice. Rally Sync, the prep days, the translation pipeline and their tests carry it; standard parts such as forms behind a password do not.
+
+## Where to look in the code
+
+- <CodeLink path=".github/dependabot.yml" />: three blocks, one per kind of dependency.
+- <CodeLink path="package.json" />: the ranges, the four exact versions, `engines`, `overrides`, `license`.
+- <CodeLink path=".nvmrc" />: two characters.
+- <CodeLink path=".github/workflows/deploy-database.yml" />: `SUPABASE_CLI_VERSION` and the comment above it.
+- <CodeLink path="LICENSE" />: short enough to read in full.
+- <CodeLink path="src/lib/rally-sync/prune.ts" />: line 1, an example of the copyright notice.
+
+<TryIt>
+1. Open <CodeLink path="package.json" /> and find the four dependencies without a `^`. Then find `overrides`.
+2. Search the workflows for `uses:`. Every line should end in a 40-character hash and a version comment. Is there one that does not?
+3. Run `git log --oneline | grep "chore(deps)" | head` to see Dependabot's merged pull requests, named with the prefix its config sets.
+</TryIt>
+
+## Interview questions
+
+<QA q="How do you manage dependency updates?">
+Dependabot opens pull requests every Monday. Minor and patch releases are grouped, one pull request for runtime packages and one for tooling, so there are few enough to read. Major versions come separately. CI runs the full suite on each, including browser tests, and I merge when it is green. Nothing updates on its own: installs use the lockfile through npm ci, so a version only changes through a commit.
+</QA>
+
+<QA q="Why pin a GitHub action to a commit hash instead of a version tag?">
+A tag is a movable label. If an action's repository is compromised, the attacker can point v7 at new code and every workflow using that tag runs it on the next trigger, next to my secrets. A commit hash is derived from the content, so it cannot be repointed. I keep the readable version in a comment, and Dependabot proposes the new hash when a release is out.
+</QA>
+
+<QA q="What is the difference between package.json and the lockfile?">
+package.json says what I accept: a caret range like 18.2.1 or any later 18.x. The lockfile records what was actually installed, exactly, for every direct and indirect package. npm ci installs from the lockfile and refuses to run if the two disagree, so every machine that installs from it gets identical code.
+</QA>
+
+<QA q="Your repository is public. Can anyone use the code?">
+No. Public means readable. The license reserves all rights, and package.json is marked UNLICENSED and private. It also constrains me: I can depend on open-source packages, which stay under their own licenses, but I do not paste in code whose license would require opening mine, such as GPL code.
+</QA>
+
+## Read more
+
+<LinkCard title="Dependabot options reference" description="GitHub docs: every key used in dependabot.yml, including groups and ignore." href="https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference" />
+<LinkCard title="npm ci" description="npm docs: how a clean install differs from npm install, and why CI uses it." href="https://docs.npmjs.com/cli/commands/npm-ci" />

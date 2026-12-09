@@ -1,0 +1,137 @@
+---
+title: Önbelleğin süresini doldurmak
+description: Bir düzenleme eski kopyayı nasıl anında atar; tablo başına bir tag, iki çağıran için iki fonksiyon, iki özel route için yollar ve saate bağlı olarak süresi dolan metinler için bir iş.
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: 47a48bc8fba2 */}
+
+<OneMinute>
+Önbelleğe alınan her cevap tag'ler taşır ve bir tag'in süresini doldurmak, onu taşıyan her kopyayı atar. Bir moderatörün kaydı, Server Action'ının içinde `updateTag` çağırır, böylece gördüğü bir sonraki sayfa zaten tazedir. Dışarıdan gelen değişiklikler (bir çeviriden sonraki veritabanı webhook'u, senkronizasyonlar, `/api/revalidate`) bir route handler içinde `revalidateTag(tag, { expire: 0 })` çağırır. Saf tek bir fonksiyon her tabloyu kendi tag'ine eşler. Rehber ve ittifak sayfalarının süresi ayrıca yol (path) üzerinden de doldurulur. Belirli bir saatte süresi dolan metinlerin süresini saatlik hediye kodu çalıştırması doldurur.
+</OneMinute>
+
+## Kim neyin süresini doldurur
+
+```mermaid
+flowchart TB
+  subgraph WHO[" "]
+    direction TB
+    A["Moderatör formu kaydeder<br/>Server Action · updateTag"]
+    W["Veritabanı webhook'u<br/>POST /api/translate · revalidateTag, expire 0"]
+    J["Saatlik hediye kodu, ittifak sync<br/>revalidateTag, expire 0"]
+    M["Maintenance görevi revalidate<br/>POST /api/revalidate · revalidateTag, expire 0"]
+    A ~~~ W ~~~ J ~~~ M
+  end
+  WHO --> T["Tag, örneğin content:events"]
+  T --> P["O tag'li her önbellek cevabı gider.<br/>Sonraki ziyaret sayfayı yeniden kurar."]
+```
+
+## Tablo başına bir tag
+
+Loader'lar cevaplarını etiketler ([Önbellekte ne var](/kingdom-1241/tr/caching/what-is-cached/) bölümüne bak). Diğer yarısı, bir tablo değiştiğinde hangi etiketin süresinin doldurulacağını bilmektir. Bu, `cache-tags.ts` içindeki `cacheTagForTable`'dır, düz bir `switch`:
+
+| Değişen tablo | Süresi dolan tag |
+| --- | --- |
+| `events` | `content:events` |
+| `rule_topics`, `rules` | `content:rules` |
+| `guides`, `guide_sections` | `content:guides` |
+| `kvk_plans` ve ilişkili dokuz savaş sayfası tablosu | `content:kvk` |
+| `app_config` | `config:app_config` |
+| bilmediği bir tablo | yok; çağıran, her şey demek olan `content`'e geri düşer |
+
+Dosya saftır (server'a dokunan import yok), bu yüzden route'lar, action'lar ve testler hepsi onu kullanabilir. Bir birim testi, çevrilebilen her tablonun bir tag'i ve bir webhook trigger'ı olduğunu kontrol eder, böylece yeni bir tablo unutulamaz.
+
+## İki çağıran için iki fonksiyon
+
+Next.js bir tag'in süresini doldurmanın iki yolunu sunar ve site her birini uyduğu yerde kullanır.
+
+| | `updateTag(tag)` | `revalidateTag(tag, { expire: 0 })` |
+| --- | --- | --- |
+| İzin verilen yer | Yalnızca Server Action'lar | Server Action'lar ve route handler'lar |
+| Kullanan | Her admin kaydı | Webhook, senkronizasyonlar, `/api/revalidate` |
+| Etkisi | Kopya gider; bir sonraki istek taze veriyi bekler | Aynısı, `expire: 0` sayesinde |
+
+`updateTag`, **read-your-own-writes** (kendi yazdığını oku) için vardır: değişikliği yapan kişi onu tam bir sonraki ekranda görmelidir. Bir etkinliği kaydedip hâlâ eskisini gören bir moderatör yeniden kaydeder ya da bir hata bildirir.
+
+`revalidateTag`, yeniden oluşturma sürerken eski bir kopyanın daha ne kadar sunulabileceğini söyleyen ikinci bir argüman alır. Framework bloglar için uzun bir pencere önerir. Bu site `{ expire: 0 }` geçer: eski kopyayı asla sunma. Düzeltilmiş bir savaş saati, tek bir ziyaretçiye daha bile yanlış gösterilmemeli.
+
+```ts
+function eventsChanged(locale: string, path?: string) {
+  updateTag(CACHE_TAGS.events);
+  for (const route of routesForTag(CACHE_TAGS.events)) revalidatePath(route, "page");
+  revalidatePath(adminPath(locale, "/events"));
+  if (path) revalidatePath(adminPath(locale, path));
+}
+```
+
+<Aside type="note" title="Süreyi doldurmak yeniden oluşturmaz">
+Bir tag'in süresini doldurmak yalnızca kopyaları gitmiş olarak işaretler. Bir sayfa, biri onu bir sonraki kez istediğinde, istediği dilde yeniden oluşturulur. Kimsenin ziyaret etmediği sayfalar hiçbir şeye mal olmaz.
+</Aside>
+
+## Webhook yolu
+
+Bir düzenlemenin süresi bilerek iki kez doldurulur. Server Action tag'in süresini doldurur, böylece İngilizce metin hemen görünür. Sonra veritabanı trigger'ı `POST /api/translate`'i çağırır; route hemen cevap verir, arka planda çevirir ve diğer diller saklandığında aynı tag'in süresini yeniden doldurur.
+
+Route, çeviri yapmadığı durumlar da dahil her dalda tag'in süresini doldurur: silinen bir satır, çevrilebilen sütunu olmayan bir tablo, kapatılmış ya da duraklatılmış çeviri, metni değişmemiş bir satır. Böylece doğrudan veritabanının tablo editöründe yapılan bir düzenleme bile siteye ulaşır.
+
+Bir ayrıntı pahalı bir hatadan çıktı. Route eskiden tablonun tag'inin yanında her şeyin üzerindeki tag olan `content`'in de süresini dolduruyordu. Route'taki bir yorum bunun ne yaptığını kaydediyor: "rebuilt the whole site in every language per translated row" [çevrilen her satır için bütün siteyi her dilde yeniden oluşturdu]. Artık yalnızca tablonun tag'i gidiyor.
+
+## Yol üzerinden süresi dolan iki route
+
+Tag'ler veriyi kapsar. İki route ayrıca `revalidatePath`'e ihtiyaç duyar: rehber sayfaları ve ittifak sayfaları, ikisi de dinamik adresler (`/guides/[slug]`, `/alliances/[tag]`).
+
+Hikâye `routesForTag`'in üstündeki yorumda: bir tag'in süresi dolduktan sonra bir rehber sayfası ilk ziyarette önceki render'ını göstermeye devam etti ve son deploy'da adresi olmayan bir rehber bir kez "not found" dedi. Route kalıbının kendisinin süresini doldurmak ikisini de düzeltti. `routesForTag` bir tag için kalıpları döndürür (rehberler ve ittifaklar birbirleri için, etkinlikler için rehberler, çünkü bir rehber sayfası kendi etkinliklerini gösterir) ve bu tag'lerden birinin süresini dolduran her yer onun üzerinde döngü kurar.
+
+## Saate bağlı olarak süresi dolan metinler
+
+Bir duyuru ya da hediye kodu bir bitiş saati taşıyabilir. O anda hiçbir düzenleme olmaz, bu yüzden hiçbir şey önbelleğin süresini doldurmaz ve kopya günde yalnızca bir kez yeniden oluşturulur. 11:00'de biten bir duyuru ertesi sabaha kadar Ana sayfada kalabilirdi.
+
+Saatlik hediye kodu çalıştırması bu boşluğu kapatır. `expiredRecently`, `expires_at`'i bir pencerenin içine düşen duyuruları ve hediye kodlarını sayar ve sayı sıfırdan büyükse onların tag'inin süresini doldurur. Pencere saf `expiryWindow`'dan gelir:
+
+- Önceki bakışın bittiği yerde başlar; bu, `app_config` içinde `last_expiry_check` olarak saklanır.
+- Asla bir günden fazla geriye gitmez; daha eski her şey zaten günlük yenilemeyle gitmiştir.
+- Not yalnızca iki sayım da başarılı olduğunda kaydedilir, böylece başarısız bir bakış bir sonraki çalıştırmada tekrarlanır.
+
+Çalışılmış bir örnek. Son bakış 09:23'te bitti. GitHub sonra saatlik çalıştırmalardan üçünü atlar ve bir sonraki 13:23'te başlar. Pencere 09:23 ile 13:23 arasıdır, böylece 11:00'de süresi dolan bir duyuru bulunur ve Ana sayfa bir kez yenilenir. Sabit bir "son bir saat" penceresi onu kaçırırdı. Hiç not yoksa pencere son 24 saattir.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="src/lib/data/cache-tags.ts" />: `CACHE_TAGS`, `cacheTagForTable` ve `routesForTag`.
+- <CodeLink path="src/lib/admin/events-actions.ts" />: `eventsChanged`, kendi tag'inin süresini dolduran bir action'ın en küçük örneği.
+- <CodeLink path="src/app/api/translate/route.ts" />: en alttaki, her daldan çağrılan `revalidate` yardımcısı.
+- <CodeLink path="src/app/api/revalidate/route.ts" />: elle çalıştırılan route, kırk satır.
+- <CodeLink path="src/app/api/gift-codes/sync/route.ts" />: `expiredRecently`.
+- <CodeLink path="src/lib/content/expiry.ts" />: `expiryWindow`, saf kısım.
+- <CodeLink path="tests/lib/translate/tables.test.ts" />: tabloları, tag'leri ve webhook trigger'larını birbirine bağlayan test.
+
+<TryIt>
+1. `npx vitest run tests/lib/content/expiry.test.ts --reporter=verbose` komutunu çalıştır ve iki test adını oku. Sonra <CodeLink path="src/lib/content/expiry.ts" /> dosyasını aç ve gelecek tarihli bir notu ele alan satırı bul.
+2. <CodeLink path="src/app/api/translate/route.ts" /> dosyasını aç ve `revalidate(tag, log)`'un kaç kez çağrıldığını say. Her biri, bir değişikliğin çeviri olmadan gelebileceği bir yoldur.
+3. Kodda `updateTag(` ve `revalidateTag(` ara. Kuralı kontrol et: birincisi yalnızca `-actions.ts` ile biten dosyalarda, ikincisi yalnızca `src/app/api/` altında.
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="İçerik değiştiğinde önbelleğini nasıl geçersiz kılıyorsun?">
+Tag'lerle. Her loader sonucunu kendi tablosu için bir tag ile etiketler ve saf tek bir fonksiyon bir tablo adını kendi tag'ine eşler. Bir admin kaydı Server Action'ında `updateTag` çağırır, böylece moderatör bir sonraki ekranda kendi yazdığını okur. Dışarıdan gelen değişiklikler `revalidateTag`'i `expire: 0` ile çağıran route handler'lardan geçer: çeviriden sonraki veritabanı webhook'u, saatlik hediye kodu senkronizasyonu ve elle çalıştırılan bir revalidate route'u. Süreyi doldurmak yalnızca kopyaları gitmiş olarak işaretler; bir sayfa, biri onu bir sonraki kez ziyaret ettiğinde yeniden oluşturulur.
+</QA>
+
+<QA q="Neden iki farklı fonksiyon, updateTag ve revalidateTag?">
+Farklı ihtiyaçlara cevap verirler. `updateTag` yalnızca bir Server Action içinde çalışır ve bir sonraki isteğin taze veriyi beklemesini garanti eder; düzenlemeyi yapan kişinin ihtiyacı da budur. `revalidateTag` route handler'larda da çalışır ve eski içeriğin hâlâ sunulabileceği bir pencere alır. Ben sıfır süre geçiyorum, çünkü bir savaş saati ya da hediye kodu için bir ziyaretçinin daha yanlış şeyi görmesindense bir sayfanın biraz daha yavaş yüklenmesini tercih ederim.
+</QA>
+
+<QA q="Bir metin 11:00'de kaybolmalı. O sırada kimse onu düzenlemiyor. Önbellekteki bir sayfa bunu nasıl fark eder?">
+Kendiliğinden fark etmez ve önbellek günlük yenilemeye geçince bu gerçek bir boşluktu. Saatlik hediye kodu işini yeniden kullandım: önceki bakışı ile şimdi arasında süresi dolan duyuruları ve hediye kodlarını sayar ve varsa onların tag'inin süresini doldurur. Pencere bir saat önce değil, önceki bakışın saklanan zamanında başlar, çünkü GitHub'ın zamanlamaları saatlerce geç çalışabilir. En fazla bir gün geriye bakar ve saklanan zamanı yalnızca bakış başarılı olduğunda ileri taşır, böylece bir hata yeniden denenir.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="updateTag" description="Next.js API referansı. “Differences from revalidateTag” kısmını oku." href="https://nextjs.org/docs/app/api-reference/functions/updateTag" />
+<LinkCard title="revalidateTag" description="Next.js API referansı. “Revalidation Behavior” kısmını oku: ikinci argümanın ne demek olduğu, expire 0 dahil." href="https://nextjs.org/docs/app/api-reference/functions/revalidateTag" />

@@ -1,0 +1,147 @@
+---
+title: The small toolbox
+description: Every package in package.json and what it is for, and the libraries the site deliberately does without, with the few lines of code that replaced each.
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+<OneMinute>
+The site ships with sixteen packages and is built and tested with fourteen more. That is a short list for a site of this size, and it is short on purpose: every package is code the visitor's phone may have to download, code that can break on an update, and code nobody here wrote. So the rule is "no new dependency without a clear reason". There is no theme library, no state library, no date library, no form library and no Supabase client in the browser. Each was replaced by a small file that uses what the browser and React already offer.
+</OneMinute>
+
+## What replaced a library
+
+```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 200}}}%%
+flowchart LR
+  A["Light and dark theme"] --> A2["src/lib/theme.ts<br/>one class, one storage key"]
+  B["State shared between components"] --> B2["React's useSyncExternalStore<br/>plus localStorage and the URL"]
+  C["Dates, countdowns, time zones"] --> C2["src/lib/time.ts<br/>and the browser's Intl"]
+  D["Checking form input"] --> D2["src/lib/admin/forms.ts<br/>small typed field readers"]
+  E["Live updates in the browser"] --> E2["src/lib/rally-sync/realtime.ts<br/>a hand-written WebSocket client"]
+```
+
+## What ships with the site
+
+`dependencies` in `package.json` are the packages the running site needs.
+
+| Package | What it is for |
+| --- | --- |
+| `next`, `react`, `react-dom` | The framework and the library under it, pinned to exact versions. |
+| `@supabase/supabase-js` | The database client. Server code only. |
+| `@supabase/ssr` | Keeps the council's sign-in session in cookies. |
+| `@anthropic-ai/sdk` | Calls Claude for translations and the feedback summary. |
+| `@google/genai` | Calls Gemini, the alternative translation provider. |
+| `marked` | Turns the Markdown a moderator types into HTML. |
+| `sanitize-html` | Removes anything dangerous from that HTML before it is stored or shown. |
+| `lucide-react` | The icons. Each icon is its own small component, so only the ones used are downloaded. |
+| `clsx` | Joins class names with conditions: `clsx("chip", active && "bg-gold")`. |
+| `@fontsource-variable/…` (three) | The font files for Latin, Korean and Arabic text, served by the site itself, not fetched from a font service. |
+| `@vercel/analytics`, `@vercel/speed-insights` | Visitor counts and page speed, drawn on Vercel only. |
+
+Japanese and Chinese have no font package: those pages use the fonts already on the visitor's device, because a font file for those scripts is very large.
+
+## What only builds and checks
+
+`devDependencies` never reach a visitor.
+
+| Package | What it is for |
+| --- | --- |
+| `typescript`, `@types/…` | The type checker and the types of Node, React and `sanitize-html`. |
+| `tailwindcss`, `@tailwindcss/turbopack` | Tailwind and the loader that plugs it into Next.js's bundler. |
+| `eslint`, `eslint-config-next`, `eslint-plugin-better-tailwindcss` | The linter, Next.js's rules and the Tailwind class check. |
+| `vitest` | Runs the unit tests in `tests/`. |
+| `@playwright/test` | Drives real browsers through the site for the tests in `e2e/`. |
+| `tsx` | Runs the TypeScript files in `scripts/` directly. |
+| `dotenv` | Lets those scripts read `.env.local`. |
+
+## What was left out, and why
+
+### No theme library
+
+The whole theme feature is the class `dark` on the page's root, one local-storage key and a one-line script that applies the saved choice before the first paint. That is `src/lib/theme.ts`, under fifty lines. The site used the `next-themes` package before; the file still uses that package's storage key, so nobody's saved choice was lost in the switch.
+
+### No state library
+
+A state library keeps values that many components share. Here, almost nothing is shared in the browser: server data arrives as props, and what a visitor chooses lives in the URL or in local storage. For the few values that come from outside React, such as the clock, the theme and stored preferences, React has a built-in hook, `useSyncExternalStore`. This is the site's whole clock:
+
+```ts
+export function useNow(intervalMs = 1000): Date | null {
+  const subscribe = useCallback((onChange: () => void) => {
+    const id = window.setInterval(onChange, intervalMs);
+    return () => window.clearInterval(id);
+  }, [intervalMs]);
+  const getSnapshot = useCallback(() => Math.floor(Date.now() / intervalMs) * intervalMs, [intervalMs]);
+  const getServerSnapshot = () => null;
+
+  const ms = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+  return ms === null ? null : new Date(ms);
+}
+```
+
+The hook takes three functions: how to listen for changes, what the value is now, and what it is on the server. On the server the answer is `null`, so a countdown is never drawn there and can never disagree with the browser's.
+
+### No date library
+
+The site is full of times: countdowns, UTC clocks, "in 3 days", each visitor's own zone. All of it is done with JavaScript's `Date`, a few helpers in `src/lib/time.ts` (`splitDuration`, `pad2`, the constants `MINUTE`, `HOUR`, `DAY`) and the browser's built-in `Intl` formatters, which already know every language and time zone.
+
+### No form or validation library
+
+Forms are plain HTML forms that post to Server Actions. Their input is read by small functions in `src/lib/admin/forms.ts` (`textField`, `intField`, `uuidField`, `oneOfField`), and each feature builds its own parser from them. They are pure functions with unit tests. [Patterns](/kingdom-1241/en/folders/patterns/) shows one.
+
+### No Supabase client in the browser
+
+`supabase-js` stays on the server. The one thing a browser needs from Supabase is Rally Sync's pings, and `src/lib/rally-sync/realtime.ts` speaks that protocol itself: join a topic, send a heartbeat, reconnect.
+
+### No translation framework
+
+Ten languages need two small ideas: a text is stored as an object with one entry per language, and `pick(value, locale)` reads the right one, falling back to English. Part 6 starts with [Localized text](/kingdom-1241/en/languages/localized-text/).
+
+<Aside type="caution" title="The 79 KB lesson">
+A library on the server costs the visitor nothing. The same library imported by a Client Component is downloaded by every phone. The rules page once shipped the HTML sanitiser and the Markdown parser to every visitor, about 79 KB compressed, through one careless import. Since then `tests/architecture/client-boundary.test.ts` follows the imports of every `"use client"` file and fails when a server-only module becomes reachable.
+</Aside>
+
+## The cost of a dependency
+
+Each package is a trade. It saves writing code today. In return it adds download size if it reaches the browser, a weekly stream of updates to read (Dependabot proposes them every Monday), a possible security alert, and behaviour you did not write and may not understand. When the need is small and stable, as with a theme switch or a duration format, a few lines of your own are cheaper over time. When the need is large and risky, as with sanitising HTML or speaking to a database, a well-kept library is the right call. [Dependencies and pins](/kingdom-1241/en/shipping/dependencies-and-pins/) covers how updates arrive.
+
+## Where to look in the code
+
+- <CodeLink path="package.json" />: both lists, and the `npm run` commands.
+- <CodeLink path="src/lib/theme.ts" />: the theme without a library.
+- <CodeLink path="src/components/time/useNow.ts" />: the clock hook shown above.
+- <CodeLink path="src/lib/time.ts" />: the date helpers.
+- <CodeLink path="src/lib/html.ts" />: the one file that imports `marked` and `sanitize-html`.
+- <CodeLink path="src/lib/rally-sync/realtime.ts" />: the hand-written Realtime client.
+- <CodeLink path="tests/architecture/client-boundary.test.ts" />: the test that keeps server libraries out of the browser.
+
+<TryIt>
+1. Open <CodeLink path="package.json" /> and count the entries under `dependencies`. For three of them, search the code for `from "<name>"` and see how many files import each. Which ones are imported by a single file?
+2. Read <CodeLink path="src/lib/theme.ts" /> from top to bottom. Find the storage key and the inline script.
+3. Run `npx vitest run tests/lib/theme.test.ts --reporter=verbose`.
+</TryIt>
+
+## Interview questions
+
+<QA q="How do you decide whether to add a dependency?">
+"I ask what it costs and what it replaces. A package that reaches the browser costs download size on a phone; any package costs update work and adds risk. If the need is small and stable, I write it: my theme switch is under fifty lines and my clock hook about twenty. If the need is large or security-sensitive, I use a maintained library: I would never write my own HTML sanitiser. The project has sixteen runtime packages, and I can say what each one is for."
+</QA>
+
+<QA q="You have no state management library. How do you manage state?">
+Most of the page is rendered on the server and gets its data as props, so there is little client state to manage. What the visitor chooses lives in the URL or local storage. For values that live outside React, like the current time or the saved theme, I use React's built-in `useSyncExternalStore`, which also lets me say what the server should render, so the first render in the browser matches the server's HTML.
+</QA>
+
+<QA q="How do you keep server-only code out of the browser bundle?">
+By a test, not by discipline. An architecture test starts from every file marked as a Client Component, follows its imports, and fails if it can reach a module on a server-only list: the sanitiser, the database clients, the session code, the data loaders. It exists because that mistake happened once and added about 79 KB to every visit.
+</QA>
+
+## Read more
+
+<LinkCard title="useSyncExternalStore" description="react.dev: the hook behind the clock, the theme and the stored preferences." href="https://react.dev/reference/react/useSyncExternalStore" />
+<LinkCard title="Intl" description="MDN: the browser's built-in formatters for dates, numbers and relative times in every language." href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl" />

@@ -1,0 +1,169 @@
+---
+title: Yönetim alanı
+description: Sitenin konseye ait kısmı, menüsü, her sayfanın ve action'ın geçtiği üç kontrol ve her admin formunun paylaştığı yardımcılar.
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: 770467e6e445 */}
+
+<OneMinute>
+`/admin` altındaki her şey konseyin aracıdır: yalnızca İngilizce, Discord ile oturum açılır. Tek bir saf (pure) fonksiyon sayfalarını gruplar halinde listeler ve bir rolün açamayacağı sayfaları dışarıda bırakır. Erişim üç kez kontrol edilir: proxy oturum açmamış ziyaretçileri giriş sayfasına gönderir, her sayfa bir şey okumadan önce `requireEditor` çağırır ve her loader ile her Server Action rolü yeniden kontrol eder. Okumalar önbelleğe alınmayan küçük loader'lardır; yazmalar, birkaç ortak yardımcının kurduğu tek bir biçimle, `ActionState` ile cevap veren Server Action'lardır. Her yazma audit log'da bir satır bırakır.
+</OneMinute>
+
+## Tek adres, İngilizce
+
+Yönetim alanı her sayfa gibi `[locale]` altında durur, bu yüzden bir zamanlar `/en/admin`, `/de/admin` vb. adreslerde vardı: aynı İngilizce sayfalar, sitenin her dili için bir kez build ediliyordu. Aralık 2026'da bu, bir deploy'un Vercel'in sayfa deposuna yazdığı her şeyin yarısıydı (bkz. [ISR yazmaları](/kingdom-1241/tr/caching/isr-writes/)).
+
+Artık tek bir yönetim alanı var, `/en/admin` adresinde. Bunu üç küçük parça sağlar:
+
+- Bütün alanın layout'u yalnızca İngilizceyle `generateStaticParams` export eder, böylece build her admin sayfasının tek kopyasını üretir.
+- `adminPath` kendisine verilen dili yok sayar ve hep İngilizce bir adres döndürür; böylece her bağlantı, yönlendirme ve `revalidatePath` o tek kopyayı gösterir.
+- Proxy, başka dildeki bir admin adresini, yolu ve sorgusu korunarak İngilizce olana yönlendirir (`adminAddressFor`); böylece eski yer imleri hâlâ çalışır.
+
+Bunun başka bir dil okuyan moderatörlere yarayan bir yan etkisi var. Sayfa artık İngilizce olduğunu dürüstçe söylüyor (`<html lang="en">`), böylece tarayıcının kendi çevirisi devreye girmeyi önerebiliyor. Yönetim alanının içinde kullanılan dil menüsü, Home'u seçilen dilde açar (`languageSwitchTarget`).
+
+## Bir değil, üç kontrol
+
+```mermaid
+flowchart TB
+  R["Admin sayfası isteği"] --> P{"Proxy:<br/>oturum açık mı?"}
+  P -->|"hayır"| L["Giriş sayfası"]
+  P -->|"evet"| PG{"Sayfa: requireEditor<br/>moderatör ya da üstü?"}
+  P -->|"evet"| G["Gated layout:<br/>menü ve çerçeve"]
+  PG -->|"hayır"| N["Hiçbir şey çizmez"]
+  PG -->|"evet"| LD{"Loader: checkAccess"}
+  LD -->|"hayır"| E["Boş liste +<br/>log'da<br/>bir uyarı"]
+  LD -->|"evet"| D["Veritabanından<br/>satırlar"]
+```
+
+Neden üç? Next.js'in render etme biçimi yüzünden. Bir sayfa ve onu saran layout'lar art arda değil, **paralel** render edilir. Oturumu kontrol eden bir layout, içindeki sayfanın veritabanı sorgularını çalıştırmasını durduramaz: layout "hayır" dediğinde sayfanın verisi cevaba çoktan girmiş olabilir.
+
+Bu yüzden `admin/(gated)/` içindeki layout yalnızca çerçeveyi çizer (menü, kimin oturum açtığı, rolü olmayan bir üye için "erişim yok" notu). Asıl kapılar başka yerdedir:
+
+1. **Proxy** hiçbir şey render edilmeden önce çalışır ve oturum açmamış ziyaretçiyi giriş sayfasına yönlendirir.
+2. **Her sayfa** `const user = await requireEditor(locale); if (!user) return null;` ile başlar. Kullanıcıyı yalnızca moderatör ya da üstü için döndürür.
+3. `src/lib/admin/*-data.ts` içindeki **her loader** `checkAccess`'i kendisi çağırır ve yetki yoksa boş bir liste döndürür. **Her Server Action** da formu okumadan önce aynısını yapar.
+
+Bu **defence in depth** (katmanlı savunma) yaklaşımıdır: her katman, kendinden öncekinin eksik olabileceğini varsayar. Yazarı 2. adımı unutan yeni bir sayfa, 3. adım sayesinde yine de veri göstermez. Oturumun ve rollerin nasıl çalıştığı [Konseyin girişi](/kingdom-1241/tr/data-and-security/council-sign-in/) bölümünde.
+
+<Aside type="caution" title="Bir action herkese açık bir endpoint'tir">
+Bir Server Action fonksiyon çağrısı gibi görünür ama herkesin elle gönderebileceği bir HTTP POST'tur. Gizlenmiş bir düğme hiçbir şeyi korumaz. Sayfalar formları zaten gizlese de `saveTransfers`'in `checkAccess("admin")` istemesi ve her ayar action'ının `checkOwner()` istemesi bu yüzdendir.
+</Aside>
+
+## Menü tek bir saf fonksiyondur
+
+`adminNavGroups` ziyaretçi hakkında iki bilgi alır (kullanıcıları yönetebilir mi, site sahibi mi) ve sayfaları gruplar halinde döndürür. İçinde hiçbir şey kalmayan grup atılır.
+
+| Grup | Sayfalar | Kimler görür |
+| --- | --- | --- |
+| (yok) | Overview | Her moderatör |
+| Battle | Battle plans, Prep days, Ministry sign-ups, Feedback, Rally Sync | Her moderatör |
+| Website | Announcements, Events, Rules, Guides, Alliance pages, Gift codes | Her moderatör |
+| Website | Discord & transfers | Yöneticiler |
+| Access & settings | Users | Yöneticiler |
+| Access & settings | Settings | Site sahibi |
+
+`AdminNav` bu listeyi aynı veriden iki kez çizer: dizüstü genişliğinden itibaren bir kenar çubuğu, onun altında ise mevcut sayfanın adını taşıyan ve listeyi açan tek bir düğme. Önce telefonlar: moderatörler bir şeyleri oyunun içinden, telefonda düzeltir. `activeAdminPath` mevcut girişi adresten çıkarır, böylece `/en/admin/rules/topics/…` "Rules"u yakar.
+
+Liste içinde React olmayan düz veri olduğu için bir birim testi onu kontrol edebilir ve rehberli tur testi her girişin `admin-nav-*` işaretçisini okuyabilir.
+
+## Okuma ve yazma
+
+Admin sayfaları asla önbelleğe alınmaz: konsey veritabanında şu an ne olduğunu görmelidir. Her sayfa bir `<Suspense>` içinde durur, gri bir iskelet gösterir ve loader cevap verince içeriğini stream eder.
+
+Yazmalar Server Action'lardan geçer. [Bir form gönderimi](/kingdom-1241/tr/one-request/a-form-submit/) bölümü birini düğmeden veritabanına kadar takip eder; burada yalnızca hepsinin `action-helpers.ts` dosyasından paylaştıkları var:
+
+| Yardımcı | Ne zaman | Form ne alır |
+| --- | --- | --- |
+| `denied(reason)` | Rol kontrolü başarısız oldu | "Your session has ended. Sign in again." ya da "You don't have permission for this." |
+| `invalid(errors)` | Saf parser sorunlar buldu | Vurgulanacak alanlar, artı "Please fix the highlighted fields." |
+| `failed(log, what, error)` | Veritabanı reddetti | "Saving failed. Try again in a moment.", gerçek hata ise log'a gider |
+| `actionLogger()` | Her zaman | Request id'yi taşıyan bir logger |
+
+```ts
+export function failed(log: Logger, what: string, error: { message: string; code?: string }, message = SAVE_FAILED): ActionState {
+  log.error(`${what} failed`, { error: error.message, code: error.code });
+  return { status: "error", message };
+}
+```
+
+`failed` içindeki ayrıma dikkat et: moderatör sakin bir cümle alır, log veritabanının mesajını ve kodunu alır, satırın içeriği ise hiçbir yere gitmez. Aynı dört cümle her admin formunda görünür, çünkü tek bir dosyada dururlar.
+
+## Yönlendiren action'lar
+
+Bazı action'lar bir state döndürmez: bir silme ya da kopyalama, tarayıcıyı başka bir sayfaya göndererek biter. Bunlar bir hata mesajı geri veremez, bu yüzden adrese `?error=remove` gibi kısa bir kod koyarlar. Hedef sayfa koddan cümleye küçük bir tablo tutar (Users sayfasında `NOTICES`, plan editöründe `EDITOR_NOTICES`) ve tanımadığı bir kod için varsayılan bir cümle gösterir. Sayfa adresten alınan metni asla kendisi yazdırmaz, yalnızca kendi cümlelerini gösterir: bir **allow-list** (izin listesi); böylece özel hazırlanmış bir bağlantı bir admin sayfasına kelime koyamaz.
+
+## Silmeden önce sormak
+
+Silen her düğme önce sorar ve soruyu sayfa çizer: soruyu, "evet"in neye yol açacağını, Cancel'ı ve kırmızı bir düğmeyi içeren bir `<dialog>`. Aralık 2026'da, site sahibinin Delete düğmeleri hiçbir şey yapmıyor gibi göründükten sonra tarayıcının kendi `window.confirm`'ünün yerini aldı. Bir tarayıcı kendi kutusunu geç gösterebilir ya da hiç göstermeyebilir (bir eklenti, tekrarlanan kutuları susturan bir tarayıcı, bir uygulama içi tarayıcı) ve kutu cevaplanana kadar sayfa donar; bu yüzden geç gelen bir kutu tıpkı ölü bir düğme gibi görünür.
+
+`useConfirmedSubmit` bir formun gönderimini tutar, dialog'u açar ve "evet" denince formu `requestSubmit()` ile yeniden gönderir; böylece React'in form action'ı diğer her formdaki gibi çalışır. Üç ayrıntı:
+
+- Odak **Cancel** üzerinde başlar, böylece sorudan hemen sonra Enter'a basmak hiçbir şey silmez. Esc ve dışarıya tıklamak da iptal eder.
+- `showModal` destekli bir `<dialog>`'u olmayan tarayıcıda aynı soru sayfanın içinde, düğmenin altında görünür. Bu, sitenin her tarayıcı özelliği için kuralıdır: özelliği algıla ve sade bir yedeğin olsun.
+- `src/` içinde herhangi bir yerde yeniden `confirm()`, `alert()` ya da `prompt()` görünürse bir mimari testi başarısız olur (bkz. [Mimari testleri](/kingdom-1241/tr/testing/architecture-tests/)).
+
+## Kullanıcılar sayfası
+
+Yöneticiler iki liste görür: **hesaplar** (en az bir kez oturum açmış herkes, yazdıkları oyun içi adla ve Discord kullanıcı adıyla) ve **ön yetkilendirmeler** (ilk oturum açılmadan önce bir kullanıcı adına ya da e-postaya verilmiş bir rol).
+
+Kurallar `roles.ts` içindeki üç küçük saf fonksiyondur; her biri bir cümle ya da `null` döndürür:
+
+- `roleChangeProblem`: site sahibinin rolü değişemez, kimse kendi rolünü değiştiremez ve yöneticileri yalnızca site sahibi atar ya da kaldırır.
+- `removeAccountProblem`: bir hesabı silmek için aynı üç sınır.
+- `grantProblem`: bir yöneticiyi yalnızca site sahibi önceden yetkilendirir.
+
+Daha önce oturum açmış biri için verilen ön yetkilendirme hesabını hemen yükseltir ve bu yükseltme, oturum açılırken uygulanan bir yetki için yazılan gibi kendi audit kaydını alır (`role.granted`).
+
+Mülakatta anlatmaya değer bir ayrıntı: ön yetkilendirme her oturum açılışında yeniden uygulanır. Bu yüzden `setRole` birinin rolünü düşürdüğünde eşleşen ön yetkilendirmeleri de siler; yoksa rol düşürme bir sonraki oturum açılışında kendini geri alırdı.
+
+## Audit log
+
+Her action `audit(user, "announcement.edit", table, id, details)` ile biter: kim (oyun içi ad), ne, hangi satır ve birkaç zararsız ayrıntı. Overview en yeni on ikisini "Recent changes" altında gösterir. Birkaç moderatörün olduğu ve onay adımının olmadığı bir yerde "onu kim değiştirdi?" sorusunu cevaplayan budur. Fazlası [Audit ve kişisel gizlilik](/kingdom-1241/tr/data-and-security/audit-and-privacy/) bölümünde.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="src/app/[locale]/admin/" />: route ağacı. `login/` `(gated)` klasörünün dışında durur.
+- <CodeLink path="src/app/[locale]/admin/layout.tsx" />: alanın yalnızca İngilizce build'i.
+- <CodeLink path="src/lib/auth/paths.ts" />: `ADMIN_LOCALE`, `adminPath`, `adminAddressFor`.
+- <CodeLink path="src/app/[locale]/admin/(gated)/layout.tsx" />: çerçeve ve neden kapı olmadığını anlatan yorum.
+- <CodeLink path="src/lib/auth/server.ts" />: `requireEditor`, `checkAccess`, `checkOwner`.
+- <CodeLink path="src/lib/admin/nav.ts" />: veri olarak menü.
+- <CodeLink path="src/components/admin/AdminNav.tsx" />: kenar çubuğu ve telefon düğmesi.
+- <CodeLink path="src/lib/admin/action-helpers.ts" />: ortak cevaplar.
+- <CodeLink path="src/lib/admin/users-actions.ts" />: `setRole`, `addGrant`, `removeAccount`.
+- <CodeLink path="src/components/admin/ConfirmDialog.tsx" />: `useConfirm` ve `useConfirmedSubmit`; <CodeLink path="src/components/admin/DeleteForm.tsx" /> ortak Delete düğmesidir.
+- <CodeLink path="src/lib/admin/audit.ts" />: audit yazıcısı.
+- <CodeLink path="src/lib/admin/tours.ts" />: her admin sayfasının sade İngilizce rehberi.
+
+<TryIt>
+1. `npx vitest run tests/lib/admin/nav.test.ts --reporter=verbose` komutunu çalıştır ve test adlarını oku: bir moderatör, bir yönetici ve site sahibi için menüyü anlatırlar.
+2. <CodeLink path="src/app/[locale]/admin/(gated)/users/page.tsx" /> dosyasını aç ve sayfayı kapılayan iki satırı bul. Hangisi oturum açmamış bir ziyaretçiyi, hangisi bir moderatörü durdurur?
+3. `src/lib/admin` içinde `checkAccess("admin")` ara. Bunlar bir moderatörün çalıştıramayacağı action'lardır.
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Admin sayfalarını nasıl koruyorsun?">
+"Üç katmanda. Bir proxy, oturum açmamış ziyaretçileri hiçbir şey render edilmeden önce yönlendiriyor. Her sayfa önce bir kapı fonksiyonu çağırıyor ve moderatör yoksa hiçbir şey render etmiyor. Ve her veri loader'ı ile her Server Action rolü kendi başına yeniden kontrol ediyor. Üçüne de ihtiyacım var, çünkü Next.js bir sayfayı layout'larıyla paralel render ediyor, bu yüzden layout'taki bir kontrol sayfanın verisini cevabın dışında tutamıyor; ayrıca bir Server Action herkesin doğrudan çağırabileceği bir POST endpoint'i."
+</QA>
+
+<QA q="Kontrolü neden layout'a koymuyorsun? Çoğu eğitim onu oraya koyuyor.">
+Çerçeveyi gizlemek için işe yarar, veriyi korumak için yaramaz. Layout ve sayfa aynı anda render edilir, bu yüzden sayfanın sorguları layout onaylasa da onaylamasa da çalışır. Bu projede layout yalnızca menüyü ve "erişim yok" notunu çizer; veriyi sayfa ve loader'lar korur.
+</QA>
+
+<QA q="Onlarca formda hata yönetimini nasıl tutarlı tutuyorsun?">
+Her action aynı küçük nesneyi döndürür: bir durum, isteğe bağlı bir mesaj ve alan başına isteğe bağlı hatalar. Onu dört yardımcı kurar: biri başarısız rol kontrolü için, biri geçersiz girdi için, biri veritabanı hatası için (gerçek hatayı request id ile log'a yazar ve kullanıcıya yalnızca yeniden denemesini söyler) ve biri logger'ı oluşturmak için. Formlar bu nesneyi her yerde aynı şekilde gösterir.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="Layouts and pages" description="Next.js belgeleri: layout'ların sayfaları nasıl sardığı; bir layout'un neden kapı olmadığının arka planı." href="https://nextjs.org/docs/app/getting-started/layouts-and-pages" />
+<LinkCard title="useActionState" description="React belgeleri: bir forma, action'ının son cevabını veren hook." href="https://react.dev/reference/react/useActionState" />

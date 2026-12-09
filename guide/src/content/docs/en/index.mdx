@@ -1,0 +1,55 @@
+---
+title: The Kingdom 1241 code guide
+description: How the Kingdom 1241 website is built, explained from the ground up for someone who can write "hello world".
+template: splash
+hero:
+  tagline: How a community website for one kingdom of a mobile game is built, from the first request to the last test. Written for someone who can write "hello world" and wants to explain the whole thing in a job interview.
+  image:
+    file: ../../../assets/book.svg
+  actions:
+    - text: Start here
+      link: /kingdom-1241/en/start-here/how-to-read/
+      icon: right-arrow
+    - text: The big picture
+      link: /kingdom-1241/en/big-picture/the-pieces/
+      icon: open-book
+      variant: minimal
+---
+
+import { Card, CardGrid, Badge } from "@astrojs/starlight/components";
+
+<CardGrid stagger>
+  <Card title="Short chapters" icon="clock">
+    Each chapter opens with a one-minute summary. Read only the summaries and you still know the shape of the project.
+  </Card>
+  <Card title="Pictures first" icon="puzzle">
+    Every chapter has a diagram. The words explain the picture, not the other way round.
+  </Card>
+  <Card title="Straight to the code" icon="github">
+    "Where to look" links open the exact file on GitHub, and a test keeps them from going stale.
+  </Card>
+  <Card title="Ready for the interview" icon="comment">
+    Every chapter ends with questions an interviewer might ask, with a good answer folded underneath.
+  </Card>
+</CardGrid>
+
+## The map
+
+Fourteen parts, each a handful of short chapters. Read them in order, or jump to the part you need.
+
+| Part | What it covers |
+| --- | --- |
+| 1 | [Start here](/kingdom-1241/en/start-here/how-to-read/): how to read the guide, the project in one minute, the glossary |
+| 2 | [The big picture](/kingdom-1241/en/big-picture/the-pieces/): the services, the people, the jobs that run on their own, the hard problems, every algorithm on one page |
+| 3 | [The tools](/kingdom-1241/en/the-tools/nextjs-and-react/), and why each one was chosen |
+| 4 | [A walk through the folders](/kingdom-1241/en/folders/the-top-level/), and the patterns that repeat in them |
+| 5 | [One request](/kingdom-1241/en/one-request/the-proxy/), followed from the address bar to the screen and back |
+| 6 | [Ten languages](/kingdom-1241/en/languages/localized-text/) and machine translation |
+| 7 | [Caching](/kingdom-1241/en/caching/what-is-cached/), and why it costs money |
+| 8 | [Data and security](/kingdom-1241/en/data-and-security/the-database/): the database, the keys, locked pages, sign-in, backups |
+| 9 | [The admin area](/kingdom-1241/en/admin/the-admin-area/): the editors, images, battle plans, the owner's settings |
+| 10 | [The features](/kingdom-1241/en/features/home-and-events/), one chapter each: Home and events, guides, alliances, gift codes, the battle pages, prep days, KvK status, the ministry sign-ups and their matching algorithm, feedback, Rally Sync, tours |
+| 11 | [Jobs](/kingdom-1241/en/jobs/the-workflows/): the workflows, the maintenance tasks, everything that cleans up |
+| 12 | [Testing](/kingdom-1241/en/testing/the-layers/): unit tests, architecture tests, the QA spec, browser tests, the live check |
+| 13 | [Shipping](/kingdom-1241/en/shipping/branch-to-production/): how a change goes live, and what to do when one breaks |
+| 14 | [Costs](/kingdom-1241/en/costs/the-free-plans/): the free plans, the usage page, the AI bill, what comes next |

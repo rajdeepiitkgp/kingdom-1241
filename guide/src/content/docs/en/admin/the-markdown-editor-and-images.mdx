@@ -1,0 +1,175 @@
+---
+title: The Markdown editor and images
+description: One text field for every Markdown text, with buttons that keep undo working, a preview rendered by the server, and an image pipeline that shrinks in the browser and checks again on the server.
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard, Steps } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+<OneMinute>
+`MarkdownEditor` is a plain textarea with a toolbar. Each button is a pure function from "text and selection" to "one edit", applied as if it were typed, so the browser's own undo takes it back. The Preview tab asks the server to render the text through the same Markdown renderer and sanitiser as the live page. Images are shrunk in the browser to at most 1600 × 2560 pixels and about 600 KB, then checked again on the server by reading the file's own first bytes: only WebP or JPEG, at most 900 KB, no animation, no camera data, and within a 500 MB budget. Images no text uses are deleted a day later.
+</OneMinute>
+
+## An image, from the phone to the page
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor M as Moderator
+  participant B as Browser
+  participant V as Server Action
+  participant S as Storage
+  M->>B: pick, paste or drop
+  B->>B: shrink on a canvas
+  B->>V: file, under 900 KB
+  V->>V: role, size, sniff header
+  V->>V: budget left?
+  V->>S: store the file
+  V->>V: row in content_images
+  V-->>B: the image's address
+  B->>B: write it into the text
+```
+
+## Buttons that are pure functions
+
+The editor has no rich-text library. The field is an ordinary `<textarea>`, uncontrolled (React doesn't hold its value), and the form reads it through `FormData` like any other field.
+
+Each toolbar button calls a function from `markdown-edit.ts` that takes the text and the selection and returns a `TextEdit`: which stretch to replace, with what, and what to select afterwards. Nothing else. A small example with `toggleWrap`:
+
+| | Value |
+| --- | --- |
+| Text | `Bring shields` |
+| Selection | characters 6 to 13 (`shields`) |
+| Button | Bold |
+| Edit returned | replace 6–13 with `**shields**`, then select 8–15 |
+
+Press Bold again with the same word selected and the function returns the edit that removes the markers. Because these functions never touch the page, each is tested with plain strings.
+
+### Why undo still works
+
+Setting `textarea.value` from code wipes the browser's undo history: <kbd>Ctrl</kbd>+<kbd>Z</kbd> would then do nothing or jump far back. So the component applies an edit the way typing would:
+
+```ts
+field.setSelectionRange(edit.from, edit.to);
+let typed = false;
+try {
+  typed = document.execCommand("insertText", false, edit.insert);
+} catch {
+  typed = false;
+}
+if (!typed) field.setRangeText(edit.insert, edit.from, edit.to, "end");
+```
+
+`execCommand("insertText")` is an old browser command that inserts text as a user action, so it lands in the undo history as one step. Where a browser refuses it, `setRangeText` does the same edit without undo. This is **feature detection with a fallback**: try the better way, and keep working without it.
+
+### The preview is the real thing
+
+The Preview tab doesn't render Markdown in the browser. It calls the Server Action `previewMarkdown`, which runs `markdownToHtml` and `prepareRichText`: the same renderer and sanitiser as the public page. Two reasons: the preview can't disagree with what players will see, and the browser doesn't download a Markdown library and a sanitiser. The action checks the moderator role first, like every action.
+
+Two block styles exist. A quote (`>`) becomes a gold box; a quote that starts with `> [!DANGER]` becomes a red one. The red box is the single CSS class the sanitiser allows; see [Untrusted text](/kingdom-1241/en/data-and-security/untrusted-text/).
+
+## Images: the limits
+
+The numbers are constants in `images.ts`, shared by the browser and the server, and the editor's last line prints them from the same constants.
+
+| Constant | Value | Why |
+| --- | --- | --- |
+| `IMAGE_MAX_WIDTH` × `IMAGE_MAX_HEIGHT` | 1600 × 2560 px | A full phone screenshot keeps its sharpness |
+| `IMAGE_TARGET_BYTES` | 600 KB | What the browser aims at |
+| `IMAGE_MAX_BYTES` | 900 KB | The most the server takes, under the 1 MB a Server Action accepts |
+| `IMAGE_BUDGET_BYTES` | 500 MB | All images together: half of the free plan's 1 GB of Storage |
+| `IMAGES_PER_TEXT` | 3 announcement, 3 rule, 10 guide | Few and small |
+| `ORPHAN_GRACE_MS` | 24 hours | Time to finish writing before an unused image is deleted |
+
+### Shrinking in the browser
+
+`shrinkImage` decodes the file, draws it on a `<canvas>` and encodes it again as WebP (JPEG where the browser can't write WebP). Redrawing has a useful side effect: the photo's metadata, which can include the GPS position where it was taken, is left behind.
+
+First `fitWithin` scales the picture down (never up) to fit the box. Then it walks `SHRINK_STEPS`, seven attempts from best to smallest, and keeps the first result at or under 600 KB: quality first (0.85, 0.75, 0.65), because that costs little sharpness, then smaller sizes.
+
+A worked example: a phone photo of 3024 × 4032 pixels. The scale is the smallest of 1, 1600 / 3024 and 2560 / 4032, so 0.529, which gives 1600 × 2133. Suppose the encoded sizes come out like this:
+
+| Step | Scale | Quality | Drawn at | Size (made up) | Kept? |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 1 | 0.85 | 1600 × 2133 | 1,100 KB | no |
+| 2 | 1 | 0.75 | 1600 × 2133 | 820 KB | no |
+| 3 | 1 | 0.65 | 1600 × 2133 | 640 KB | no |
+| 4 | 0.8 | 0.7 | 1280 × 1706 | 470 KB | **yes** |
+
+Steps 5 to 7 (scales 0.64, 0.5 and 0.4) are never tried. If no step reaches 600 KB, the smallest result is used as long as it is under 900 KB; otherwise the moderator is asked to crop. A screenshot of 1170 × 2532 already fits the box and is only re-encoded.
+
+Shrinking in the browser costs the site nothing: no server time, no image service, and a small upload on a phone connection. Where a browser lacks the canvas features, `canShrinkImages` is false and the image button isn't drawn at all.
+
+### Checking again on the server
+
+The browser did the work, but the server can't assume that: the upload action is an endpoint, and a request to it can carry any file. **Validate on the server whatever the browser did.** `uploadContentImage` runs these in order:
+
+<Steps>
+
+1. **Role**: a moderator or higher.
+2. **Size**: over 900 KB is refused before anything is read.
+3. **Strip**: `stripJpegMetadata` removes the small metadata block Safari writes into every JPEG.
+4. **Sniff**: `sniffImage` reads the file's own header. A WebP starts with the letters `RIFF`, four bytes of length, then `WEBP`; a JPEG starts with the bytes `FF D8`. Anything else is not an image, whatever its name or declared type says. The same pass reads the width and height and notices animation and leftover metadata.
+5. **Rules**: `imageProblem` refuses an animated file, one with camera data, or one larger than 1600 × 2560.
+6. **Budget**: the sizes in `content_images` are added up; an upload that would pass 500 MB is refused.
+7. **Store**: the file goes to Storage as `content/<uuid>-<width>x<height>.webp` (or `.jpg`), then its row is written. If the row fails, the file is removed again.
+
+</Steps>
+
+Step 4 is called **magic-byte sniffing**: trusting the first bytes of a file instead of its extension or the `Content-Type` the sender claims, both of which an attacker chooses freely.
+
+The file name has two jobs. A random id means a new upload is always a new address, so the file can be cached for a year. The size in the name lets the page reserve the image's space before it loads, so the text doesn't jump.
+
+<Aside type="note" title="Check, then act">
+The budget check reads the total and then uploads, without a lock. Two uploads in the same second could both pass and overshoot by one file. That is an **optimistic** check, and it is acceptable here because the budget is half of the real limit. Where an overshoot would matter, like the last place on a feedback form, the database enforces the limit itself: a **pessimistic** check.
+</Aside>
+
+### Only our own images, and only in public texts
+
+When a text is saved, `bodyImageProblem` counts its images and refuses any address that isn't in the site's own bucket (`foreignImages`). This is an **allow-list**: one known host instead of a list of bad ones. The sanitiser drops an image from any other host anyway, so the form says so at once instead of saving a text whose picture never shows.
+
+The battle pages are behind passwords, but the image bucket is public: anyone with an image's link can open it. (Opening by link is all the public gets: since migration 0035 the public key can no longer list the bucket's files, so an image in a draft isn't findable without its address.) So the locked pages' editors take no images (`lockedPageImageProblem`) and say why.
+
+### Cleaning up
+
+An image is uploaded the moment it is added, before the text is saved. If the moderator removes it or never saves, it is an orphan. The daily prune (`pruneUnusedImages`) reads every text that may hold images, in every language, and deletes images that none refers to and that are older than a day. Two rules in it are worth knowing: it stops with an error if any table couldn't be read (never delete on a partial picture), and it deletes the file before the row (a row without a file only miscounts space; a file without a row would never be found again). [Cleaning up](/kingdom-1241/en/jobs/cleaning-up/) has the rest.
+
+## Where to look in the code
+
+- <CodeLink path="src/components/admin/MarkdownEditor.tsx" />: the component.
+- <CodeLink path="src/lib/content/markdown-edit.ts" />: the buttons as pure functions.
+- <CodeLink path="src/lib/content/images.ts" />: the limits, `fitWithin`, `SHRINK_STEPS`, `sniffImage`, `imageProblem`.
+- <CodeLink path="src/lib/content/shrink.ts" />: the browser side.
+- <CodeLink path="src/lib/admin/content-actions.ts" />: `previewMarkdown` and `uploadContentImage`.
+- <CodeLink path="src/lib/content/image-store.ts" />: the budget's total and the prune.
+- <CodeLink path="src/lib/html.ts" />: `markdownToHtml` and the sanitiser.
+
+<TryIt>
+1. Run `npx vitest run tests/lib/content/images.test.ts --reporter=verbose`. Find the test "refuses everything else" and read which files `sniffImage` turns away.
+2. Run `npx vitest run tests/lib/content/markdown-edit.test.ts --reporter=verbose` and match three test names to toolbar buttons.
+3. In <CodeLink path="src/lib/content/images.ts" />, work out by hand what `fitWithin(4000, 3000)` returns. (Answer: 1600 × 1200.)
+</TryIt>
+
+## Interview questions
+
+<QA q="How do you handle image uploads safely?">
+"Twice. The browser shrinks each image on a canvas to at most 1600 by 2560 pixels and about 600 KB, which also drops the photo's metadata. Then the server treats the file as untrusted anyway: it checks the role, refuses anything over 900 KB, reads the file's first bytes to confirm it is really WebP or JPEG, refuses animation, leftover camera data and oversized dimensions, and checks a 500 MB budget before storing it under a random name. Texts may only reference images from our own bucket."
+</QA>
+
+<QA q="Why check the file's bytes instead of its type?">
+The file name and the content type are both sent by the client, so an attacker picks them. The first bytes are part of the file itself: a WebP starts with RIFF and WEBP, a JPEG with FF D8. Reading the header also gives me the real width and height, so I don't trust those from the client either.
+</QA>
+
+<QA q="Why shrink in the browser and not on the server?">
+Cost and speed. The site runs on free plans, so server-side image processing would spend function time and need an image library. The browser already has a decoder and an encoder. A phone uploads a few hundred kilobytes instead of several megabytes. The server still validates the result, so the browser step is an optimisation, not a security measure.
+</QA>
+
+## Read more
+
+<LinkCard title="HTMLCanvasElement: toBlob()" description="MDN: how a canvas is encoded as WebP or JPEG at a chosen quality." href="https://developer.mozilla.org/en-US/docs/Web/API/HTMLCanvasElement/toBlob" />
+<LinkCard title="Storage" description="Supabase docs: buckets, public files and how they are served." href="https://supabase.com/docs/guides/storage" />

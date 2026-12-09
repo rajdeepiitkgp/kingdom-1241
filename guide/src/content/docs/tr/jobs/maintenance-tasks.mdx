@@ -1,0 +1,146 @@
+---
+title: Maintenance menüsü
+description: Site sahibinin on bir görevi, tek bir workflow'un hangisini çalıştıracağını nasıl seçtiği, her birinin arkasındaki betik ve neden bir dizüstü bilgisayar yerine GitHub'da çalıştıkları.
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: 9655892fc7d3 */}
+
+<OneMinute>
+Maintenance workflow'u bir menüdür: bir görev seç, Run'a bas. Görevlerinden üçü bir zamanlamaya göre de çalışır. Tek bir satır, `TASK`, bir çalıştırmanın hangi görev olduğuna karar verir ve checkout'tan sonraki her adımda onunla karşılaştırma yapan bir `if:` bulunur. Görevler üç türdür: `scripts/` içinden veritabanıyla konuşan Node betikleri, siteye yapılan düz HTTP çağrıları ve Supabase komut satırı görevleri. Her birini iki kez çalıştırmak güvenlidir, varsayılan seçim hiçbir şey yazmaz ve GitHub'da çalışırlar, çünkü production anahtarları orada durur ve her çalıştırma geride bir log bırakır.
+</OneMinute>
+
+## Tek workflow, üç tür görev
+
+```mermaid
+flowchart TB
+  B["Run workflow düğmesi<br/>site sahibi görev seçer"] --> T
+  S["Zamanlama<br/>girdi yok"] --> T
+  T{"TASK"}
+  T --> N["Node betikleri<br/>scripts/ içinde<br/>seed · sync-ui ·<br/>translate ·<br/>backup · prune"]
+  T --> H["Düz HTTP<br/>siteye<br/>revalidate ·<br/>alliances"]
+  T --> C["Supabase CLI<br/>webhooks ·<br/>config-push"]
+  N --> DB[("Veritabanı")]
+  H --> V["İşi kendisi<br/>yapan site"]
+  C --> DB
+```
+
+## Bir çalıştırma görevini nasıl bilir
+
+Düğmeyle başlatılan bir çalıştırmanın bir girdisi vardır: `inputs.task`. Zamanlanmış bir çalıştırmanın girdisi yoktur: bildiği tek şey hangi cron satırının tetiklendiğidir. Tek bir ifade ikisini de karşılar (burada okunsun diye satırlara bölündü; dosyada tek satırdır).
+
+```yaml
+env:
+  TASK: ${{ inputs.task
+    || (github.event.schedule == '41 5 * * *' && 'prune')
+    || (github.event.schedule == '7 6 * * *' && 'alliances')
+    || 'backup' }}
+```
+
+JavaScript'teki `a || b || c` gibi soldan sağa oku: boş olmayan ilk değer kazanır. Düğmeyle başlayan bir çalıştırma `inputs.task`'ta durur. 05:41 zamanlamasından gelen bir çalıştırmanın girdisi yoktur, bu yüzden ikinci parça `prune` cevabını verir. 06:07 zamanlaması `alliances` verir. Geriye kalan her şey ancak pazartesi 04:17 zamanlaması olabilir, bu yüzden son yedek değer `backup`'tır.
+
+Checkout'tan sonraki her adım da `if: env.TASK == 'prune'` gibi bir koşul taşır. Bir çalıştırma bütün adımların yanından geçer ve yalnızca kendi görevine ait olanları yürütür. Kurulum adımları da koşulludur: `revalidate`, `alliances`, `webhooks` ve `config-push` Node'a ihtiyaç duymaz, bu yüzden kurulumu atlar ve saniyeler içinde biterler.
+
+## Menü
+
+| Görev | Ne yapar | Arkasında |
+| --- | --- | --- |
+| `seed` | Eksik başlangıç satırlarını ekler. | `npm run db:seed` |
+| `sync-ui` | Veritabanındaki arayüz metinlerini koddan günceller. | `npm run db:seed -- --sync-ui` |
+| `translate` | Eksik ya da eskimiş ne varsa çevirir; istenirse tek bir dili. | `npm run translate` |
+| `translate-dry-run` | `translate`'in ne yapacağını listeler. **Varsayılan.** | `--dry-run` ile aynısı |
+| `revalidate` | Sayfa önbelleğini atar. | `POST /api/revalidate` |
+| `backup` | Tabloların ve görsellerin şifreli dökümü, 90 gün saklanır. | `npm run backup` |
+| `prune` / `prune-dry-run` | Zamanı gelenleri siler ya da listeler. | `npm run prune` |
+| `alliances` | Siteden MightPulse ile eşitleme yapmasını ister. | `POST /api/alliances/sync` |
+| `webhooks` | Çeviri trigger'larını `supabase/webhooks.sql` dosyasından kurar. | Supabase CLI |
+| `config-push` | Giriş ayarlarını `supabase/config.toml` dosyasından uygular. | Supabase CLI |
+
+## İki kez basmak güvenli
+
+Bir iş, iki kez çalıştırıldığında bir kez çalıştırılmasıyla aynı sonucu bırakıyorsa **idempotent**'tir. Bu bir menü için önemlidir: insanlar çift tıklar ve başarısız bir çalıştırma genellikle baştan sona yeniden denenir.
+
+- `seed` yalnızca anahtarı henüz olmayan satırları ekler. Editörün tabloları (duyurular, etkinlikler, kurallar, rehberler) yalnızca boşken seed edilir, böylece bir moderatörün sildiği yer tutucu asla geri gelmez.
+- `sync-ui` her metni veritabanıyla karşılaştırır ve yalnızca farklı olan satırları yazar. Yazılan her satır çeviri trigger'ını tetikler, bu yüzden değişmemiş bir satır hiçbir şeye mal olmaz.
+- `translate`, saklanan hash'i hâlâ İngilizce metniyle eşleşen her satırı atlar. Hash'i [Çeviri pipeline'ı](/kingdom-1241/tr/languages/the-translation-pipeline/) bölümü açıklar.
+- `webhooks` trigger'ları yerinde değiştirir.
+
+## Varsayılan olarak dry run
+
+Menünün varsayılan görevi `translate-dry-run`'dır. Yanlış seçimle ya da hiç düşünmeden başlatılan bir çalıştırma hiçbir şey yazmaz. `prune`'un da aynı ikizi vardır ve Prune deployments workflow'u kutunun işareti kaldırılmadıkça dry run olarak başlar.
+
+Çeviri betiği bir adım daha ileri gider, çünkü gerçek bir çalıştırma para tutar:
+
+```ts
+// Fail safe: `--dry-run=true` or `--dry-run 1` must not start a real, paid run.
+const dryRun = "dry-run" in args
+  && !["false", "0", "no"].includes(String(args["dry-run"]).toLowerCase());
+```
+
+Bayraktan söz edilmesi, açıkça kapalı yazılmadıkça "dry" demektir. Olası iki hata "hiçbir şey yapmadı" ve "para harcadı" olduğunda, kod hiçbir şey yapmamaya doğru eğilir.
+
+## Bir komuta giden girdi
+
+İsteğe bağlı `language` girdisini bir insan yazar ve bu girdi bir shell komutuna aktarılır. Kullanılmadan önce bir desen, girdinin bir dil koduna (`fr`, `zh-TW`) benzediğini kontrol eder; benzemiyorsa adım durur. `webhooks` görevi de `sed` aracılığıyla SQL'e yapıştırdığı iki gizli anahtar için aynısını yapar: site adresi düz bir `https` adresi olmalı, ortak gizli anahtar ise yalnızca harf, rakam ve dört güvenli simgeden oluşmalıdır. Bu, bir web formundaki kuralın aynısıdır: kontrol etmediğin metinden asla komut oluşturma.
+
+## Neden bir dizüstü bilgisayarda değil
+
+Her Node görevinin bir `npm run` ikizi vardır ve her betik işe `.env.local` dosyasını yükleyerek başlar. Site sahibinin makinesinde bu dosya production anahtarlarını tutar, yani "denemek için" çalıştırılan bir betik canlı siteyi değiştirir. Bu rehberin senden asla bir betik çalıştırmanı istememesinin nedeni budur.
+
+<Aside type="danger" title="Bir betiğin test modu yoktur">
+`npm run prune`, `npm run backup`, `npm run db:seed` ve `npm run translate`, `.env.local`'ın gösterdiği veritabanı hangisiyse onun üzerinde işlem yapar. Onları oku; Maintenance menüsünden çalıştır.
+</Aside>
+
+Onları GitHub'da çalıştırmak üç şey katar: anahtarlar GitHub'ın şifreli gizli anahtarlarında kalır, her çalıştırma onu kimin başlattığını gösteren bir log bırakır ve kod tam olarak `main`'deki koddur.
+
+İki görev, site sahibinin Usage sayfası için geride bir not bırakır: `backup` ayarlar tablosuna `last_backup`, `prune` ise `last_prune` yazar. Notun yazılması bir `try` içine alınmıştır, böylece başarısız bir not, asıl işi yapmış olan job'ı asla başarısız kılmaz.
+
+## Menüde olmayan betikler
+
+| Betik | Neden menünün dışında kalıyor |
+| --- | --- |
+| `ui-review.ts`, `content-review.ts` | Çeviri incelemesi için salt okunur dışa aktarımlar. |
+| `content-fixes.ts` | İncelenmiş düzeltmeleri deponun dışındaki bir dosyadan uygular; `--apply` verilmedikçe neyin değişeceğini gösterir. |
+| `dev-admin.ts` | Yalnızca yerel geliştirme için şifreyle girilen bir hesap oluşturur. |
+| `prune-deployments.ts` | Kendi workflow'u var. |
+
+## Kodda nereye bakmalı
+
+- <CodeLink path=".github/workflows/maintenance.yml" />: menü, `TASK` satırı ve görev başına bir adım.
+- <CodeLink path="scripts/" />: betikler. Her biri bayraklarını listeleyen bir yorumla başlar.
+- <CodeLink path="scripts/env.ts" />: `loadEnv` ve hepsinin paylaştığı küçük argüman ayrıştırıcısı.
+- <CodeLink path="scripts/seed.ts" />: `upsertMissing` ve `seedEditorTables`, seed işleminin iki kuralı.
+- <CodeLink path="src/lib/i18n/sync-ui.ts" />: `sync-ui`'ın ne yazacağına karar veren `uiRowsToWrite`.
+- <CodeLink path="supabase/webhooks.sql" />: adresin ve gizli anahtarın gireceği yerlerde yer tutucular bulunan trigger'lar.
+- <CodeLink path="SETUP.md" />: 6. bölüm her görevi ve her gizli anahtarı listeler.
+
+<TryIt>
+1. <CodeLink path=".github/workflows/maintenance.yml" /> dosyasını aç ve bir çalıştırmayı elle takip et: düğme, görev `revalidate`. Hangi adımlar çalışır? Tam olarak iki tane bulmalısın: checkout ve `curl`.
+2. <CodeLink path="scripts/translate.ts" /> dosyasını aç (yalnızca oku) ve hiçbir şey gönderilmeden önce gerçek bir çalıştırmayı durduran iki kontrolü bul: yapılandırılmış provider yok ve çeviri duraklatılmış.
+3. `npx vitest run tests/lib/i18n/sync-ui.test.ts --reporter=verbose` komutunu çalıştır ve test adlarını oku: bunlar "yalnızca farklı olanı yaz" kuralının ta kendisi.
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Production'a karşı tek seferlik operasyon görevlerini nasıl çalıştırıyorsun?">
+Görevlerden oluşan bir açılır listesi olan tek bir GitHub Actions workflow'u ile. Çalıştırma görevini girdiden ya da hangi cron zamanlamasının tetiklendiğinden alır ve her adım o değer üzerindeki bir koşulla korunur. Görevler yerelde çalıştırabileceğim betiklerin aynısıdır, ama GitHub'da anahtarlar şifreli gizli anahtarlarda kalır, her çalıştırma loglanır ve kod main'deki koddur. Varsayılan seçenek bir dry run'dır, bu yüzden dikkatsiz bir tıklama hiçbir şeyi değiştirmez.
+</QA>
+
+<QA q="Idempotent ne demek ve projende nerede önemli?">
+Bir şeyi iki kez çalıştırmak, bir kez çalıştırmakla aynı sonucu verir. Seed'im yalnızca eksik satırları ekler, arayüz metni eşitlemesi yalnızca farklı olan satırları yazar ve çeviri, hash'i eşleşen satırları atlar. Bu önemlidir, çünkü işler yeniden denenir: bir hatadan sonra, bir çift tıklamayla ya da elle başlatılan bir çalıştırmayla çakışan bir zamanlamayla. Bir yeniden deneme satırları çoğaltabilseydi ya da silinmiş yer tutucuları geri getirebilseydi, düğmeye güvenle bir daha basamazdım.
+</QA>
+
+<QA q="Kullanıcının yazdığı bir değer workflow'unda bir shell komutuna gidiyor. Bunu nasıl güvenli hale getiriyorsun?">
+Onu doğrudan komut metnine değil, bir ortam değişkeni üzerinden aktarırım ve önce katı bir desene göre doğrularım: bir dil kodu, isteğe bağlı kısa bir ekle birlikte iki ya da üç harftir; başka her şey adımı durdurur. İki gizli anahtarı SQL'e yazan görev de aynısını yapar ve yalnızca bir tırnağı ya da sed ifadesini sonlandıramayacak karakterlere izin verir.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="Manually running a workflow" description="GitHub belgeleri: workflow_dispatch olayı ve tipli girdileri (choice, boolean, string)." href="https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow" />

@@ -1,0 +1,179 @@
+---
+title: The battle plan editor
+description: A plan and its child rows, the rule that only one plan is active, three pages with three different passwords, copying a plan for the next battle, and why a plan stays active while its feedback form is open.
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+<OneMinute>
+A battle plan is one row in `kvk_plans` with lists hanging off it: instructions, coordinators, formations, and the rows of the rally-leader page and the commander checklist. The editor has a tab for each of the three locked pages, and each page has its own password, which the forms refuse to repeat within one battle. Exactly one plan is active at a time; a database index guarantees it, and the save is ordered so that the risky part happens while the old plan is still live. "Duplicate" copies a plan with all its rows as an inactive draft for the next battle. While a battle's feedback form is open, its plan can't be deactivated and no other plan can be activated.
+</OneMinute>
+
+## A plan and its rows
+
+```mermaid
+flowchart LR
+  P["kvk_plans<br/>title, battle time,<br/>intro, password,<br/>active, published"]
+  subgraph T1["Tab 1 · Battle plan, all players"]
+    direction TB
+    R["kvk_rules · do, don't, info"]
+    C["kvk_coordinators"]
+    F["kvk_formations · A to L"]
+    R ~~~ C ~~~ F
+  end
+  subgraph T2["Tab 2 · Rally leaders"]
+    direction TB
+    LB["kvk_leader_briefs · own password"]
+    LR["kvk_leader_rules"]
+    RL["kvk_rally_leaders"]
+    LB ~~~ LR ~~~ RL
+  end
+  subgraph T3["Tab 3 · Commander checklist"]
+    direction TB
+    CB["kvk_checklist_briefs · own password"]
+    CI["kvk_checklist_items"]
+    CR["kvk_checklist_rules"]
+    CB ~~~ CI ~~~ CR
+  end
+  P --> T1
+  P --> T2
+  P --> T3
+```
+
+A **child row** is a row that belongs to a parent: every table in the boxes has a `plan_id` column pointing at its plan, declared `on delete cascade`, so deleting a plan deletes its rows with it. A **brief** is the one row per plan that turns a locked page on: its password, its introduction and a "published" switch.
+
+What players see of all this is in [The battle plan](/kingdom-1241/en/features/the-battle-plan/); this chapter is the council's side.
+
+## Saving a child row
+
+All seven list tables go through the same two helpers, `saveChild` and `deleteChild`, so they behave alike:
+
+- An update is written with `.eq("id", id).eq("plan_id", planId)`: the row must belong to the plan named in the form. A request that pairs one plan's id with another plan's row changes nothing.
+- A new row goes to the end of its list. If the list's last position can't be read, the save fails instead of guessing 0, which would put the row on top.
+- The ▲ ▼ arrows call `moveRow`, the same swap-and-renumber as in [The content editor](/kingdom-1241/en/admin/the-content-editor/), within one plan.
+
+The pure parsers in `kvk-forms.ts` hold the rules of each form. Two examples: a formation's preset letter is one of A to L (at most 12 per plan, and the database refuses a letter used twice in a plan), and its three troop percentages must add up to 100, which a database check constraint repeats.
+
+## One active plan
+
+The public pages show "the active plan". Two active plans would be a bug with no good answer, so the database forbids it:
+
+```sql
+create unique index if not exists kvk_plans_one_active_idx on public.kvk_plans (active) where active;
+```
+
+This is a **partial unique index**: it covers only the rows where `active` is true, and says their `active` value must be unique. Since that value is always `true`, at most one such row can exist. Inactive plans aren't in the index, so there can be any number of them.
+
+That index makes the save order matter. Saving plan B as active while plan A still is would be refused. Switching A off first and then saving B is worse: if B's save fails (say its address is taken), the kingdom has no plan. So `savePlan` does it in two writes:
+
+```mermaid
+flowchart TB
+  A["1 · Save B with active = false"] -->|"fails"| X["Stop. A is still active.<br/>Nothing lost."]
+  A -->|"saved"| B["2 · kvk_activate_plan(B):<br/>others off, B on,<br/>in one transaction"]
+  B -->|"fails"| Y["Stop. A is still active.<br/>B is saved, inactive."]
+```
+
+The risky part, the save with all its fields, happens while the old plan is still live. The switch itself needs two updates (the others off, then B on: two rows can't trade the flag in one statement, because the index is checked row by row), and they run inside one database function, `kvk_activate_plan` (migration 0038). A function body is one **transaction**: both updates happen or neither does. Until Dec 2026 the site sent them as two separate calls, and a failure of the second would have left the kingdom with no active plan until a moderator pressed Save again. While the function is missing (a deploy that runs ahead of its migration) the save falls back to those two calls.
+
+## Three pages, three passwords
+
+One battle has up to three locked pages for three audiences: all players, the rally leaders, and the commander with the coordinators. Each has its own shared password. If two pages shared one, the wider group could open the narrower page, so the forms refuse it:
+
+```ts
+export function passwordClash(password: string, others: OtherPasswords): string | null {
+  const mine = password.trim();
+  for (const [area, other] of Object.entries(others) as Array<[KvkArea, string | null | undefined]>) {
+    if (mine && other && mine === other.trim()) {
+      return `This is already the ${PAGE_PASSWORD_NAMES[area]} password. Each page needs its own, or one password would open both.`;
+    }
+  }
+  return null;
+}
+```
+
+`savePlan` checks the plan's password against the leader and checklist briefs; `savePageBrief` (one function for both briefs) checks a brief's password against the other two pages. A password is 4 to 64 characters. The **Suggest** button fills in six random digits from the browser's cryptographic random source.
+
+<Aside type="note" title="Why these passwords are stored readable">
+Unlike a user's login password, these are shared secrets that moderators must be able to read and pass on in the game chat, so the editor shows them. They live in tables the public key can't read at all. How a visitor's cookie proves they knew the password is in [Locked pages](/kingdom-1241/en/data-and-security/locked-pages/).
+</Aside>
+
+The introductions of all three pages use the Markdown editor, without images: the image bucket is public and these pages are not.
+
+## Other rules of the plan form
+
+- **A changed battle time must lie ahead.** The parser gets the server's clock and the stored time; a past time is only accepted when it is the one already stored, so an old plan can still be edited.
+- **The end time is optional**, and must come after the start. One button fills in the standard window, 12:00–17:00 UTC.
+- **Deleting a plan is for administrators** (`checkAccess("admin")`); everything else on these pages is for moderators.
+- **Text follows the usual rule**: changing the English title or introduction drops the other languages, and the pipeline refills them.
+
+## Duplicate: the next battle starts as a copy
+
+Battles repeat every two weeks and most of a plan carries over. `duplicatePlan` copies the plan row and the rows of all nine child tables. What it deliberately changes:
+
+| Field | In the copy | Why |
+| --- | --- | --- |
+| Title | "Copy of …" | So the two can be told apart |
+| Address (`slug`) | The old one plus `-copy-` and a time stamp | It must be unique |
+| Battle start and end | Empty | The next battle's date is always new |
+| Rally start times | Empty | They belonged to the old battle |
+| Active, published | Both off | A copy never goes live by itself |
+| The three passwords | New, six random digits each, all different (`distinctCodes`) | The last battle's passwords have been passed around for two weeks; a new battle must not open with them |
+| `id`, `created_at`, `updated_at` | New | The database fills them |
+
+What it deliberately keeps is each row's `source_hash`, the fingerprint of the English text that the translation pipeline compares. The copy has the same English and the same translations, so nothing is translated again except the new title, and corrections a moderator made by hand in one language survive the copy.
+
+## The plan and its feedback form
+
+After a battle, moderators open a feedback form for it. Players unlock the feedback page with the **active plan's** password. That creates a trap: activate the next battle's plan too early, and nobody can open the old battle's form any more.
+
+Two pure functions close the trap from both sides:
+
+| Function | Refuses | When |
+| --- | --- | --- |
+| `activationProblem` | Activating another plan | A different plan's form is open |
+| `activationProblem` | Deactivating this plan | Its own form is open |
+| `activationProblem` | Unpublishing the active plan | Its own form is open (players unlock the form with the published plan's password) |
+| `deletePlan` | Deleting a plan | Its own form is open; otherwise the audit entry counts the feedback and joiner answers that go with it |
+| `feedbackOpenProblem` | Opening a form | Its plan is not the active one, or isn't published |
+
+Each returns a sentence that tells the moderator what to do first ("close it first: that plan → Player feedback → untick Open"), and the action shows it on the Active tick box. A rule that says how to get unstuck is worth more than a bare "not allowed". The form itself is covered in [Battle feedback](/kingdom-1241/en/features/battle-feedback/).
+
+## Where to look in the code
+
+- <CodeLink path="src/lib/admin/kvk-actions.ts" />: `savePlan`, `duplicatePlan`, `saveChild`, `savePageBrief`, `moveRow`.
+- <CodeLink path="src/lib/admin/kvk-forms.ts" />: the pure parsers, `passwordClash`, `activationProblem`, `moveInList`.
+- <CodeLink path="src/lib/admin/kvk-data.ts" />: the uncached loaders of the three tabs.
+- <CodeLink path="src/app/[locale]/admin/(gated)/kvk/" />: the list of plans and the three editor pages.
+- <CodeLink path="src/components/admin/PlanEditorTabs.tsx" />: the tabs.
+- <CodeLink path="src/components/admin/PageBriefForm.tsx" />: one form for both briefs.
+- <CodeLink path="supabase/migrations/0002_kvk.sql" />: the tables and the one-active index.
+
+<TryIt>
+1. Run `npx vitest run tests/lib/admin/kvk-forms.test.ts -t activationProblem --reporter=verbose`.
+2. Open <CodeLink path="src/lib/admin/kvk-actions.ts" />, find `const activating =` in `savePlan` and follow the two steps of the diagram in the code; then read <CodeLink path="supabase/migrations/0038_kvk_activate_plan.sql" />.
+3. In the same file, find `ROW_META` and read the comment above it. Which column is copied on purpose?
+</TryIt>
+
+## Interview questions
+
+<QA q="How do you make sure only one plan is active?">
+"With a partial unique index in Postgres: unique on the active column, only for rows where active is true. The database then refuses a second active row whatever the code does. In the save I order the writes around it: first save the plan as inactive, then one database function switches the others off and this one on in a single transaction, so neither a failed save nor a failed switch leaves the site without an active plan."
+</QA>
+
+<QA q="Why enforce a rule in the database when the code already checks it?">
+The code is one of several writers: there is also a seed script, a restore from backup and the database console. A constraint holds for all of them, and it holds when two moderators save in the same second, which a check in application code can't promise without a lock. I keep the friendly message in the code and the guarantee in the database.
+</QA>
+
+<QA q="Tell me about a business rule that came from how people really use the site.">
+The feedback page opens with the active plan's password. So activating the next plan early would lock players out of the previous battle's form. Two small pure functions refuse to activate another plan, or deactivate this one, while a form is open, and refuse to open a form for an inactive plan. Each returns a sentence saying what to do first. They are pure, so the three cases are unit-tested without a database.
+</QA>
+
+## Read more
+
+<LinkCard title="Partial indexes" description="Postgres docs. Read the example on a unique index over a subset of rows: it is the one-active-plan rule." href="https://www.postgresql.org/docs/current/indexes-partial.html" />

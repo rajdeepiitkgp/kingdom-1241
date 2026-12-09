@@ -1,0 +1,129 @@
+---
+title: Yapay zekâ faturası
+description: Sitenin kullanım başına para tutan tek parçası; hangi modelin hangi işi yaptığı, token'ların nereye gittiği, hacmi küçük tutan kurallar, site sahibinin duraklatma anahtarı ve daha büyük bir modelin bir zamanlar faturayı nasıl şişirdiği.
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: 8428858fb5bc */}
+
+<OneMinute>
+Bir yapay zekâ modeli token başına ödenir: token kabaca bir kelimenin bir parçasıdır ve gönderdiğin (input, girdi) ve geri gelen (output, çıktı) için sayılır. Sitenin üç yapay zekâ işi var: içeriği çevirmek, geri bildirim cevaplarını İngilizceye çevirmek ve bir savaşın geri bildirimini özetlemek. Üçü de varsayılan olarak en küçük Claude modelini, Haiku'yu kullanır ve her biri bir ortam değişkeniyle daha büyük bir modele taşınabilir. Pipeline olabildiğince az token gönderir: yalnızca İngilizce metin değiştiğinde, yalnızca değişen sütunu, birkaç satırı tek istekte. Site sahibi hepsini tek bir anahtarla duraklatabilir. Varsayılanlar bir testle sabitlenmiştir, çünkü bir kez daha büyük bir modeli gösterdiklerinde fatura bunu belli etti.
+</OneMinute>
+
+## Üç iş, tek anahtar
+
+```mermaid
+flowchart TB
+  P{"Durduruldu mu ya da<br/>provider anahtarı yok mu?"}
+  P -->|"evet"| N["AI çağrısı yok.<br/>Yedek olarak İngilizce görünür"]
+  P -->|"hayır"| J
+  subgraph J["Üç iş"]
+    direction TB
+    T["İçerik çevirisi<br/>ANTHROPIC_MODEL<br/>her İngilizce düzenlemede"]
+    F["Geri bildirim İngilizceye<br/>RETRO_TRANSLATE_MODEL<br/>moderatörün düğmesi"]
+    S["Geri bildirim özeti<br/>RETRO_ANALYSIS_MODEL<br/>site sahibinin düğmesi"]
+    T ~~~ F ~~~ S
+  end
+```
+
+| İş | Değişken | Varsayılan | Kim başlatır | Akıl yürütme eforu |
+| --- | --- | --- | --- | --- |
+| İçeriği ve arayüz metinlerini çevirmek | `ANTHROPIC_MODEL` | `claude-haiku-5-5` | Veritabanı webhook'u ya da Maintenance `translate` görevi | düşük |
+| Geri bildirim metinlerini İngilizceye çevirmek | `RETRO_TRANSLATE_MODEL` | `claude-haiku-5-5` | Herhangi bir moderatör | düşük |
+| Bir savaşın geri bildirimini özetlemek | `RETRO_ANALYSIS_MODEL` | `claude-haiku-5-5` | Yalnızca site sahibi | yüksek |
+
+"Effort" (efor), modele ne kadar akıl yürütme harcayacağını söyleyen bir istek ayarıdır. Kısa bir metni bir sözlükle çevirmek az ister; bir savaşın her cevabını okuyup temaları adlandırmak daha fazlasını.
+
+## Provider seçimi
+
+`provider.ts`, hangi servisin çevireceğine süreç başına bir kez karar verir: `TRANSLATION_PROVIDER`, `anthropic`, `gemini` ya da `off` diyebilir; ayarlanmamışsa anahtarı varsa Anthropic'i, sonra Gemini'yi, sonra off'u seçer. İki provider da aynı prompt'u alır ve aynı JSON biçimini döndürmek zorundadır, yani değiştirmek başka hiçbir şeyi değiştirmez. Yeni bir provider tek bir fonksiyon yazardı: `translateFields`.
+
+`off` bir hata değil, desteklenen bir durumdur. Sayfalar çevirinin eksik olduğu yerde İngilizce gösterir ve webhook route'u yalnızca önbelleği yeniler.
+
+## Token'lar nereye gider ve ne kadar azı
+
+Çeviri pipeline'ı [çeviri pipeline'ı](/kingdom-1241/tr/languages/the-translation-pipeline/) bölümünde anlatılır. Fatura açısından bakınca dört kural önemlidir:
+
+1. **Bir sayfa görüntülenirken asla.** Çeviri, metin kaydedildiğinde çalışır. Bin ziyaretçi, hiç ziyaretçi olmamasıyla aynı maliyettedir.
+2. **Yalnızca değişen sütun.** Her satır, çevrilebilir her sütun için bir hash saklar. Bir planın başlığını düzenlemek uzun girişini yeniden göndermez.
+3. **Gruplanmış istekler.** Aynı dile ihtiyaç duyan satırlar, 9.000 karaktere ya da 40 satıra kadar tek bir isteğe girer. Talimatlar ve sözlük satır başına değil, istek başına bir kez ödenir.
+4. **İkinci tur bedavadır.** Pipeline'ın kendi yazması webhook'u yeniden tetikler; hash'ler eşleşir, yani hiçbir şey gönderilmez.
+
+Çözülmüş bir örnek. Bir moderatör bir duyurunun başlığındaki bir yazım hatasını düzeltir. Tek bir satırda tek bir sütun değişti. Pipeline, İngilizce dışındaki her etkin dil için küçük bir istek yapar (on dilin hepsi gösteriliyorsa dokuz), aynı anda üçü çalışır. Duyurunun gövdesi gönderilmez.
+
+Geri bildirim işleri aynı fikri izler. Cevaplar 25'lik partiler halinde, aynı anda üç parti çevrilir ve her parti döner dönmez saklanır, yani yarıda duran bir çalıştırma yine de ilerleme kaydetmiştir. Onu yeniden çalıştırmak yalnızca henüz İngilizcesi olmayan cevaplar için ödeme yapar. Özet, her cevabı okuyan tek bir istektir (900.000 karaktere kadar girdi): sitedeki en büyük tekil yapay zekâ çağrısı; bu yüzden düğmesi site sahibine aittir ve action server'da `isOwner`'ı yeniden kontrol eder.
+
+<Aside type="note" title="Her çalıştırma token sayısını bırakır">
+Modeli çağıran her çalıştırma, işini, istek sayısını ve girdi ve çıktı token'larını içeren bir satır yazar (`ai_runs` tablosu); iki geri bildirim action'ı da aynı sayılarla bir audit kaydı yazar. Site sahibinin Usage sekmesi satırları son 24 saat, 7 gün ve 30 gün için toplar. Yani "token'ları hangi iş harcadı" sorusunun sitenin kendi kayıtlarında bir cevabı vardır; nasıl olduğunu bundan önceki bölüm, Usage sayfası, gösterir.
+</Aside>
+
+## İki kez ödemeden başarısız olmak
+
+`withRetry` bir isteği en fazla dört kez dener; denemeler arasında 2, 4 ve 8 saniye bekler. Yalnızca sonradan başarılı olabilecekleri tekrar dener: rate limit'ler, zaman aşımları, aşırı yüklenmiş sunucular. Modelin reddettiği ya da kötü bir anahtarla yapılan bir istek hemen başarısız olur. Asla geçmeyecek bir hatayı tekrar denemek, hiçbir şey için dört kez ödemenin yoludur.
+
+## Duraklatma anahtarı
+
+Site sahibinin ayarlarında bir fren vardır: Machine translation [makine çevirisi], durdurulmuş ya da çalışıyor, `app_config` içinde `translation` altında saklanır. Durdurulmuşken:
+
+- webhook route'u yine cevap verir ve yine önbelleği yeniler, yani düzenlemeler İngilizce olarak görünür;
+- `translate` betiği çalışmayı reddeder;
+- iki geri bildirim yapay zekâ düğmesi de "Machine translation is paused" cevabını verir.
+
+Devam ettirdikten sonra tek bir Maintenance `translate` çalıştırması bu arada düzenlenenleri doldurur. Ayar önbelleksiz okunur, yani fren bir sonraki istekte çalışır. Okunamazsa çalışıyor sayılır: bir veritabanı problemi çevirileri sessizce durdurmamalıdır.
+
+## Opus hikâyesi
+
+Başlarda Anthropic işleri daha büyük bir model olan Claude Opus üzerinde çalışıyordu. SETUP.md ölçeği hâlâ kaydeder: bütün siteyi dört dile çevirmek Claude Opus'ta yaklaşık bir dolar, Haiku'da birkaç sente mal oluyordu. Böyle bir çarpan tek bir duyuruda görünmez, bir patlamada görünür.
+
+Kod patlamaların nereden geldiğini kaydeder. Her arayüz metni bir veritabanı satırıdır ve yazılan her satır çeviri webhook'unu tetikler. Hepsini yeniden yazan bir eşitleme, `sync-ui.ts` içindeki yorumun sözleriyle, "hundreds of calls that changed nothing" [hiçbir şeyi değiştirmeyen yüzlerce çağrı] yapıyordu.
+
+Site sahibinin Ekim 2026'daki kararı: her Anthropic işi varsayılan olarak Haiku kullanır. Bunu üç şey böyle tutar:
+
+- **Varsayılanlar koddadır** ve bir değişken bir işi bilerek daha büyük bir modele taşır.
+- **Bir test onları sabitler.** Adı nedenini söyler: "uses Claude Haiku for every AI job unless a variable says otherwise (the owner's choice: the larger models ran up the bill)".
+- **Patlama kaynağında düzeltildi**: eşitleme yalnızca farklı olan satırları yazar.
+
+<Aside type="tip" title="Sağlayıcının tarafında da bir maliyet koruması">
+Usage sekmesi, Anthropic'in kullanım sayfasına orada aylık bir sınır koyma tavsiyesiyle birlikte bağlantı verir. Kodda bir hata olduğunda, sağlayıcının konsolundaki bir tavan son savunma hattıdır.
+</Aside>
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="src/lib/translate/provider.ts" />: provider seçimi, paylaşılan prompt ve `withRetry`.
+- <CodeLink path="src/lib/translate/anthropic.ts" />: `ANTHROPIC_MODEL`, düşük efor ve her isteğin token'larının çalıştırmanın sayacına nerede girdiği.
+- <CodeLink path="src/lib/translate/translate-row.ts" />: sütun başına hash'ler ve gruplama; baştaki yorumu oku.
+- <CodeLink path="src/lib/translate/pause.ts" />: duraklatma ayarı, yirmi satır.
+- <CodeLink path="src/lib/retro/ai.ts" />: iki geri bildirim modeli.
+- <CodeLink path="src/lib/retro/analyse.ts" />: partiler, sonra tek bir özet.
+- <CodeLink path="tests/lib/translate/anthropic.test.ts" />: varsayılanları sabitleyen test.
+
+<TryIt>
+1. `npx vitest run tests/lib/translate/anthropic.test.ts --reporter=verbose` çalıştır ve ilk testin adını sesli oku. Opus hikâyesi tek satırda budur.
+2. `npx vitest run tests/lib/translate/pause.test.ts --reporter=verbose` çalıştır, sonra <CodeLink path="src/lib/translate/pause.ts" /> dosyasını aç. `parseTranslationSettings`, anlamadığı bir değer için ne döndürür?
+3. <CodeLink path="src/lib/translate/provider.ts" /> içinde `withRetry`'ı bul ve tekrar denediği hataları listele. Hangi yaygın hata bilerek eksik?
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Bir LLM özelliğinin maliyetini nasıl kontrol altında tutarsın?">
+Dört katman. Birincisi, onu seyrek çağır: çeviri bir sayfa görüntülendiğinde değil, metin kaydedildiğinde çalışır ve sütun başına bir hash, yalnızca değişen metnin gönderilmesi demektir. İkincisi, onu ucuza çağır: varsayılan olarak en küçük model, çeviri için düşük akıl yürütme eforu, satırlar gruplanır ki prompt ve sözlük istek başına bir kez ödensin. Üçüncüsü, modeli bir ayar yap ve varsayılanı bir birim testiyle sabitle ki kimse onu yanlışlıkla değiştirmesin. Dördüncüsü, site sahibine bir fren ver: tek bir anahtar her yapay zekâ işini duraklatır ve site İngilizce çalışmaya devam eder.
+</QA>
+
+<QA q="Hiç bir bulut faturasıyla şaşırdın mı?">
+Evet, yapay zekâ faturasıyla. Site önce büyük bir modelle çeviriyordu; metin başına bakınca sorun yok gibiydi. Sonra bir bakım görevi her arayüz metnini yeniden yazdı, her yazma bir çeviri webhook'unu tetikledi ve çağrılar büyük modelin fiyatıyla birikti. Bunu iki yerde düzelttim: görev artık yalnızca değişen satırları yazıyor ve her yapay zekâ işi varsayılan olarak en küçük modeli kullanıyor; bir varsayılan değişirse başarısız olan bir testle birlikte. Çıkardığım ders, bir özelliği çağrı başına değil, patlama başına fiyatlamak.
+</QA>
+
+<QA q="Yapay zekâ sağlayıcısı çöktüğünde ya da kapatıldığında siteye ne olur?">
+Görünür hiçbir şey bozulmaz. İngilizce kaynak dildir ve her metin ona geri düşer, yani eksik bir çeviri İngilizce görünür. Başarısız bir istek, giderek uzayan aralarla en fazla dört kez tekrar denenir, ama yalnızca rate limit gibi geçebilecek hatalar için. Yine başarısız olursa sütun eksik sayılır ve bir sonraki çalıştırma yeniden dener. Provider off'a ayarlıyken webhook yalnızca önbelleği yeniler.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="Anthropic API documentation" description="Sağlayıcının kendi dokümanları: modeller, token'lar ve fiyatlandırma. Güncel model adlarını ve fiyatları bu rehberde değil, burada kontrol et." href="https://docs.anthropic.com/" />

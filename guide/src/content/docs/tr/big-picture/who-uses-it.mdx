@@ -1,0 +1,121 @@
+---
+title: Siteyi kimler kullanıyor
+description: Ziyaretçiler, şifre sahipleri ve konseyin dört rolü, her birinin neler yapabildiği ve sitenin onları nasıl ayrı tuttuğu.
+sidebar:
+  order: 2
+---
+
+import { Aside } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: c3fcdbda976a */}
+
+<OneMinute>
+Üç katman. Bağlantıya sahip herkes, herkese açık siteyi kendi dilinde, hesap açmadan okur. Bazı sayfalar hesap yerine ortak bir şifreyle açılır: savaş planı, ralli liderlerinin planı, komutanın kontrol listesi ve her Rally Sync odası. Konsey Discord ile oturum açar ve neyi değiştirebileceklerine bir rol karar verir: moderatörler içeriği düzenler, yöneticiler ayrıca kişileri yönetir, ayarlar ise yalnızca site sahibinin elindedir ve yöneticileri de yalnızca o atar.
+</OneMinute>
+
+## Üç katman
+
+```mermaid
+flowchart TB
+  subgraph L1["🌍 Bağlantısı olan herkes, hesap yok"]
+    pub["Ana Sayfa · Etkinlikler · Kurallar · Rehberler<br/>İttifaklar · Transferler · KvK hazırlık günleri · Araçlar"]
+  end
+  subgraph L2["🔑 Şifre sahipleri, hesap yok"]
+    pw["Savaş planı + geri bildirim formu + hazırlık sayfasının buff günleri<br/>Bakanlık kayıtları · katılımcı anketi<br/>Ralli liderlerinin planı<br/>Komutan kontrol listesi<br/>Bir Rally Sync odası ya da davet bağlantısı"]
+  end
+  subgraph L3["🛡️ Konsey, Discord ile oturum"]
+    direction LR
+    mod["Moderatör"] --> adm["Yönetici"] --> own["Site sahibi"]
+  end
+  L1 --> L2 --> L3
+```
+
+Her katman, üstündekinin yapabildiği her şeyi yapabilir. Konseyin içindeki oklar "ve ayrıca" anlamına gelir.
+
+## 1. katman: herkes
+
+Oyuncular hiçbir zaman kayıt olmaz. Discord'daki bağlantıyı açarlar, site dillerini tarayıcıdan seçer (değiştirebilirler) ve okurlar. Sitede seçtikleri şeyler, örneğin karanlık mod, daha büyük yazı boyutu ya da hangi turları gördükleri, sunucuda değil kendi tarayıcılarında saklanır.
+
+## 2. katman: ortak şifreler
+
+Bir savaş planı düşman krallıklardan uzak durmalı, ama yalnızca onu okumak isteyen insanlar için her oyuncuya bir hesap açmak fazla kaçar. Bu yüzden her kilitli sayfanın **tek bir ortak şifresi** vardır; konsey bunu doğru kişilerle paylaşır (örneğin Discord'da):
+
+| Sayfa | Şifreyi kim alır |
+| --- | --- |
+| Savaş planı (ayrıca savaştan sonraki geri bildirim formu, başka açıdan herkese açık olan hazırlık sayfasındaki konseyin buff günleri ve hazırlık haftasından önceki bakanlık kayıtları) | Krallığın her oyuncusu |
+| Ralli liderlerinin planı | Ralli başlatan oyuncular |
+| Komutan kontrol listesi | Savaş komutanı ve koordinatörler |
+| Bir Rally Sync odası | O odadaki oyuncular (ya da odanın davet bağlantısını alırlar) |
+
+Doğru şifre tarayıcıya **imzalı bir cookie** yerleştirir, böylece sayfa o cihazda açık kalır. Şifreyi değiştirirsen eski cookie'lerin hepsi çalışmaz olur: sızan bir şifre böyle kapatılır. Yanlış tahminler adres başına yavaşlatılır ("try again in …" [… sonra tekrar dene]), tek bir plandaki çok sayıda yanlış tahmin de Discord'da konseyi uyarır. Cookie'nin nasıl üretildiğini [Kilitli sayfalar](/kingdom-1241/tr/data-and-security/locked-pages/) gösterir.
+
+<Aside type="note" title="Hiçbir iki sayfa aynı şifreyi paylaşmaz">
+Editör, liderlerin planına ya da kontrol listesine savaş planıyla aynı şifreyi vermeyi reddeder, çünkü o zaman her oyuncu liderlerin sayfalarını açabilirdi.
+</Aside>
+
+## 3. katman: konsey
+
+Konsey üyeleri **Discord** ile oturum açar. İlk oturum açış, henüz hiçbir şey yapamayan **member** rolüyle bir profil oluşturur; bir yönetici onu yükseltir ya da daha önce (Discord adına göre) yapılmış bir **ön yetkilendirme** kendiliğinden uygulanır.
+
+| Yapabilir mi… | Moderatör | Yönetici | Site sahibi |
+| --- | :---: | :---: | :---: |
+| Duyuruları, etkinlikleri, kuralları, rehberleri, ittifak sayfalarını düzenlemek | ✓ | ✓ | ✓ |
+| Savaş planlarını, liderlerin planlarını, kontrol listelerini düzenlemek | ✓ | ✓ | ✓ |
+| Hediye kodlarını yönetmek, Rally Sync odaları açmak | ✓ | ✓ | ✓ |
+| Hazırlık haftasının buff günlerini belirlemek; bakanlık turlarını açmak, oyuncuları yerleştirmek, çizelgeyi yayınlamak | ✓ | ✓ | ✓ |
+| Geri bildirimi okumak, yazdırmak ve dışa aktarmak; tek bir yanıtı silmek | ✓ | ✓ | ✓ |
+| Moderatör atamak, hesap kaldırmak | | ✓ | ✓ |
+| Transfer sayfasını ve Discord bağlantılarını düzenlemek | | ✓ | ✓ |
+| Bütün bir planı, bir savaşın tüm geri bildirimini ya da bir bakanlık turunun tüm kayıtlarını silmek | | ✓ | ✓ |
+| Hangi geri bildirimi kimin yazdığını görmek; yapay zekâ özetini çalıştırmak | | | ✓ |
+| Yönetici atamak ya da görevden almak | | | ✓ |
+| Ayarları açmak: kullanım, Rally Sync sınırları, ittifaklar, diller | | | ✓ |
+
+### Site sahibi özeldir
+
+Site sahibi veritabanında bir satır değildir. Sitenin Vercel'deki ayarları tek bir Discord kullanıcı kimliğini (`SITE_OWNER`) belirtir ve o Discord hesabıyla oturum açan kişi site sahibidir. Bu, ağacın tepesini sitenin içinden kırılamaz kılar:
+
+- site sahibinin rolünü kimse düşüremez, onu kimse kaldıramaz, başka bir yönetici bile;
+- kimse kendi rolünü değiştiremez;
+- yöneticileri yalnızca site sahibi atar ya da görevden alır;
+- site sahibini değiştirmek siteye değil, Vercel'in ayarlarına erişim gerektirir.
+
+<Aside type="caution" title="Bilerek iki kez kontrol edilir">
+Bir rol, bir yönetim sayfası çizilirken kontrol edilir, bir şeyi değiştiren her eylemin içinde de **bir kez daha**. Bir düğmeyi gizlemek güvenlik değildir: istek düğme olmadan da gönderilebilir. Next.js'te sayfa kontrolünün tek başına neden yetmediğini [Konseyin oturum açması](/kingdom-1241/tr/data-and-security/council-sign-in/) anlatır.
+</Aside>
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="src/lib/auth/roles.ts" />: üç rol, kimin kimden üstün olduğu ve rol değiştirme kuralları (`roleChangeProblem`).
+- <CodeLink path="src/lib/auth/owner.ts" />: site sahibinin `SITE_OWNER` üzerinden nasıl tanındığı.
+- <CodeLink path="src/lib/kvk/access.ts" />: üç kilitli savaş sayfasının imzalı cookie'leri.
+- <CodeLink path="src/lib/rally-sync/access.ts" />: Rally Sync'in oda cookie'leri ve davet bağlantıları.
+- <CodeLink path="tests/lib/auth/roles.test.ts" />: test olarak yazılmış rol kuralları.
+
+<TryIt>
+Rol kurallarının testlerini çalıştır ve adlarını oku; bu adlar kuralları düz cümlelerle anlatır:
+
+```sh
+npx vitest run tests/lib/auth/roles.test.ts --reporter=verbose
+```
+
+Sonra <CodeLink path="src/lib/auth/roles.ts" /> dosyasını aç, `roleChangeProblem` fonksiyonunu bul ve bir yönetici başka birini yönetici yapmaya çalıştığında ne yanıt verdiğini çöz.
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Savaş sayfaları için neden kullanıcı hesapları yerine ortak şifreler?">
+Hedef kitle, savaş günü yalnızca bir planı okuması gereken koca bir krallık dolusu oyuncu. Hesaplar; kayıt, şifre sıfırlama ve korunması gereken kişisel veri demek olurdu, hem de iki haftada bir değişen bir sayfa için. Sayfa başına ortak bir şifre, cihaz başına imzalı bir cookie, tahminleri yavaşlatan bir sınırlama ve çok sayıda yanlış denemede bir uyarı, başka bir krallığa karşı yeterli koruma sağlar; sızan bir şifre de değiştirilerek çözülür, bu da her cihazın oturumunu kapatır.
+</QA>
+
+<QA q="Kimsenin kendini yönetici yapamayacağından nasıl emin oluyorsun?">
+Birkaç katmanla. Rol veritabanında durur ve yalnızca, önce işlemi yapanın rolünü kontrol eden server action'lar tarafından değiştirilir. Kimse kendi rolünü değiştiremez. Yöneticileri yalnızca site sahibi atayabilir ya da görevden alabilir; site sahibi de veritabanında değil, barındırma ayarlarında tanımlıdır, dolayısıyla hiçbir veritabanı değişikliği ikinci bir site sahibi yaratamaz. Ayrıca kullanıcının kimliği, oturum açmış bir kullanıcının kendisinin düzenleyebileceği profil alanlarından değil, Discord'un doğrulanmış kimlik verisinden okunur.
+</QA>
+
+<QA q="Ön yetkilendirme nedir ve neden var?">
+Bir kişi daha hiç oturum açmadan, Discord adına verilen bir rol. Kişi ilk kez oturum açtığında bu yetki eşleştirilir ve uygulanır, böylece konsey yeni bir moderatörün erişimini önceden hazırlayabilir. Yetkiler her oturum açışta yeniden uygulanır; birinin rolünü düşürmenin ya da onu kaldırmanın eşleşen yetkilerini de kaldırmasının nedeni budur, yoksa eski rol bir sonraki oturum açışında geri gelirdi.
+</QA>

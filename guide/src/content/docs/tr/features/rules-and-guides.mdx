@@ -1,0 +1,126 @@
+---
+title: Kurallar ve rehberler
+description: Bağlantı verilebilen sekmeler olarak kural konuları, her ittifak için bir sekmesi olan rehberler, telefonun hatırladığı ittifak ve sayfa adreslerinin nereden geldiği.
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: 12de348bfd33 */}
+
+<OneMinute>
+Kurallar sayfası, her konu için bir tane olmak üzere bir sekme sırasıdır ve her sekmenin bir adresi vardır (`/rules#kvk`), böylece bir moderatör doğrudan ona bağlantı verebilir. Bir rehber, ortak bir metin ve ardından her ittifakın o etkinliği kendi oynama biçimini anlatan sekmelerden oluşur; oyuncunun seçtiği sekme cihazda hatırlanır ve diğer her rehberde önce o açılır. İki durumda da server metni temizler (sanitise) ve yalnızca ziyaretçinin dilini gönderir; sekmelerin kendisi küçük bir Client Component'tir. Adresler (slug'lar) başlıktan üretilir ve biri değiştiğinde ona işaret eden bağlantılar da taşınır.
+</OneMinute>
+
+## Server hazırlar, client değiştirir
+
+```mermaid
+flowchart TB
+  DB[("kural konuları + kurallar<br/>rehberler + ittifak kısımları")]
+  S["Sayfa · Server Component<br/>yayınlanan satırları tut,<br/>dili seç,<br/>HTML'i temizle"]
+  C["Sekmeler · Client Component<br/>yalnızca düz metin alır"]
+  U["URL hash,<br/>kurallar için"]
+  LS["localStorage,<br/>rehberler için"]
+  DB --> S --> C
+  U -->|"hangi sekme<br/>açılır"| C
+  LS -->|"hangi sekme<br/>açılır"| C
+```
+
+Sekmeler JavaScript ister, bu yüzden bir Client Component'tirler. Ama HTML'i temizleyen kod (sanitiser, bkz. [güvenilmeyen metin](/kingdom-1241/tr/data-and-security/untrusted-text/)) büyüktür ve server'da kalmalıdır. Ayrım şöyle: sayfa fonksiyonu her kuralın metnini `prepareRichText` ile temizler, ziyaretçinin dilini `pick` ile seçer ve sekmelere düz metinlerden oluşan bir liste verir. Sekmeler yalnızca hangi metnin gösterileceğini seçer. Bir test her Client Component'in import'larını dolaşır ve sanitiser bunlardan birinden erişilebilir hale gelirse başarısız olur.
+
+## Kurallar: adresi olan bir sekme
+
+Bir **kural konusu** (`rule_topics` tablosunun bir satırı) bir sekmedir; kuralları onun altında numaralı kartlardır. Her konunun bir **slug**'ı vardır, yani bir adreste güvenle kullanılabilen kısa bir ad; sekmenin adresi de `#` işaretinden sonra gelen bu slug'dır.
+
+Bir adresin `#` işaretinden sonraki kısmı **hash**'tir. Tarayıcı onu server'a asla göndermez, bu yüzden server hangi sekmenin istendiğini bilemez. Sekmeler onu tarayıcıda okur:
+
+```ts
+// src/components/rules/RulesTabs.tsx (trimmed)
+const hashSlug = useSyncExternalStore(subscribeHash, readHash, readServerHash);
+const active = topics.find((t) => t.slug === hashSlug) ?? topics[0];
+```
+
+Açık sekmenin tek kaynağı hash'tir; hiçbir konuyu adlandırmıyorsa ilk konu açılır. Server'ın hash snapshot'ı boş bir metindir, bu yüzden server ilk sekmeyi render eder ve sayfa daha hiçbir betik çalışmadan kuralları gösterir. Bir dokunuş yeni hash'i `history.replaceState` ile yazar, böylece adres çubuğunu kopyalamak Geri düğmesinin geçmişini doldurmadan o sekmeye bir bağlantı verir; `replaceState` hiçbir `hashchange` tetiklemediği için dokunuş bu olayı kendisi gönderir ve bileşen hash'i yeniden okur. Daha önceki bir sürüm dokunulan sekmeyi hash'in yanında kendi state'inde tutuyordu ve bir dokunuştan sonra bir `#topic` bağlantısı artık sekme değiştirmiyordu: tek bir olgu için iki doğruluk kaynağı.
+
+<Aside type="note" title="Doğru yapılmış sekmeler">
+Düğmeler `role="tab"` ve `aria-selected` taşır, Tab tuşunun sırasında yalnızca açık sekme bulunur ve ok tuşları sekmeler arasında gezinir. Arapçada sıra sağdan sola akar, bu yüzden ok tuşları aynalanır: "ileri" <kbd>←</kbd> tuşudur. Telefonda sıra yana kayar ve seçilen sekme ortaya kaydırılır.
+</Aside>
+
+## Rehberler: tek metin, ittifak başına bir sekme
+
+Bir rehberin büyük kısmı herkes için aynıdır: etkinlik nedir ve nasıl işler. Ama bir Bear Hunt'ın saati ya da hangi ralliyi kimin yöneteceği ittifaktan ittifaka değişir. Bu yüzden bir rehberin ortak bir metni ve **ittifak kısımları** vardır (`guide_sections` tablosu): rehber ve ittifak başına en fazla bir tane, herhangi bir moderatör tarafından yazılır.
+
+Herkese açık sayfada kısımlar sekmelere dönüşür; ana sayfadaki ittifaklarla aynı sırada (en güçlü önce; ana sayfanın listesinde olmayan bir ittifakın kısmı en sona gider). Bu sıralama saf fonksiyon `orderByAlliance`'tır.
+
+### Hatırlanan ittifak
+
+Bir oyuncu tek bir ittifaka aittir. Onu her rehberde yeniden seçmek bıktırıcı olurdu, bu yüzden seçim bütün rehberler için tarayıcının `localStorage`'ında tek bir anahtar altında, `kd1241_guide_alliance`'ta tutulur. Hangi sekmenin açılacağına `openSection` karar verir:
+
+| Bu rehberin sekmeleri | Hatırlanan | Açılan |
+| --- | --- | --- |
+| `NAM`, `ULU` | `ULU` | `ULU` |
+| `NAM`, `ULU` | `BRT` (burada kısmı yok) | `NAM`, ilki |
+| `NAM`, `ULU` | hiçbir şey | `NAM` |
+| `NAM` | `Nam` | `NAM`: etiketler büyük/küçük harfe duyarlıdır, yani `Nam` başka bir ittifaktır |
+
+İki ayrıntı bunu sağlam kılar:
+
+- **Depolama engellenmiş olabilir.** Gizli pencereler ve bazı uygulama içi tarayıcılar `localStorage`'ı reddeder. Her okuma ve yazma bir `try` içinde durur; başarısız olduğunda sekme yine değişir, yalnızca seçim saklanmaz.
+- **İttifak sayfası da onu ayarlar.** Bir ittifakın sayfasındaki rehber bağlantısı bir `AllianceGuideLink`'tir: ona dokunmak önce o ittifakı saklar, böylece rehber onun sekmesinde açılır.
+
+<Aside type="tip" title="Giriş gerekmez">
+Bu bir veri değil, bir tercihtir: kaybolursa hiçbir şey kaybedilmez ve cihazdan asla çıkmaz. Oyuncuların hesabı olmayan bir sitede `localStorage`'da yaşayabilmesinin nedeni budur.
+</Aside>
+
+## Adresler nereden gelir
+
+Bir rehber `/guides/<slug>` adresinde yaşar. Moderatörler bir slug yazabilir; boş bıraktıklarında `slugify` İngilizce başlıktan bir tane üretir: aksanlar atılır, her şey küçük harfe çevrilir, diğer karakterlerin her dizisi tek bir `-` olur ve sonuç 60 karakterde kesilir. "Bear Hunt: Setup!", `bear-hunt-setup` olur.
+
+Bir slug **doğal anahtardır** (natural key): başka şeyler ona işaret eder. Bir etkinlik `guide_slug` üzerinden rehberine bağlanabilir. Bu yüzden slug değiştiğinde rehberin kaydetme action'ı iki şey daha yapar: eski slug'a işaret eden etkinlikleri yenisine taşır, bir rehber silindiğinde de bu bağlantıları temizler. Ayrıca önbellekteki rehber sayfalarını yol (path) üzerinden yeniler, çünkü yepyeni bir adresin etiketle süresi doldurulacak önbellekte bir sayfası yoktur; bu hikâye [önbelleğin süresini doldurmak](/kingdom-1241/tr/caching/expiring-the-cache/) bölümünde.
+
+Rehber sayfasının kendisi slug'ını URL'den okur. Next.js'in bu sürümünde bu okuma bir `<Suspense>` sınırının içinde yapılmalıdır ve `generateStaticParams` bilinen slug'ları listeler, böylece sayfaları önceden hazırlanabilir. Bilinmeyen ya da yayınlanmamış bir slug `notFound()` ile biter.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="src/app/[locale]/rules/page.tsx" />: server yarısı. `toTab`, dokuz dili ve sanitiser'ı tarayıcının dışında tutan fonksiyondur.
+- <CodeLink path="src/components/rules/RulesTabs.tsx" />: sekmeler, hash ve klavye.
+- <CodeLink path="src/app/[locale]/guides/[slug]/page.tsx" />: bir rehber: slug'ın çevresinde Suspense, ilgili etkinlikler, ittifak sekmeleri.
+- <CodeLink path="src/components/guides/GuideAllianceTabs.tsx" />: ittifak sekmeleri.
+- <CodeLink path="src/components/guides/alliance-memory.ts" />: hatırlanan ittifakı okumak, yazmak ve dinlemek; hepsi korumalı.
+- <CodeLink path="src/lib/content/guide-sections.ts" />: `orderByAlliance`, `openSection`, `allianceLabel`. Saf.
+- <CodeLink path="src/lib/admin/forms.ts" />: `slugify`.
+- <CodeLink path="src/lib/admin/guides-actions.ts" />: değişen bir slug'ın etkinlikleri taşıdığı yer.
+
+<TryIt>
+1. `npx vitest run tests/lib/content/guide-sections.test.ts --reporter=verbose` komutunu çalıştır. Yukarıdaki tablo ikinci testtir.
+2. <CodeLink path="src/components/guides/alliance-memory.ts" /> dosyasını aç ve özel olay `kd1241:guide-alliance`'ı bul. Üstündeki yorumu oku: tarayıcının kendi `storage` olayı neden yetmiyor?
+3. <CodeLink path="src/components/rules/RulesTabs.tsx" /> içinde `readHash`'i bul. `/rules#%` gibi bozuk bir adresle ne yapıyor ve `try` olmasaydı ne olurdu?
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Bir sekmeyi server'a gidip gelmeden nasıl bağlantı verilebilir yaparsın?">
+Sekmenin slug'ını URL hash'ine koyarım. Hash server'a asla ulaşmaz, bu yüzden server ilk sekmeyi render eder; tarayıcıda da `location.hash`'i `hashchange` olayına abone olan `useSyncExternalStore` üzerinden okurum, server snapshot'ı olarak boş bir metinle, böylece hydration eşleşir. Bir tıklama hash'i `history.replaceState` ile yazar; bu, her sekme için geçmişe bir kayıt eklemeden adresi kopyalanabilir tutar. `replaceState` hiçbir olay tetiklemediği için tıklama `hashchange` olayını kendisi gönderir.
+</QA>
+
+<QA q="Kullanıcıların hesabı yokken bir tercihi nerede tutarsın?">
+`localStorage`'da, tek bir anahtar altında, `useSyncExternalStore` üzerinden okuyarak. Onu isteğe bağlı sayarım: gizli mod ve uygulama içi tarayıcılar engelleyebildiği için her erişim bir try/catch içindedir ve sayfa onsuz da aynı çalışır. Aynı sekmedeki yazmalar `storage` olayını tetiklemez, bu yüzden sayfadaki diğer bileşenlere haber vermek için küçük bir özel olay gönderirim. Orada yalnızca kaybedilmesi zararsız ve gizli olmayan şeyleri tutarım.
+</QA>
+
+<QA q="Zengin metnin server'da temizleniyor ama sekmeler client kodu istiyor. İkisi birlikte nasıl çalışıyor?">
+Ağır kısmı Server Component yapar: yayınlanan satırları süzer, ziyaretçinin dilini seçer ve sanitiser'ı çalıştırır, sonra düz HTML metinlerini prop olarak verir. Client Component yalnızca hangi metnin görüneceğine karar verir. Bu, sanitiser kütüphanesini tarayıcı paketinin dışında tutar ve bir Client Component ona bir gün erişebilir olursa bir mimari testi başarısız olur.
+</QA>
+
+<QA q="Bir sayfanın slug'ı değiştiğinde bağlantılara ne olur?">
+Slug başka satırlar tarafından anahtar olarak kullanılır: etkinlikler rehberlerinin slug'ını saklar. Bu yüzden kaydetme action'ı eski ve yeni slug'ı karşılaştırır ve farklıysa eskisine işaret eden etkinlikleri günceller; silme onları null yapar. Veritabanındaki bir unique kısıtı başka bir rehberin zaten kullandığı bir slug'ı reddeder ve action bu hatayı alanın yanında bir mesaja çevirir.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="Tabs pattern" description="W3C ARIA Authoring Practices: bir sekme listesinin desteklemesi gereken roller ve tuşlar." href="https://www.w3.org/WAI/ARIA/apg/patterns/tabs/" />
+<LinkCard title="Window: localStorage" description="MDN. “Exceptions” kısmını oku: okumanın ne zaman hata fırlattığı." href="https://developer.mozilla.org/en-US/docs/Web/API/Window/localStorage" />

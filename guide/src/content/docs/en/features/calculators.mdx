@@ -1,0 +1,172 @@
+---
+title: The calculators
+description: The two calculators on the Tools page, what each works out with numbers from its unit tests, rounding that always adds up, and reading "2.500" the way the visitor means it.
+sidebar:
+  order: 5
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+<OneMinute>
+The Tools page has a card that leads to Rally Sync and two calculators that run entirely in the browser: no database, no server call, nothing saved. The rally refill calculator says how many troops of each type to send so a rally ends at a wanted ratio. The pack value calculator says whether a shop pack is worth its price, in gems. Both are a pure function in `src/lib/tools/` with a thin form on top. The two ideas worth keeping are rounding shares so they add up exactly (the largest remainder method) and reading a typed number in the visitor's own notation.
+</OneMinute>
+
+## The shape of a calculator
+
+```mermaid
+flowchart TB
+  I["Text fields<br/>the raw strings are the state"]
+  P["parseLocalizedNumber<br/>string to number, per language"]
+  C["calculateRefill / calculatePackValue<br/>pure, in src/lib/tools"]
+  R["Result table and warnings<br/>numbers formatted with Intl.NumberFormat"]
+  I -->|"every keystroke"| P --> C --> R
+```
+
+The form keeps what the visitor typed as **strings**, exactly as typed. They are turned into numbers whenever they change, and the result is derived from them, never stored. That has two benefits: a half-typed "1." is not rewritten under the visitor's thumb, and there is no second copy of the answer that could go stale.
+
+Neither calculator can crash on input. Each function first passes every number through a helper that turns anything negative, infinite or not-a-number into 0. A test feeds `NaN`, `-5` and `Infinity` and expects a calm, empty answer.
+
+## Rally refill
+
+A rally has a troop capacity and works best at a certain mix of infantry, cavalry and archers. Players who join late need to know what to send so the mix ends up right. Troops already in the rally can't be taken out.
+
+The function has three cases:
+
+| Case | What it sends |
+| --- | --- |
+| Nothing is above its target | Each type's gap to its target count |
+| A type is already above target, so the gaps don't fit in the free space | The free space, split in proportion to the gaps |
+| No free space, or no gaps | Nothing (with a "full" warning when there is no free space) |
+
+### Worked example 1: top up
+
+Capacity 100,000. Inside: 20,000 infantry, 10,000 cavalry, 10,000 archers. Target 50 / 25 / 25 %.
+
+- Target counts: 50,000 / 25,000 / 25,000.
+- Gaps: 30,000 / 15,000 / 15,000 = 60,000, exactly the free space.
+- Send **30,000 / 15,000 / 15,000**.
+
+### Worked example 2: one type is over
+
+Capacity 100,000. Inside: 40,000 infantry and nothing else. Target 10 / 45 / 45 %.
+
+- Target counts: 10,000 / 45,000 / 45,000. Infantry is already 30,000 over.
+- Gaps: 0 / 45,000 / 45,000 = 90,000. Free space: only 60,000.
+- Split 60,000 in proportion to the gaps: **0 / 30,000 / 30,000**, and the card warns that a type is above target.
+
+The exact ratio is no longer reachable, so the function gives the closest it can with what is left. The form also offers five presets (for example 1 / 10 / 89) and warns when the three percentages don't add up to 100.
+
+## Rounding that adds up
+
+Troops are whole numbers. Round each share on its own and the total can be off by one: three shares of 33.3, 33.3 and 33.4 round to 33 + 33 + 33 = 99. One troop slot vanished.
+
+The **largest remainder method** fixes it, and it is the same method some parliaments use to hand out seats:
+
+1. Round every share **down**: 33, 33, 33. That makes 99.
+2. Count what is missing from the total: 100 − 99 = 1.
+3. Hand the missing units, one each, to the shares with the largest fraction cut off: 0.4 beats 0.3, so the third gets it.
+4. Result: **33, 33, 34**. The sum is exactly 100.
+
+```ts
+// src/lib/tools/rally-refill.ts (trimmed)
+const floors = values.map((v) => Math.floor(clamp0(v)));
+let leftover = Math.max(0, Math.round(total) - floors.reduce((a, b) => a + b, 0));
+const order = values
+  .map((v, i) => ({ i, frac: clamp0(v) - Math.floor(clamp0(v)) }))
+  .sort((a, b) => b.frac - a.frac || a.i - b.i);
+```
+
+The `|| a.i - b.i` at the end is a tie-break: equal fractions go to the earlier one, so the answer is the same every time. The calculator uses this twice: for the target counts, and for the proportional split.
+
+## Pack value
+
+The shop sells packs: a bundle of items for a price. The question is whether the bundle beats spending the same money on gems.
+
+Every item in a catalogue has a value in gems (community estimates, and the visitor can edit each one or add a custom item). The function adds up quantity × gems, and compares with the **baseline**: price × gems per unit of money, 500 by default.
+
+### Worked example
+
+A pack for 5 with 1,000 gems and ten 1-hour speedups (800 gems each):
+
+- Value: 1,000 + 10 × 800 = **9,000 gems**.
+- Baseline: 5 × 500 = **2,500 gems**.
+- 9,000 ÷ 2,500 = **360 %**.
+
+| Value | Rating |
+| --- | --- |
+| 4,000 % and up | insane |
+| from 3,000 % | great |
+| from 2,000 % | good |
+| from 1,000 % | average |
+| below | poor |
+
+360 % is "poor": by these thresholds a pack must be worth ten times its price in gems to count as average. A switch leaves basic resources (bread, wood, stone, iron and the resource chests) out of the total. A price of 0 gives 0 %, not a division by zero.
+
+## What number is "2.500"?
+
+In English, `2.500` is two and a half. In German it is two thousand five hundred, and two and a half is `2,5`. The site has ten languages, so a calculator that assumed one notation would be silently wrong by a factor of a thousand for half its visitors.
+
+`parseLocalizedNumber` decides like this:
+
+| Typed | Language | Read as | Why |
+| --- | --- | --- | --- |
+| `1,5` | English | 1.5 | One or two digits after a mark: it's a decimal mark |
+| `1,250` | English | 1250 | Three digits after: ask the language. English groups with a comma |
+| `2.500` | German | 2500 | Three digits after: German groups with a dot |
+| `1.500,50` | German | 1500.5 | Both marks: the last one is the decimal mark |
+| `1 500,5` | French | 1500.5 | Spaces are ignored |
+| `٢٫٥` | Arabic | 2.5 | Arabic-Indic digits; `٫` is always the decimal mark |
+
+The language's own marks are not a hand-written table. `numberSeparators` asks the browser: it formats 1234567.5 with `Intl.NumberFormat` and looks at which characters came out.
+
+<Aside type="tip" title="Only one case is really ambiguous">
+A single mark followed by exactly three digits could be either. Everything else can be read without knowing the language. Narrowing a fuzzy problem down to its one ambiguous case, and using outside knowledge only there, is a good habit for any parser.
+</Aside>
+
+## The page's guide
+
+The page has a "?" like every finished page ([Guided tours](/kingdom-1241/en/features/guided-tours/)). Its seven steps follow the page from top to bottom: the way to Rally Sync, then each calculator in three steps: what it is for (the card's heading), what you type (the inputs) and what it tells you (the result). The markers sit on those three parts of each card (`tools-refill`, `tools-refill-inputs`, `tools-refill-result` and the same for the pack), not on the whole card: on a phone a card is taller than the screen, and a lit area that doesn't fit shows nothing.
+
+## Where to look in the code
+
+- <CodeLink path="src/lib/tour/tools.ts" />: the page's tour.
+
+- <CodeLink path="src/app/[locale]/tools/page.tsx" />: the page: three cards.
+- <CodeLink path="src/lib/tools/rally-refill.ts" />: `calculateRefill`, the presets and `largestRemainderRound`.
+- <CodeLink path="src/lib/tools/pack-value.ts" />: the catalogue, `calculatePackValue` and `ratePack`.
+- <CodeLink path="src/lib/tools/number-input.ts" />: `numberSeparators` and `parseLocalizedNumber`.
+- <CodeLink path="src/components/tools/" />: the two forms and the shared `NumberField`.
+- <CodeLink path="tests/lib/tools/" />: one test file per source file; every example in this chapter is in them.
+
+<TryIt>
+1. Run `npx vitest run tests/lib/tools/ --reporter=verbose`.
+2. In <CodeLink path="tests/lib/tools/rally-refill.test.ts" />, find `largestRemainderRound([0.5, 0.5, 0.5, 0.5], 2)`. All four fractions tie. Work out the answer from the tie-break before reading it.
+3. Add your own line to <CodeLink path="tests/lib/tools/number-input.test.ts" />: what should `parseLocalizedNumber("1.234.567", "en", true)` be? Run the file, then undo your change.
+</TryIt>
+
+## Interview questions
+
+<QA q="You need to split a whole number by percentages. How do you make the parts add up?">
+Rounding each part separately can lose or gain a unit. I use the largest remainder method: floor every share, count how many units are missing from the total, and give one each to the shares with the largest fractional part, with a fixed tie-break so the result is deterministic. 33.3, 33.3 and 33.4 become 33, 33 and 34. In my calculator that guarantees the troops to send always sum exactly to the free capacity.
+</QA>
+
+<QA q="How do you parse numbers typed by users in different languages?">
+I don't trust the input type or a single locale. I normalise digits first, Arabic-Indic to Western. Then I look at the marks: a dot or comma followed by one or two digits is a decimal mark, a mark that appears several times is grouping, and when both appear the last one is the decimal. The only truly ambiguous case is one mark followed by exactly three digits; there I ask `Intl.NumberFormat` what the page's language uses. Hopeless input becomes 0 rather than NaN, so the result table never shows nonsense.
+</QA>
+
+<QA q="Why do the calculators keep strings in state instead of numbers?">
+Because the text field is the source of truth while someone is typing. If I stored a number and wrote it back, a half-typed value like '1.' or '2,' would be reformatted mid-keystroke, which is especially annoying on a phone. So state holds the raw strings, and the parsed numbers and the result are derived during render. Derived values are never stored, so they can't get out of step.
+</QA>
+
+<QA q="Why is the logic in src/lib and not in the component?">
+A pure function that takes numbers and returns a result is trivial to unit-test: no browser, no rendering. The component is then only inputs, a call and a table. The same split runs through the whole project, and it's why the refill and pack calculations have tests for garbage input, a zero price and an over-full rally.
+</QA>
+
+## Read more
+
+<LinkCard title="Intl.NumberFormat.prototype.formatToParts()" description="MDN: how to ask the browser which decimal and grouping marks a language uses." href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/NumberFormat/formatToParts" />
+<LinkCard title="Choosing the State Structure" description="React docs. Read “Avoid redundant state”: why the result is computed, not stored." href="https://react.dev/learn/choosing-the-state-structure" />

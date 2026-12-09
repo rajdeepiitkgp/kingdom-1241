@@ -1,0 +1,57 @@
+---
+title: Kingdom 1241 kod rehberi
+description: Kingdom 1241 sitesinin nasıl kurulduğu; "hello world" yazabilen biri için en baştan anlatılıyor.
+template: splash
+hero:
+  tagline: Bir mobil oyunun tek bir krallığı için yapılmış topluluk sitesi, ilk istekten son teste kadar nasıl kuruldu? "Hello world" yazabilen ve bütün projeyi bir iş görüşmesinde anlatabilmek isteyen biri için yazıldı.
+  image:
+    file: ../../../assets/book.svg
+  actions:
+    - text: Buradan başla
+      link: /kingdom-1241/tr/start-here/how-to-read/
+      icon: right-arrow
+    - text: Büyük resim
+      link: /kingdom-1241/tr/big-picture/the-pieces/
+      icon: open-book
+      variant: minimal
+---
+
+import { Card, CardGrid } from "@astrojs/starlight/components";
+
+{/* en: f232d7151222 */}
+
+<CardGrid stagger>
+  <Card title="Kısa bölümler" icon="clock">
+    Her bölüm bir dakikalık bir özetle başlar. Yalnızca özetleri okusan bile projenin genel şeklini öğrenirsin.
+  </Card>
+  <Card title="Önce resim" icon="puzzle">
+    Her bölümde bir şema var. Yazı resmi açıklar, resim yazıyı değil.
+  </Card>
+  <Card title="Doğrudan koda" icon="github">
+    "Kodda nereye bakmalı" bağlantıları GitHub'da tam o dosyayı açar; bir test bu bağlantıların eskimesini önler.
+  </Card>
+  <Card title="Görüşmeye hazır" icon="comment">
+    Her bölüm, bir mülakatçının sorabileceği sorularla biter; iyi bir cevap hemen altında kapalı durur.
+  </Card>
+</CardGrid>
+
+## Harita
+
+On dört kısım, her biri birkaç kısa bölümden oluşur. Sırayla oku ya da ihtiyacın olan kısma atla.
+
+| Kısım | Neyi anlatır |
+| --- | --- |
+| 1 | [Buradan başla](/kingdom-1241/tr/start-here/how-to-read/): rehber nasıl okunur, bir dakikada proje, sözlük |
+| 2 | [Büyük resim](/kingdom-1241/tr/big-picture/the-pieces/): servisler, kullananlar, kendi kendine çalışan işler, zor problemler, tek sayfada bütün algoritmalar |
+| 3 | [Araçlar](/kingdom-1241/tr/the-tools/nextjs-and-react/) ve her birinin neden seçildiği |
+| 4 | [Klasörlerde bir gezinti](/kingdom-1241/tr/folders/the-top-level/) ve içlerinde tekrar eden kalıplar |
+| 5 | [Tek bir istek](/kingdom-1241/tr/one-request/the-proxy/): adres çubuğundan ekrana ve geri, adım adım |
+| 6 | [On dil](/kingdom-1241/tr/languages/localized-text/) ve makine çevirisi |
+| 7 | [Önbellek](/kingdom-1241/tr/caching/what-is-cached/) ve neden para tuttuğu |
+| 8 | [Veri ve güvenlik](/kingdom-1241/tr/data-and-security/the-database/): veritabanı, anahtarlar, kilitli sayfalar, giriş, yedekler |
+| 9 | [Yönetim alanı](/kingdom-1241/tr/admin/the-admin-area/): editörler, görseller, savaş planları, site sahibinin ayarları |
+| 10 | [Özellikler](/kingdom-1241/tr/features/home-and-events/), her biri bir bölüm: ana sayfa ve etkinlikler, rehberler, ittifaklar, hediye kodları, savaş sayfaları, hazırlık günleri, KvK status, bakanlık kayıtları ve eşleştirme algoritması, geri bildirim, Rally Sync, turlar |
+| 11 | [İşler](/kingdom-1241/tr/jobs/the-workflows/): iş akışları, bakım görevleri, temizlik yapan her şey |
+| 12 | [Testler](/kingdom-1241/tr/testing/the-layers/): birim testleri, mimari testleri, QA şartnamesi, tarayıcı testleri, canlı kontrol |
+| 13 | [Yayına alma](/kingdom-1241/tr/shipping/branch-to-production/): bir değişiklik nasıl yayına girer, biri bozulursa ne yapılır |
+| 14 | [Maliyetler](/kingdom-1241/tr/costs/the-free-plans/): ücretsiz planlar, Usage sayfası, yapay zekâ faturası, sırada ne var |

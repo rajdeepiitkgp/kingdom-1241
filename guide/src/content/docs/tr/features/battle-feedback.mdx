@@ -1,0 +1,163 @@
+---
+title: Savaş geri bildirimi
+description: Sabit sorulu bir geri bildirim formu, dış servis çöktüğünde asla engellemeyen bir Governor ID kontrolü, veritabanının uyguladığı bir üst sınır, kendini silen cevaplar ve saklanmadan önce kontrol edilen bir yapay zekâ özeti.
+sidebar:
+  order: 11
+---
+
+import { LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: 8bd00c8ae4e9 */}
+
+<OneMinute>
+Bir savaştan sonra konsey, savaş planının cookie'sinin arkasında, `/kvk/feedback` adresinde bir geri bildirim formu açar. Oyuncular 0'dan 5'e yıldız puanları ve en fazla üç kısa metin verir. Sorular kodda sabittir; konsey yalnızca hangilerinin gösterileceğini ve zorunlu olacağını seçer. Bir oyuncunun Governor ID'si MightPulse'a karşı kontrol edilir, ama MightPulse çöktüyse form onsuz devam eder. Başarılı bir kontrol forma imzalı bir token verir, böylece son kayıt ikinci bir çağrı gerektirmez ve ona farklı bir ad verilemez. Governor ID başına bir cevap, veritabanının koruduğu bir üst sınır, belirli bir gün sayısından sonra silme, yalnızca site sahibinin görebildiği adlar ve çıktısı herhangi bir şey yazılmadan önce doğrulanan bir yapay zekâ özeti.
+</OneMinute>
+
+## ID yazmaktan saklanmış bir cevaba
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor P as Oyuncu
+  participant S as Site
+  participant MP as MightPulse
+  participant DB as Veritabanı
+  P->>S: Governor ID<br/>yazar
+  S->>MP: ID'yi sorgula
+  MP-->>S: ad, ittifak,<br/>krallık
+  S-->>P: ad +<br/>imzalı token
+  P->>S: Gönder,<br/>token ile
+  S->>S: token'ı doğrula,<br/>formu ayrıştır
+  S->>DB: cevabı ekle
+  DB-->>S: ok, mükerrer ya da dolu
+  S-->>P: Teşekkürler
+```
+
+İki adım da Server Action'dır (formun doğrudan çağırdığı sunucu fonksiyonları). Bir Server Action'a elle hazırlanmış bir istekle de ulaşılabilir, bu yüzden her kontrol action'ın içinde yaşar: cookie, formun açık olup olmadığı, adres başına bütçe, ID, alan kuralları ve üst sınır. Tarayıcıdaki form bunların bazılarını yalnızca kullanıcı dostu olmak için tekrarlar.
+
+## Sabit sorular, küçük bir yapılandırma
+
+Sekiz puanlama sorusu ve üç metin istemi vardır, `questions.ts` içinde bir kez tanımlanır. İfadeleri arayüz metinlerinde (`retro.q.*`, `retro.t.*`) yaşar, böylece her biri bir kez çevrilir ve gözden geçirilir. Sabit sorular ayrıca sonuçları bir savaştan ötekine karşılaştırılabilir tutar.
+
+Konseyin savaş başına ayarladığı şey, retrospektif satırındaki küçük bir JSON değeridir: her soru için `shown` ve `required`. `parseConfig` onu hoşgörülü okur: bilinmeyen anahtarlar atılır, eksik olanlar varsayılanlarını alır ve gizli bir soru, saklanan değer ne derse desin, asla zorunlu olmaz. Varsayılan olarak dört puanlama gösterilir ve zorunludur, üç metin ise gösterilir ama isteğe bağlıdır. Sınırlar `config.ts` içindeki sabitlerdir: metinler en fazla 500 karakter, varsayılan olarak 600 cevap (en fazla 2.000), varsayılan olarak 30 gün saklama (7 ile 365 arası).
+
+## Fail-open doğrulama
+
+**Fail-open** (hata anında açık kalma) şu demektir: kontrolün kendisi bozulduğunda insanları geçir. Tersi olan fail-closed herkesi engeller. Bir giriş (login) fail-closed olmalıdır. ID kontrolü başkasının servisine bağlı bir geri bildirim formu öyle olmamalıdır; yoksa bir Cumartesi akşamı tek bir kesinti krallığın geri bildirimini kaybettirir.
+
+`mightpulse.ts` içindeki `lookupGovernor` üç cevaptan birini döndürür ve asla hata fırlatmaz:
+
+| Cevap | Ne zaman | Form ne yapar |
+| --- | --- | --- |
+| `found` | MightPulse oyuncuyu tanıyor | Ad ve ittifakı doldurur, kilitler, token'ı tutar |
+| `unknown` | Net bir 404 (action başka bir krallığın oyuncusunu da bilinmeyen sayar) | Gönderimi engeller |
+| `unavailable` | Anahtar yok, zaman aşımı, istek sınırı, bir hata, beklenmedik bir biçim, "still fetching" | Hiçbir şey söylemez; oyuncu ad ve ittifakı kendisi yazar |
+
+Yalnızca kesin bir "hayır" engeller. Saklanan her cevap bir `verified` bayrağı taşır, böylece konsey hangi adların kontrol edildiğini görebilir.
+
+### İmzalı token
+
+Sorgu oyuncu yazarken yapılır; gönderim dakikalar sonra gelir. Gönderimde MightPulse'u yeniden çağırmak çağrıları ikiye katlar ve en kötü anda başarısız olabilir. Tarayıcının gönderdiği bir ada güvenmek ise herkesin onu düzenlemesine izin verir. Çözüm, sunucunun imzaladığı bir token'dır (`signGovernor`).
+
+Payload, base64 JSON olarak profildir; imza da bu payload'ın bir sunucu gizli anahtarıyla üretilmiş HMAC-SHA256'sıdır. Tarayıcı payload'ı okuyabilir ama değiştiremez: gizli anahtar olmadan eşleşen bir imza üretemez. Gönderimde `verifyGovernor` imzayı yeniden hesaplar, sabit zamanda karşılaştırır ve üç şeyi daha kontrol eder: token'ın kapsamı bu retrospektiftir, en fazla iki saatliktir ve Governor ID'si formdakiyle aynıdır. Herhangi biri tutmazsa action, yine fail-open olan tek bir taze sorguya geri döner. Bu bir JWT ile aynı fikirdir: sunucunun sonradan, saklamadan güvenebileceği imzalı bir iddia. Geçerli bir token varsa `parseRetroForm` formun gönderdiği adı yok sayar ve doğrulanmış olanı kullanır.
+
+## Sınırlar ve bir yarışın bozabileceği sınır
+
+- **Honeypot** (bal küpü): insanlardan gizlenen ve botların doldurmaya meyilli olduğu bir alan. Doldurulmuş olan bir başarı mesajı alır ama satır yazılmaz, böylece bot hiçbir şey öğrenmez.
+- **Adres başına bütçe**: saatte sekiz *başarısız* gönderim bir adresi bir süreliğine kilitler. Saklanan bir cevap sayacı sıfırlar, çünkü birçok oyuncu tek bir mobil operatör adresini paylaşır ve hepsi cevap verebilmelidir.
+- **Adres başına yeni cevaplar**: günde 30 (`NEW_ENTRY_POLICY`); saklanan bir cevap bunu sıfırlamaz. MightPulse'un kontrol edemediği bir Governor ID kabul edilir, bu yüzden şifreye sahip tek bir ziyaretçinin formu uydurma oyuncularla doldurmasını engelleyen budur.
+- **Governor ID başına bir cevap**: veritabanında (retrospektif, Governor ID) çifti üzerinde bir unique kısıtı. Action, Postgres'in `23505` hata kodunu "mükerrer" olarak okur.
+- **Üst sınır**: ilginç olan bu.
+
+Action cevapları sayar ve yer varsa ekler. Bu "önce kontrol et, sonra yap"tır ve kontrolle eylem arasında başka bir istek aynısını yapabilir. Son boş yerdeki iki oyuncunun ikisi de 599 okur, ikisi de ekler ve form 601 cevap tutar. Bu bir **race condition**'dır (yarış durumu). Uygulama kodu bunu kapatamaz, çünkü iki istek farklı sunucularda çalışıyor olabilir.
+
+Veritabanı kapatabilir. Migration 0023, her eklemeden önce çalışan bir trigger ekler:
+
+```sql
+select max_responses into cap from public.kvk_retrospectives
+  where id = new.retrospective_id for update;
+select count(*) into taken from public.kvk_retro_responses
+  where retrospective_id = new.retrospective_id;
+if taken >= cap then
+  raise exception 'kvk_retro_full' using errcode = 'check_violation';
+end if;
+```
+
+`for update` retrospektifin satırını transaction bitene kadar kilitler. İkinci ekleme o satırda bekler, sonra 600 sayar ve reddedilir. Action `kvk_retro_full`'u tanır ve "dolu" der. Action'daki sayım temiz bir mesajla hızlı yol olarak kalır; garanti trigger'dır.
+
+## Sonuçlar: kim neyi görür
+
+Moderatörler ve yöneticiler ortalamaları ve her cevabı ittifakı, puanları ve metinleriyle görür; asla bir ad ya da Governor ID görmez. Site sahibi ayrıca adı ve Governor ID'yi, bir "Hide names" [Adları gizle] anahtarıyla birlikte görür.
+
+Anahtar CSS değildir. `listResponses` veritabanından istediği **sütunları** seçer:
+
+```ts
+const identity = options.identity && access.isOwner;
+const columns = identity ? "*" : "id, retrospective_id, alliance_tag, verified, ratings, ...";
+```
+
+Sayfa onu `identity: user.isOwner && !view.namesHidden` ile çağırır. Gizlenmiş bir ad hiç okunmaz, bu yüzden hiçbir HTML'de, hiçbir ekran görüntüsünde ve hiçbir çıktıda yer almaz. Loader `isOwner`'ı kendisi yeniden kontrol eder, böylece bir çağıran rolünün izin verdiğinden fazlasını isteyemez. CSV dışa aktarımı her zaman `identity: false` gönderir.
+
+Görünüm (sayfa, sayfa başına 5, 15 ya da 25 cevap, gizlenmiş adlar, kâğıt rengi) URL'de taşınır ve saf (pure) `parseResultsView` ile ayrıştırılır. Bir silme aynı görünüme geri yönlendirir. Yazdırma sayfası her cevabı kâğıt için yerleştirir ve PDF'i tarayıcının kendi yazdırma penceresi üretir. Tek bir cevabı silmek bir moderatör, hepsini silmek bir yönetici gerektirir; her silme ve dışa aktarım audit log'a yazılır.
+
+## Saklama süresi
+
+Geri bildirimin baştan bir silinme tarihi vardır: savaş saati artı saklama günleri (`retention.ts` içindeki `pruneAt`; savaş saati yoksa formun oluşturulmasından itibaren). Savaştan itibaren saymak, geç açılmış bir formun da zamanında unutması demektir. Günlük temizlik (prune) işi vadesi gelen cevapları siler, formu kapatır ve saklanan yapay zekâ özetini de temizler, çünkü özet cevaplardan alıntı yapar. Sayıyla birlikte tek bir audit kaydı yazar, içeriği asla. Saklama günleri işin neyi sileceğine karar verdiği için form, şimdiye kadar tutulan cevapları silinmeye açacak daha kısa bir saklama süresini reddeder (`shorterRetentionProblem`): her cevabı silmek yöneticilerin düğmesidir, bir moderatörün değiştirebileceği bir sayının yan etkisi değil. İşler [Temizlik](/kingdom-1241/tr/jobs/cleaning-up/) bölümünde anlatılır.
+
+## Yapay zekâ adımı
+
+Burada hiçbir şey kendi kendine çalışmaz. İki düğme vardır:
+
+- **Translate answers** [Cevapları çevir] (herhangi bir moderatör). Henüz İngilizce sürümü olmayan metinler 25'lik gruplar halinde, aynı anda üç grup olarak gönderilir. Her sonuç döner dönmez saklanır, böylece yarıda duran bir çalıştırma ilerleme kaydetmiş olur ve yeniden çalıştırmak yalnızca hâlâ eksik olanın bedelini öder. Bu özelliğe **idempotent** denir.
+- **Translate and analyse** [Çevir ve analiz et] (yalnızca site sahibi; action yeniden kontrol eder). Tek bir istek her cevabı okur ve 0–5 ölçeğinde bir genel hava, istem başına olumlu, nötr ve olumsuz payları, alıntılı tekrarlayan temalar ve önerilen eylemler döndürür.
+
+Modele yalnızca ittifak, puanlar ve metinler gider: asla bir ad ya da Governor ID gitmez.
+
+Bir modelin çıktısı, bir form gibi **untrusted input**'tur (güvenilmeyen girdi). `parseAnalysis` onu böyle ele alır: genel hava 0–5'e sıkıştırılır, duygu payları yüzdelere yeniden ölçeklenir, bilinen bir istemi ya da başlığı olmayan bir tema atılır, en fazla on tema ve beş eylem tutulur ve her metin kırpılır. Genel hava ya da özet yoksa `null` döndürür ve action hiçbir şey saklamaz. Bir çalıştırma biraz sürer, bu yüzden özet yazılmadan önce adım okuduğu cevapları bir kez daha sayar: bu arada biri silindiyse (ya da form artık yoksa) hiçbir şey saklamaz, çünkü bir cevabı silmek tam da ondan hiçbir alıntı yaşamasın diye özeti temizler. `parseTranslationBatch` aynısını cevap başına yapar: bilinmeyen bir id ya da boş olmayan bir metnin boş bir çevirisi atılır ve bir sonraki çalıştırmada yeniden denenir, asla yanlış saklanmaz.
+
+`translateAndAnalyse` model çağrısını bir parametre olarak alır (`generate`), böylece birim testleri sabit JSON döndüren sahte bir fonksiyon verir ve gruplamayı, doğrulamayı ve "kötü bir cevapta hiçbir şey saklanmaz" yolunu bedavaya test eder. Bu, dependency injection'ın (bağımlılık enjeksiyonu) en sade halidir.
+
+İki iş de varsayılan olarak Claude Haiku kullanır ve her çalıştırma token sayılarıyla birlikte audit'e yazılır; maliyet hikâyesi [Yapay zekâ faturası](/kingdom-1241/tr/costs/the-ai-bill/) bölümündedir.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="src/lib/retro/actions.ts" />: iki Server Action; `submitRetro`'yu baştan sona oku.
+- <CodeLink path="src/lib/retro/questions.ts" /> ve <CodeLink path="src/lib/retro/config.ts" />: katalog, sınırlar, `parseConfig`.
+- <CodeLink path="src/lib/retro/mightpulse.ts" />: fail-open sorgu.
+- <CodeLink path="src/lib/retro/governor.ts" />: `signGovernor` ve `verifyGovernor`.
+- <CodeLink path="supabase/migrations/0023_retro_response_cap.sql" />: trigger, yorumuyla birlikte 34 satır.
+- <CodeLink path="src/lib/admin/retro-data.ts" />: `listResponses` ve sütun listesi; <CodeLink path="src/lib/retro/results-view.ts" /> URL'deki görünümdür.
+- <CodeLink path="src/lib/retro/retention.ts" /> ve <CodeLink path="src/lib/retro/prune.ts" />: cevapların vadesinin ne zaman geldiği ve onları silen iş.
+- <CodeLink path="src/lib/retro/analysis.ts" /> ve <CodeLink path="src/lib/retro/analyse.ts" />: istemler ve doğrulama (saf) ve çalıştırma.
+
+<TryIt>
+1. `npx vitest run tests/lib/retro/governor.test.ts --reporter=verbose` komutunu çalıştır. Bir test dört tür kötü token'ı reddeder: hepsini say.
+2. `npx vitest run tests/lib/retro/analysis.test.ts --reporter=verbose` komutunu çalıştır ve "validates, clamps and sorts the model's reply" testini aç. İçine ne veriyor ve ne çıkıyor?
+3. <CodeLink path="src/lib/retro/actions.ts" /> içinde `full` cevabını verebilen iki yeri bul ve hangisinin garanti olduğunu söyle.
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Formun bir oyuncuyu üçüncü taraf bir API üzerinden doğruluyor. O API çöktüğünde ne olur?">
+Form çalışmaya devam eder. Sorgu fonksiyonu üç değerden birini döndürür, found, unknown ya da unavailable, ve asla hata fırlatmaz. Zaman aşımları, istek sınırları, eksik bir anahtar ve beklenmedik cevapların hepsi unavailable olur; o zaman oyuncu adını ve ittifakını kendisi yazar. Yalnızca net bir 404 ya da başka bir krallıktan bir oyuncu engeller. Bu fail-open'dır: geri bildirim için doğru, bir giriş için yanlış. Saklanan her cevabın bir verified bayrağı vardır, böylece konsey hangi adların kontrol edildiğini bilir.
+</QA>
+
+<QA q="Daha önce doğruladığın bir şeye, API'yi yeniden çağırmadan, gönderim anında nasıl güvenirsin?">
+İmzalı bir token'la. Başarılı bir sorgudan sonra sunucu; ID, ad, ittifak, kapsam olarak formun id'si ve bir zaman damgası içeren bir payload kurar ve ona bir sunucu gizli anahtarıyla üretilmiş HMAC-SHA256'sını ekler. Form bunu gönderimde geri yollar. Sunucu imzayı yeniden hesaplar, sabit zamanda karşılaştırır ve kapsamı, iki saatlik yaş sınırını ve ID'nin formla eşleştiğini kontrol eder. Tarayıcı token'ı okuyabilir ama imzayı bozmadan adı değiştiremez. Durumsuzdur (stateless): sunucuda hiçbir şey saklanmaz.
+</QA>
+
+<QA q="Bir formu 600 cevapla sınırlıyorsun. Aynı anda gelen iki gönderimin ikisinin de son yeri almasını nasıl engellersin?">
+Uygulama kodunda sayıp sonra eklemek önce-kontrol-sonra-eylemdir ve yarışa açıktır. Garantiyi veritabanına taşıdım: bir before-insert trigger, formun satırını FOR UPDATE ile seçer; bu, o formun eklemelerini sıraya sokar; cevapları sayar ve sınıra ulaşıldığında bir hata fırlatır. İkinci transaction kilidi bekler, dolu sayıyı görür ve başarısız olur. Uygulama bu hatayı kullanıcı dostu bir 'dolu' mesajına çevirir. Uygulamadaki erken sayımı ucuz yol olarak tuttum.
+</QA>
+
+<QA q="Yapay zekâ çıktısının veritabanına çöp koymamasını nasıl sağlarsın?">
+Ona kullanıcı girdisi gibi davranırım. Bir şemayla JSON isterim, sonra saf bir fonksiyon onu yine de doğrular: sayılar aralıklarına sıkıştırılır, bilinmeyen anahtarlar yok sayılır, listeler sınırlanır, metinler kırpılır ve temel alanlar eksikse null döndürür ve hiçbir şey yazılmaz. Çeviriler cevap başına kontrol edilir, böylece kötü bir öğe daha sonra yeniden denenirken iyileri kaydedilir. Ve model çağrısı enjekte edildiği için testler bütün yolu sahte bir modelle çalıştırır.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="Explicit locking" description="PostgreSQL dokümanları, “Row-Level Locks” kısmı: FOR UPDATE ikinci bir transaction'a ne yapar." href="https://www.postgresql.org/docs/current/explicit-locking.html" />

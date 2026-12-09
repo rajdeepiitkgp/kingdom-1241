@@ -1,0 +1,124 @@
+---
+title: Rules and guides
+description: Rule topics as tabs you can link to, guides with one tab per alliance, the alliance a phone remembers, and where page addresses come from.
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+<OneMinute>
+The rules page is a row of tabs, one per topic, and each tab has an address (`/rules#kvk`) so a moderator can link straight to it. A guide is a shared text followed by tabs with each alliance's own way of playing that event; the tab a player picks is remembered on the device and opens first in every other guide. In both cases the server sanitises the text and sends only the visitor's language; the tabs themselves are a small Client Component. Addresses (slugs) are made from the title, and when one changes, the links that point at it are moved along.
+</OneMinute>
+
+## Server prepares, client switches
+
+```mermaid
+flowchart TB
+  DB[("rule topics + rules<br/>guides + alliance sections")]
+  S["Page · Server Component<br/>keep published rows,<br/>pick the language,<br/>sanitise the HTML"]
+  C["Tabs · Client Component<br/>gets plain strings only"]
+  U["URL hash,<br/>for rules"]
+  LS["localStorage,<br/>for guides"]
+  DB --> S --> C
+  U -->|"which tab<br/>opens"| C
+  LS -->|"which tab<br/>opens"| C
+```
+
+Tabs need JavaScript, so they are a Client Component. But the code that cleans HTML (the sanitiser, see [untrusted text](/kingdom-1241/en/data-and-security/untrusted-text/)) is big and must stay on the server. The split: the page function sanitises every rule's text with `prepareRichText`, picks the visitor's language with `pick`, and passes the tabs a list of plain strings. The tabs only choose which string to show. A test walks the imports of every Client Component and fails if the sanitiser becomes reachable from one.
+
+## Rules: a tab with an address
+
+A **rule topic** (a row of `rule_topics`) is one tab; its rules are numbered cards under it. Each topic has a **slug**, a short name safe for an address, and the tab's address is the slug after a `#`.
+
+The part of an address after `#` is the **hash**. The browser never sends it to the server, so the server cannot know which tab was asked for. The tabs read it in the browser:
+
+```ts
+// src/components/rules/RulesTabs.tsx (trimmed)
+const hashSlug = useSyncExternalStore(subscribeHash, readHash, readServerHash);
+const active = topics.find((t) => t.slug === hashSlug) ?? topics[0];
+```
+
+The hash is the one source of the open tab, with the first topic when it names none. The server's snapshot of the hash is an empty string, so the server renders the first tab and the page still shows rules before any script runs. A tap writes the new hash with `history.replaceState`, so copying the address bar gives a link to that tab without filling the Back button's history; since `replaceState` fires no `hashchange`, the tap sends that event itself so the component reads the hash again. An earlier version kept the tapped tab in its own state next to the hash, and after one tap a `#topic` link no longer switched tabs: two sources of truth for one fact.
+
+<Aside type="note" title="Tabs done properly">
+The buttons carry `role="tab"` and `aria-selected`, only the open tab is in the Tab key's order, and the arrow keys move between tabs. In Arabic the row runs right to left, so the arrow keys are mirrored: "forward" is <kbd>←</kbd>. On a phone the row scrolls sideways and the chosen tab is scrolled to the middle.
+</Aside>
+
+## Guides: one text, a tab per alliance
+
+Most of a guide is the same for everyone: what the event is and how it works. But the hour of a Bear Hunt, or who leads which rally, differs per alliance. So a guide has a shared text and **alliance sections** (the `guide_sections` table): at most one per guide and alliance, written by any moderator.
+
+On the public page the sections become tabs, in the same order as the alliances on Home (strongest first; a section for an alliance not on Home's list goes last). That ordering is the pure function `orderByAlliance`.
+
+### The remembered alliance
+
+A player belongs to one alliance. Picking it again in every guide would be tedious, so the choice is kept in the browser's `localStorage` under one key, `kd1241_guide_alliance`, for all guides. `openSection` decides which tab opens:
+
+| Tabs of this guide | Remembered | Opens |
+| --- | --- | --- |
+| `NAM`, `ULU` | `ULU` | `ULU` |
+| `NAM`, `ULU` | `BRT` (no section here) | `NAM`, the first |
+| `NAM`, `ULU` | nothing | `NAM` |
+| `NAM` | `Nam` | `NAM`: tags are case-sensitive, so `Nam` is another alliance |
+
+Two details make this robust:
+
+- **Storage may be blocked.** Private windows and some in-app browsers refuse `localStorage`. Every read and write sits in a `try`; when it fails, the tab still switches, the choice just isn't kept.
+- **The alliance page sets it too.** A guide link on an alliance's page is an `AllianceGuideLink`: tapping it stores that alliance first, so the guide opens on its tab.
+
+<Aside type="tip" title="No sign-in needed">
+This is a preference, not data: nothing is lost if it disappears, and it never leaves the device. That is why it can live in `localStorage` on a site where players have no accounts.
+</Aside>
+
+## Where addresses come from
+
+A guide lives at `/guides/<slug>`. Moderators may type a slug; when they leave it empty, `slugify` makes one from the English title: accents are stripped, everything is lower-cased, every run of other characters becomes one `-`, and the result is cut at 60 characters. "Bear Hunt: Setup!" becomes `bear-hunt-setup`.
+
+A slug is a **natural key**: other things point at it. An event can link to its guide through `guide_slug`. So the guide's save action does two more things when the slug changed: it moves the events that pointed at the old slug to the new one, and when a guide is deleted it clears those links. It also refreshes the cached guide pages by path, because a brand-new address has no cached page to expire by tag; [expiring the cache](/kingdom-1241/en/caching/expiring-the-cache/) has that story.
+
+The guide page itself reads its slug from the URL. In this version of Next.js that read must happen inside a `<Suspense>` boundary, and `generateStaticParams` lists the known slugs so their pages can be prepared ahead. An unknown or unpublished slug ends in `notFound()`.
+
+## Where to look in the code
+
+- <CodeLink path="src/app/[locale]/rules/page.tsx" />: the server half. `toTab` is the function that keeps nine languages and the sanitiser out of the browser.
+- <CodeLink path="src/components/rules/RulesTabs.tsx" />: the tabs, the hash and the keyboard.
+- <CodeLink path="src/app/[locale]/guides/[slug]/page.tsx" />: a guide: Suspense around the slug, related events, the alliance tabs.
+- <CodeLink path="src/components/guides/GuideAllianceTabs.tsx" />: the alliance tabs.
+- <CodeLink path="src/components/guides/alliance-memory.ts" />: reading, writing and listening to the remembered alliance, all guarded.
+- <CodeLink path="src/lib/content/guide-sections.ts" />: `orderByAlliance`, `openSection`, `allianceLabel`. Pure.
+- <CodeLink path="src/lib/admin/forms.ts" />: `slugify`.
+- <CodeLink path="src/lib/admin/guides-actions.ts" />: where a changed slug moves the events along.
+
+<TryIt>
+1. Run `npx vitest run tests/lib/content/guide-sections.test.ts --reporter=verbose`. The table above is the second test.
+2. Open <CodeLink path="src/components/guides/alliance-memory.ts" /> and find the custom event `kd1241:guide-alliance`. Read the comment above it: why isn't the browser's own `storage` event enough?
+3. In <CodeLink path="src/components/rules/RulesTabs.tsx" />, find `readHash`. What does it do with a broken address like `/rules#%`, and what would happen without the `try`?
+</TryIt>
+
+## Interview questions
+
+<QA q="How do you make a tab linkable without a server round trip?">
+I put the tab's slug in the URL hash. The hash never reaches the server, so the server renders the first tab, and in the browser I read `location.hash` through `useSyncExternalStore`, subscribed to the `hashchange` event, with an empty string as the server snapshot so hydration matches. A click writes the hash with `history.replaceState`, which keeps the address copyable without adding a history entry per tab, and sends the `hashchange` event itself, since `replaceState` fires none.
+</QA>
+
+<QA q="Where do you keep a preference when users have no accounts?">
+In `localStorage`, under one key, read through `useSyncExternalStore`. I treat it as optional: every access is in a try/catch because private mode and in-app browsers can block it, and the page works the same without it. Writes in the same tab don't fire the `storage` event, so I dispatch a small custom event to tell other components on the page. I only keep things there that are harmless to lose and not secret.
+</QA>
+
+<QA q="Your rich text is sanitised on the server, but tabs need client code. How do both work?">
+The Server Component does the heavy part: it filters to published rows, picks the visitor's language and runs the sanitiser, then passes plain HTML strings as props. The Client Component only decides which string is visible. That keeps the sanitiser library out of the browser bundle, and an architecture test fails if a Client Component can ever reach it.
+</QA>
+
+<QA q="What happens to links when a page's slug changes?">
+The slug is used as a key by other rows: events store the slug of their guide. So the save action compares old and new slug and, if they differ, updates the events that pointed at the old one; a delete sets them to null. A unique constraint in the database refuses a slug that another guide already uses, and the action turns that error into a message next to the field.
+</QA>
+
+## Read more
+
+<LinkCard title="Tabs pattern" description="W3C ARIA Authoring Practices: the roles and keys a tab list should support." href="https://www.w3.org/WAI/ARIA/apg/patterns/tabs/" />
+<LinkCard title="Window: localStorage" description="MDN. Read “Exceptions”: when reading it throws." href="https://developer.mozilla.org/en-US/docs/Web/API/Window/localStorage" />

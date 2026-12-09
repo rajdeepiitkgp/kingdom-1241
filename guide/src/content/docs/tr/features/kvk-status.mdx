@@ -1,0 +1,208 @@
+---
+title: KvK status
+description: İki başka sitenin herkese açık rakamlarından kurulan bir sayfa, ne zaman yapmaya değdiğine kendisi karar veren bir bakış, savaş günü donan anlık görüntüler ve kendi kendine açılıp kapanan ücretli bir ek.
+sidebar:
+  order: 7.5
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: b13bf130e933 */}
+
+<OneMinute>
+KvK status sayfası (`/kvk/status`), krallığın her KvK'de nasıl bir sonuç aldığını gösterir: karşıdaki krallık, hazırlık aşamasını ve kale savaşını kimin kazandığı, iki krallık yan yana ve her KvK için kendine ait bir sayfa; sayfa her seferinde tek bir şey göstersin diye sekmelere bölünmüş. Bunların hiçbirini kimse elle yazmaz. Sonuçlar kingshot.net'ten, krallıkların rakamları MightPulse'tan, krallığın numarası da sitenin ayarlarından gelir. Saatlik hediye kodu işi "bakma zamanı geldi mi?" diye sorar ve saf (pure) bir fonksiyon, `syncDue`, çoğunlukla hayır der: haber beklenen saatler dışında günde bir kez yeterlidir. Okunan her şey `app_config` içinde tek bir JSON değeri olarak tutulur ve sayfalar yalnızca bu değer değiştiğinde yeniden kurulur. Hazırlık puanları ve bunları kimin kazandığının sıralaması yalnızca MightPulse'un ücretli anahtarının arkasında vardır: anahtarla görünürler (hazırlık haftası boyunca puanlar canlı yenilenir), anahtarsız ise blok ve sekme hiç çizilmez.
+</OneMinute>
+
+## Rakamlar nereden geliyor
+
+```mermaid
+flowchart TB
+  job[Saatlik iş] --> due{syncDue?}
+  due -- hayır --> stop[Hiçbir şey okunmaz]
+  due -- evet --> ks[kingshot.net: KvK listesi]
+  ks --> mp[MightPulse: iki krallık]
+  mp --> store[(app_config kvk_record)]
+  store --> same{Değişti mi?}
+  same -- hayır --> keep[Sayfalar olduğu gibi kalır]
+  same -- evet --> expire[Tag ve sayfaları geçersiz kıl]
+```
+
+Ne tablo var ne migration. Kaydın tamamı `kvk_record` anahtarı altında tek bir JSON değeridir: KvK listesi, KvK başına iki krallığın bir anlık görüntüsü (snapshot), sitenin elinde olduğu yerde KvK başına hazırlık puanları ve hazırlık sıralaması, bir de komşu krallıklar. Herkesin bakabileceği, küçük ve her zaman bütün olarak okunan oyun verisidir; bu yüzden tek bir değer, işe yarayan en basit şeydir.
+
+Çalıştırma zaten var olan bir işin sırtına biner: [hediye kodu kontrolü](/kingdom-1241/tr/features/gift-codes/) kendi işinden sonra `syncKvkRecord()`'u çağırır. İkinci bir workflow, günde bir kez bir şey okuyan bir iş için izlenecek bir şey daha olurdu.
+
+## Ne zaman yapmaya değdiğine karar veren bir bakış
+
+İş her saat uğrar. Ayda iki kez değişen sonuçlar için iki başka siteyi her saat okumak hem kaba hem anlamsız olurdu, bu yüzden `syncDue(now, state)` karar verir:
+
+| Durum | Bakılır mı? |
+| --- | --- |
+| Son deneme 50 dakikadan kısa süre önceydi (`SYNC_GAP_MS`) | Asla |
+| Henüz hiçbir şey saklanmadı | Evet |
+| Saklanan kayıt 20 saatlik (`SYNC_DAILY_MS`) | Evet: günlük bakış |
+| Bir KvK'nin hâlâ anlık görüntüsü yok | Evet, saatlik, hepsininki olana dek |
+| Bir komşu hâlâ okunmayı (ya da bir sezondan sonra yeniden okunmayı) bekliyor | Evet, saatlik, hiçbiri kalmayana dek |
+| Savaş Cumartesi'si, 17:00 UTC geçti, kale sonucu gelmedi | Evet, saatlik, gelene dek |
+| Pazar günü bir hazırlık haftası başladı ve eşleşmesi listede yok | Evet, saatlik, listelenene dek |
+| Diğer her şey | Hayır |
+
+Fonksiyon zamanı argüman olarak alır ve başka hiçbir şey okumaz, böylece her satır tek satırlık bir testtir. Hazırlık haftasının tarihleri [hazırlık günleri sayfası](/kingdom-1241/tr/features/prep-days/) ile aynı takvimden gelir (`roundFor`).
+
+Saklanan değer iki zaman tutar: `attemptAt` (bir bakışın en son ne zaman denendiği, başarısız olsa bile) ve kaydın kendi `at`'i (KvK'lerin en son ne zaman başarıyla okunduğu). Başarısız bir bakış yalnızca ilkini yazar, böylece her dakika değil, bir sonraki saat yeniden denenir.
+
+## "Liste değil", "KvK yok" demek değildir
+
+`parseMatches` hediye kodu ayrıştırıcısının kuralını izler: beklenen liste olmayan ya da bu krallığın hiçbir KvK'sini içermeyen her şey `null`'dur ve `null` "hiçbir şey yazma" demektir. kingshot.net bir eşleşmeyi iki krallıktan herhangi birinin altında listeler, bu yüzden ayrıştırıcı her satırı bizim tarafımıza çevirir: `prep: "won"`, hangi sütunda durmuş olursak olalım, *bizim* kazandığımız anlamına gelir.
+
+## Donan anlık görüntüler
+
+Bir KvK'nin sayfası için site iki krallığı MightPulse'un gösterdiği haliyle tutar: toplam güç, oyuncular, öldürmeler, her birinin en güçlü on oyuncusu ve en güçlü üç ittifakı, bir de öbür krallığın kendi KvK sicili. Ne zaman okunacağına `detailsDue` karar verir:
+
+- **En yeni KvK**: **savaş Cumartesi'si başlayana kadar** (00:00 UTC) günde bir kez, sonra bir daha asla. Savaş günü her oyuncu bir savaş ittifakına geçer, bu da ittifak sıralamasını karıştırır; sonrasında da rakamlar krallıkların savaşa getirdiklerinden uzaklaşır. Donmuş görüntü "savaşa nasıl girdikleri"dir.
+- **Anlık görüntüsü olmayan geçmiş bir KvK**: bir kez, bugünün rakamlarıyla, bakış başına iki tane (`BACKFILL_PER_LOOK`). Her görüntü birkaç çağrıdır, bu yüzden ilk doldurma birkaç saate yayılır.
+
+Bir anlık görüntü kendi eşleşmesine aittir. `parseKvkRecordState`, KvK'si listeden çıkmış ya da başka bir rakip adı veren saklı bir görüntüyü atar; böylece düzeltilmiş bir liste, bir krallığın rakamlarını asla bir başkasının adı altında göstermez.
+
+<Aside type="note" title="İsimler, asla id'ler değil">
+Sıralama ayrıştırıcısı bir oyuncunun adını, ittifak etiketini ve gücünü tutar, MightPulse'un yanında gönderdiği oyuncu id'sini atar. Sayfanın hiçbirine ihtiyacı yoktur, bu yüzden hiçbiri saklanmaz.
+</Aside>
+
+### Radar
+
+Rakamların altında bir radar grafiği, iki krallığı altı çizgi üzerinde iki şekil olarak gösterir (`RADAR_KEYS`): vali teçhizatı, vali tılsımları, araştırma, ittifak gücü, aktif oyuncular ve kahramanlar; altısı da ücretsiz krallık özetinden. Teçhizat ve tılsımlar, bir krallığın en çok harcayanlarının göründüğü yerlerdir; bu ikisi okunmadan önce saklanmış bir görüntünün yalnızca dört çizgisi olur, çünkü rakamı olmayan bir çizgi dışarıda bırakılır. Güç milyarlarla, oyuncular yüzlerle sayılır, bu yüzden her çizgi kendi başına ölçeklenir: güçlü krallık 100'dür, öbürü onun içindeki payıdır (`radarAxes`). `radarPoint` tek satırlık trigonometridir (çizgi başına bir açı, ilki yukarıyı gösterir) ve grafik, sunucuda çizilen iki `<polygon>` içeren düz bir `<svg>`'dir. Grafik kütüphanesi yok, tarayıcıda JavaScript yok.
+
+Çizgilerin uçlarındaki adlar SVG metni değildir. SVG içindeki metin satır kaydırmaz, yazı boyutuyla iyi büyümez ve sağdan sola zahmetlidir; bu yüzden her ad, resmin üzerine çizgisinin ucuna yerleştirilmiş sıradan bir HTML `<span>`'idir (resmin kutusunun bir yüzdesi, aynı `radarPoint` ile hesaplanır). Resmin kendisi Arapçada aynalanmaz, bu yüzden etiketler resmin kendi solu ve sağına göre konur. Her adın altında iki değer durur ("100 : 93", önce bizimki) ve aynı rakamlar yalnızca ekran okuyucunun aldığı bir listedir, çünkü çizim ondan gizlenir. Dizüstü genişliğinden itibaren radar, karşılaştırmanın rakamlarının yanında durur, iki KvK sicili de altında; kartı iki sütun tek satırda bitsin diye büyür; en güçlü ittifaklar ve oyuncular aşağıda tam genişlikte uzanır. Overview sekmesi bu şekilde yarısından biraz fazla uzunluktadır.
+
+## Yalnızca haber olduğunda yeniden kurmak
+
+`sameRecord(old, new)` iki kaydı, okuma zamanı boşaltılmış olarak karşılaştırır. Route, ancak "farklı" dediğinde `content:kvk_record` önbellek (cache) tag'ini ve onunla birlikte KvK sayfalarının route'unu path'e göre geçersiz kılar: yeni bir KvK yeni bir adrestir ve [tek başına bir tag yeni bir adresi bilinmez bırakır](/kingdom-1241/tr/caching/expiring-the-cache/). Aynı rakamları bulan günlük bir bakış hiç [ISR yazması](/kingdom-1241/tr/caching/isr-writes/) harcamaz.
+
+Önbellekli iki loader her sayfaya yalnızca gösterdiğini verir: `getKvkOverview()` listeyi ve en yeni görüntüyü, `getKvkMatch(number)` tek bir KvK'yi. Bir loader'ın sonucu sayfa ve dil başına bir kez saklanır, bu yüzden her sayfaya bütün görüntüleri vermek onları katlardı.
+
+## Kendi kendine açılıp kapanan ücretli ek
+
+Hazırlık puanları (iki krallığın beş hazırlık gününün her birindeki puanı) MightPulse'un ücretli planının arkasındadır. Site sahibi bir ay ödeyip ertesi ay ödemeyebilir, bu yüzden abonelikle uyumlu tutulacak bir ayar yoktur. Site sorar ve cevap anahtarın kendisidir:
+
+```mermaid
+flowchart TB
+  ask[GET kvk scores] --> code{Yanıt}
+  code -- 403: ücretli plan yok --> none[null]
+  code -- 404: şu an KvK yok --> none
+  code -- puanlar --> parse[parsePrepScores]
+  parse --> keep[KvK ile saklanır]
+  none --> hide[Blok çizilmez]
+```
+
+`readPrepScores`, 403 ve 404'ü sıradan cevaplar olarak ele alır: hiçbir şey loglanmaz, hiçbir şey çizilmez. Plan ücretliyken saklanmış puanlar kendi KvK'leriyle kalır. Beş günün hepsi "ended" olduğunda `scoresDue` sormayı bırakır.
+
+### Kim ne kadar puan aldı
+
+Aynı ücretli plan, iki krallığın oyuncularını ve ittifaklarını hazırlık puanlarına göre listeler. Senkron, puanları her okuduğunda iki listeyi de okur (`scope=pair`, iki krallık üzerinden tek liste, MightPulse'un izin verdiği en fazla 100'er satır) ve onları KvK ile birlikte saklar; böylece V. Günden sonraki son okuma nihai sıralamadır.
+
+MightPulse oyuncu başına sayfanın gösterdiğinden fazlasını gönderir: bir id, bir resim, gücü. `parsePrepRanking` **ad, ittifak etiketi, krallık ve puanları** tutar ve bir test başka hiçbir şeyin kalmadığını kontrol eder. Saklanmayan şey sızamaz, sayfadan kazınamaz ya da sonradan silinmeyi gerektirmez.
+
+### Sayfayı yeniden kurmadan canlı
+
+Hazırlık haftası boyunca puanlar bütün gün değişir. Önbellekli bir sayfayı birkaç dakikada bir her dilde yeniden kurmak tam da sitenin kaçındığı şeydir, bu yüzden canlı rakamlar başka bir yol izler:
+
+1. Sayfa saklanan puanlarla çizilir.
+2. En yeni KvK'nin hazırlık aşaması belli olmadığı sürece blok (bir Client Component) her beş dakikada bir `GET /api/kvk/scores`'a sorar (`LIVE_REFRESH_MS`).
+3. Bu route `cache-control: public, s-maxage=300` ile cevap verir. Veri herkes için aynıdır, bu yüzden Vercel'in CDN'i beş dakika boyunca tek bir kopya tutar: açık yüz sayfa MightPulse'a tek bir çağrıya mal olur, siteye de bunların doksan dokuzu için hiçbir fonksiyon çalıştırmasına.
+4. "Puan yok" bir saat önbellekte tutulur, böylece planı olmayan bir anahtar en fazla saatte bir reddedilen çağrıya mal olur.
+
+Route asla hatayla cevap vermez. Puanları okuyamazsa sayfa, çizildiği puanları korur.
+
+### Çarpışma
+
+Hazırlık aşaması sürerken çubuğun her iki tarafı boyunca bir ışık, ikisinin buluştuğu noktaya doğru ilerler ve o nokta parlar. Bu üç CSS animasyonudur (`clash-beam`, tersi ve `clash-spark`), JavaScript yoktur. Bizim tarafın ışığı çizginin sonuna, onlarınki başına doğru gider, böylece ikisi de buluşma noktasına koşar; çubuğun aynalandığı Arapçada da yer değiştirirler. Hepsi `motion-safe:` arkasındadır, böylece cihazından daha az hareket isteyen bir ziyaretçi sabit bir çubuk görür.
+
+## Komşular
+
+Binlerce krallık var ve kingshot.net bir seferde yalnızca biri için cevap verir (her krallığın KvK'lerinin listesi yaklaşık 14.000 satırdır). Bu yüzden "öbür krallıklar" komşulardır: numarasına göre bizimkinin beş altındaki ve beş üstündeki krallıklar (`neighbourKingdoms`). Krallıklar açılış sırasına göre numaralandırılır, yani komşular aşağı yukarı bizim yaşımızdaki krallıklardır. Her biri için tek bir çağrı bütün geçmişini verir; site bundan onun sicilini (`tally`) ve en yeni KvK'sini, *onun* tarafından görüldüğü haliyle tutar. Bizim de karşılaştığımız bir komşu, o KvK'nin sayfasına bağlantı verir.
+
+`neighbourDue` bir krallığı bir kez okur ve her sezondan sonra, bizim kale sonucumuz listelenir listelenmez bir kez daha (kingshot.net bir sezonun sonuçlarını birlikte doldurur). `NEIGHBOURS_PER_LOOK` üçtür, böylece on komşu saatlik dört bakış alır ve sonra bir sonraki KvK'ye kadar hiçbir şey olmaz.
+
+Bir tuzak: hiç oynamamış bir krallık geçerli, boş bir listeyle cevap verir. Ana ayrıştırıcı buna `null` ("hiçbir şey yazma") der; bu da burada sonsuza dek her saat yeniden sormak demek olurdu. Bu yüzden `isMatchList`, "içinde hiçbir şey olmayan bir liste"yi "liste değil"den ayırır: ilki KvK'si olmayan bir komşu olarak saklanır (ve gösterilmez), ikincisi yeniden denenir.
+
+## Sekmeler: her seferinde tek şey
+
+Her sayfa, küçük bir Client Component olan `StatusTabs`'a bir sekme listesi verir. İçinde üç karar vardır:
+
+- **Bir sekme yalnızca içinde bir şey varsa vardır.** Sayfa listeyi sunucuda kurar: saklı sıralama yoksa "Prep ranking" sekmesi yok; henüz okunmuş komşu yoksa "Other kingdoms" sekmesi yok. Tek sekmeli bir sayfa hiç çubuk çizmez. Oyuncular asla boş bir sekmeyle ya da abonelikle ilgili bir notla karşılaşmaz; site sahibi anahtarın hangi planda olduğunu, açtığında MightPulse'a soran [Usage sayfasının](/kingdom-1241/tr/costs/the-usage-page/) bir satırından okur.
+- **Açık sekme adrestir** (`/kvk/status#ranking`), kurallar sayfasındaki gibi `useSyncExternalStore` ile okunur; böylece bir sekme bağlantı olarak paylaşılabilir ve geri düğmesi ele geçirilmez.
+- **Her sekmenin içeriği HTML'dedir**, kapalı olanlar `hidden` özniteliğiyle. Geçiş hiçbir istek gerektirmez ve her şeyi yine sunucu çizer: sekme bileşeni yalnızca gösterir ve gizler.
+
+<Aside type="caution" title="Hydration'ı bozan bir tarih">
+Sıralama listesi bir Client Component'tir ve son satırı sıralamanın ne zaman okunduğunu söyler. Bileşenin içinde yazıldığında Arapça tarih sunucuda (Node) ve Safari'de farklı çıktı ve React sayfayı 418 hatasıyla reddetti. Satır artık sunucuda yazılıyor ve metin olarak veriliyor. Kural şu: sunucuda çizilen bir Client Component, bir tarihi ya da sayıyı iki motorun anlaşamayacağı bir şekilde biçimlendirmemelidir.
+</Aside>
+
+## Sezon özeti: bir insanın yazdığı tek kısım
+
+Yukarıdaki her şey başka sitelerden okunur. Özet öyle değildir: bir sezondan sonra konsey yönetim alanına (**KvK recaps**) KvK başına bir özet yapıştırır ve sayfa bunu "Season recap" sekmesinde gösterir. Sıradan içeriktir, bu yüzden içerik editörünün yolunu izler: dil başına bir başlık ve bir metin taşıyan bir tablo (`kvk_recaps`, migration 0037), `body_source` içinde Markdown, `body` içinde temizlenmiş (sanitised) HTML; İngilizcesini bir moderatör, öbür dilleri çeviri pipeline'ı yazar, her dil elle düzeltilebilir.
+
+Dört ayrıntı ona özgüdür:
+
+- **Kartlar başlıklardan gelir.** Yazan kişi hiçbir zaman bir yerleşim kurmaz. `recapCards` temizlenmiş HTML'i her `<h2>`'nin önünden keser ve her parça bir kart olur; ilk başlıktan önce duran da bir karttır. Kesme temizlemeden sonra yapılır; orada bir başlık artık başka bir elementin içinde duramaz, bu yüzden her parça bütün bir HTML'dir. Bir test kesmede hiçbir şeyin kaybolmadığını kontrol eder.
+- **Çipler işaretlerden gelir.** ✅ ya da ❌ ile başlayan bir tablo hücresi ("✅ Won") yeşil ya da kırmızı bir çip olarak çizilir (`recapChips`). Kelime çevrilir ve bir CSS sınıfı temizleyiciden geçemezdi, bu yüzden ikisinden de sağ çıkan tek şey işarettir; çip, zaten temizlenmiş HTML üzerinde, render sırasında eklenir.
+- **Son dördü açılır liste değil, bağlantıdır.** `getKvkRecapNumbers` en yeni dört yayınlanmış özetin numaralarını döndürür ve sekmenin üstündeki satır her birini kendi KvK'sinin sayfasına bağlar. Metni yerinde değiştiren bir açılır liste her sayfaya dört özet koyardı; bir bağlantı tek bir tane koyar.
+- **Genel bakış en yeni yayınlanmış özeti, bir KvK'nin sayfası kendi özetini gösterir.** Bir hazırlık haftası boyunca en yeni KvK'nin henüz özeti yoktur ve genel bakış "en yeni KvK'nin özeti"ni isteseydi sekme bir ay boyunca kaybolurdu. `getKvkRecap(null, locale)` bunun yerine en yeni özeti ister.
+
+Kartların altındaki kaynak bağlantısı `recapSource` ile kontrol edilir (yalnızca https, giriş kısmı yok). Migration uygulanmadan önce loader hiçbir tablo bulamaz ve "özet yok" der; bu da yalnızca eksik bir sekmedir.
+
+<Aside type="note" title="Eski KvK'ler bugünkü krallıkları gösterir">
+MightPulse geçmiş tutmaz. Sitenin ilk kez savaşından sonra gördüğü bir KvK (bu sayfa var olmadan önceki her KvK) ancak iki krallığın şimdiki haliyle okunabilir, o zamandan beri transfer olmuş oyuncular dahil. `readAfterBattle` böyle bir görüntüyü (savaş Cumartesi'si başladıktan sonra okunmuş) fark eder ve sayfa bunu, düz "as they were on" [... tarihindeki halleriyle] tarihi yerine altın renkli bir satırla söyler.
+</Aside>
+
+## Herhangi bir krallık
+
+Hiçbir yerde 1241 yazmaz. Senkron `kingdomNumber`'ı sitenin ayarlarından okur, ayrıştırıcı krallığı argüman olarak alır ve başka bir krallığın saklı kaydı yok sayılır (`state.record?.kingdom === kingdomNumber`). Test sunucusu ve yerel bir inceleme uydurma bir kayıt gösterir (`KVK_RECORD_STORE=memory`), `KVK_RECORD_LOCAL` da hazırlık günlerinin yerel programı gibi yapıştırılmış bir kaydı alır. İkisi de Vercel'de yok sayılır.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="src/lib/kvk/record/matches.ts" />: `parseMatches`, `tally`, `castleStory`.
+- <CodeLink path="src/lib/kvk/record/state.ts" />: saklanan biçim, `syncDue`, `detailsDue`, `sameRecord` ve her sayfanın ne aldığı.
+- <CodeLink path="src/lib/kvk/record/figures.ts" />: MightPulse'un krallık rakamları ve sıralamaları, bir de radarın geometrisi.
+- <CodeLink path="src/lib/kvk/record/recap.ts" />: sezon özeti: `recapCards`, `recapSource`, `mapRecap`.
+- <CodeLink path="src/lib/kvk/record/prep-scores.ts" />: hazırlık puanları ve üç önbellek sabiti.
+- <CodeLink path="src/lib/kvk/record/prep-ranking.ts" />: hazırlık sıralaması ve bir oyuncudan ne tutulduğu.
+- <CodeLink path="src/lib/kvk/record/neighbours.ts" />: komşular ve her birinin ne zaman okunduğu.
+- <CodeLink path="src/lib/kvk/record/sync.ts" />: çeken ve saklayan kabuk; asla hata fırlatmaz.
+- <CodeLink path="src/app/api/kvk/scores/route.ts" />: CDN başlığıyla canlı route.
+- <CodeLink path="src/components/kvk/PrepPoints.tsx" />: puan bloğu, yoklaması (polling) ve çarpışma çubuğu.
+- <CodeLink path="src/components/kvk/StatusTabs.tsx" />: sekmeler.
+- <CodeLink path="src/components/kvk/PrepRanking.tsx" />: krallık filtresiyle sıralama.
+- <CodeLink path="src/components/kvk/KvkStatus.tsx" />: eşleşme kartı, karşılaştırma, geçmiş (telefonda KvK başına bir kart, tablet genişliğinden itibaren KvK başına tıklanabilir bir satırı olan bir tablo) ve komşular.
+- <CodeLink path="tests/lib/kvk/record/" />: altı saf dosyanın hepsinin testleri.
+
+<TryIt>
+1. `npx vitest run tests/lib/kvk/record --reporter=verbose` komutunu çalıştır ve `state.test.ts`'in test adlarını yukarıdaki tablonun satırlarıyla eşleştir.
+2. Siteyi uydurma kayıtla başlat: `KVK_RECORD_STORE=memory npm run dev`, `/en/kvk/status`'ü, sonra `/en/kvk/status/7`'yi aç. 7 numaralı KvK neden yalnızca sonucunu gösteriyor ve neden hiç sekmesi yok?
+3. <CodeLink path="src/lib/kvk/record/state.ts" /> içinde `syncDue`'yu oku. Bir Cumartesi 18:00 UTC'de, saklı kale sonucu yokken ve son deneme 30 dakika önceyken bakma zamanı gelmiş midir? Hangi satır karar verir?
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Bir iş her saat çalışıyor ama veri ayda iki kez değişiyor. Haberleri kaçırmadan boşa giden çağrılardan nasıl kaçınırsın?">
+Zamanlamayı karardan ayırırım. İş saatlik kalır ve bu saatin çalıştırmasının bir şey yapıp yapmayacağına saf bir fonksiyon karar verir. Varsayılan olarak günde bir kez bakar. Yalnızca haber geleceğini bildiğim pencerelerde saatliğe geçer: savaş bittikten sonra sonuç listelenene kadar ve bir hazırlık haftasının başından eşleşme görünene kadar. Denemeler arasındaki asgari bir aralık hataları karşılar. Fonksiyon zamanı ve saklı durumu argüman olarak aldığı için her kural küçük bir birim testidir.
+</QA>
+
+<QA q="Statik olarak önbelleğe alınmış bir sayfada canlı rakamları nasıl gösterirsin?">
+Sayfayı statik tutar, canlı kısmı küçük bir JSON route'una taşırım. Sayfa en son saklanan rakamlarla çizilir, yani JavaScript olmadan da eksiksizdir ve bir Client Component rakamları bir zamanlayıcıyla yeniler. Rakamlar her ziyaretçi için aynı olduğundan route paylaşılan bir önbellek başlığı gönderir ve CDN beş dakika boyunca tek bir kopya sunar. Kaynak API, kaç kişi izlerse izlesin beş dakikada bir çağrı alır ve sayfanın kendisi bunun için hiç yeniden kurulmaz.
+</QA>
+
+<QA q="Bir özellik iptal edilebilecek ücretli bir API planına bağlı. Onu nasıl kurarsın?">
+API'nin kendi cevabını feature flag yaparım. Site veriyi ister; "planında yok" cevabı hata değil, normal bir durum olarak ele alınır ve blok çizilmez. Plan aktifken aynı kod yolu veri döndürür ve blok görünür. Gerçekle çelişebilecek bir ayar yok, abonelik değiştiğinde deploy edilecek bir şey yok ve plan aktifken saklanan veri görünür kalır. Ret bir saat önbellekte tutulur, böylece ödenmemiş durum neredeyse hiçbir şeye mal olmaz.
+</QA>
+
+<QA q="Biri eski bir KvK'yi açtığında güncel rakamları okumak yerine neden bir anlık görüntü saklıyorsun?">
+Çünkü sayfanın cevapladığı soru "iki krallık o savaşa girerken nasıl görünüyordu" ve canlı rakamlar ertesi gün bu soruyu cevaplamaz olur. Anlık görüntüyü savaş gününe kadar her gün yeniliyor ve o gün donduruyorum. Bu aynı zamanda eski bir KvK'nin sayfasının kimseye çağrı yapması gerekmediği anlamına gelir: saklanan tek bir değerden okunur ve önbelleğe alınır.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="Cache-Control: s-maxage" description="MDN: paylaşılan bir önbelleğin (bir CDN'in), tarayıcının kendi önbelleğinden ayrı olarak bir yanıtı tutmasını sağlayan yönerge." href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cache-Control#s-maxage" />
+<LinkCard title="prefers-reduced-motion" description="MDN: bir sayfa, ziyaretçinin daha az animasyon istediğini nasıl öğrenir." href="https://developer.mozilla.org/en-US/docs/Web/CSS/@media/prefers-reduced-motion" />

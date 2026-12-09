@@ -1,0 +1,168 @@
+---
+title: Row Level Security ve iki anahtar
+description: Bir anahtarın hangi satırları okuyabileceğine veritabanının kendisinin nasıl karar verdiği, bir anahtarın neden tarayıcıda güvenli olduğu, diğerinin neden server'dan hiç çıkmadığı ve bunu böyle tutan test.
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: d599e8b284c2 */}
+
+<OneMinute>
+Supabase bir projeye iki anahtar verir. **Publishable key**, Row Level Security (RLS) ile sınırlanır: veritabanının içinde, hangi satırları okuyabileceğini söyleyen kurallar. Burada yayımlanmış herkese açık içeriği okuyabilir, başka hiçbir şeyi değil, ve hiçbir şey yazamaz. **Secret key** (gizli anahtar; service-role key de denir) bu kuralları atlar, bu yüzden yalnızca server'da bulunur. 37 tablonun hepsinde RLS açık; 12'sinin herkese açık bir okuma kuralı var; savaş planları, kayıtlar, odalar ve konsey tablolarının hiç kuralı yok, yani onlara yalnızca server kodu ulaşabilir. Bir test, her tarayıcı bileşeninin import'larını dolaşır ve gizli anahtarlı client erişilebilir hale gelirse başarısız olur.
+</OneMinute>
+
+## İki anahtar, tek veritabanı
+
+```mermaid
+flowchart TB
+  B["Tarayıcı"]
+  subgraph SRV["Vercel'de server kodu"]
+    direction TB
+    PC["createPublicClient<br/>publishable key"]
+    AC["createAdminClient<br/>gizli anahtar"]
+  end
+  subgraph DB["Postgres"]
+    direction TB
+    RLS{"RLS:<br/>bu satıra izin<br/>veren kural var mı?"}
+    T1[("yayındaki içerik")]
+    T2[("savaş planı, kayıt,<br/>oda, konsey tablosu")]
+  end
+  B -->|"sayfa, form"| SRV
+  PC --> RLS
+  RLS -->|"evet"| T1
+  RLS -.->|"kural yok: satır yok"| T2
+  AC -->|"RLS'siz"| T1
+  AC -->|"RLS'siz"| T2
+```
+
+## Row Level Security nedir
+
+Normalde bir veritabanı, şifresini elinde tutan herkese bir tablonun bütün satırlarını emanet eder. **Row Level Security** bunu değiştirir: RLS açıkken bir tablo, bir **policy** (kural) bazı satırlara izin verene kadar **hiç satır** vermez. Bir policy tek cümlelik SQL'dir: hangi işlem için, kime, hangi koşulla.
+
+```sql
+alter table public.announcements enable row level security;
+
+create policy "public read announcements" on public.announcements
+  for select to anon, authenticated using (published);
+```
+
+Bunu şöyle oku: "herkes, `announcements` tablosunun `published` değeri true olan satırlarını `select` edebilir (okuyabilir)." Insert, update ya da delete için bir policy yok; yani publishable key hiçbir şeyi değiştiremez ve bir taslak (`published = false`) onun için görünmezdir.
+
+Bütün tasarım varsayılan olarak reddetmektir, buna **allow-list** (izin listesi) da denir: bir kural izin vermedikçe hiçbir şey okunamaz. Yeni bir tablo için policy yazmayı unutmak tabloyu herkese açık değil, görünmez yapar. Hata güvenli tarafta kalır.
+
+## Policy'ler neye izin verir
+
+| Tablolar | Publishable key için kural |
+| --- | --- |
+| `announcements`, `events`, `rule_topics`, `guides`, `alliances`, `heroes` | `published` değeri true olan satırları oku |
+| `rules`, `guide_sections` | `published` değeri true olan ve üst satırı (kuralın konusu, bölümün rehberi) da yayımlanmış satırları oku (migration 0035) |
+| `gift_codes` | `active` değeri true olan satırları oku |
+| `languages` | `enabled` değeri true olan satırları oku |
+| `ui_strings`, `site_settings` | Her satırı oku (arayüz metinleri ve herkese açık ayarlar) |
+| `profiles` | Giriş yapmış bir hesap kendi satırını okuyabilir |
+| Diğer 26 tablo | Hiç policy yok: hiçbir zaman satır yok |
+
+Savaş planının migration'ı bunu bir yorumda söyler: "Deliberately NO select policies on the kvk_* tables". Publishable key'i bir tarayıcıdan kopyalayıp veritabanından `kvk_plans` isteyen düşman bir krallık boş bir cevap alır.
+
+## İki client
+
+Kod, anahtar seçimini fonksiyonun adında görünür kılar:
+
+| | `createPublicClient()` | `createAdminClient()` |
+| --- | --- | --- |
+| Anahtar | Publishable | Secret |
+| RLS | Uygulanır | Atlanır |
+| Kim kullanır | `src/lib/data/index.ts` içindeki herkese açık içerik loader'ları | Yazan her şey ve policy'si olmayan bir tablonun her okuması |
+| Anahtar eksikse | `null` döner; loader'lar pakete gömülü başlangıç içeriğine geri düşer | Hata fırlatır: geri düşülecek güvenli bir şey yoktur |
+
+Üçüncü bir client olan `createSessionClient()`, publishable key'i bir konsey üyesinin giriş cookie'leriyle birlikte kullanır. Yalnızca Supabase Auth'a "bu kim?" diye sormak için kullanılır. Admin sayfaları bile, rolü kodda kontrol ettikten sonra, okuma ve yazmayı admin client üzerinden yapar. [Konseyin girişi](/kingdom-1241/tr/data-and-security/council-sign-in/) bunu anlatır.
+
+<Aside type="note" title="Publishable key hiç tarayıcıya ulaşır mı?">
+Evet, tek bir yerde: bir Rally Sync oda sayfası, Realtime bağlantısını açmak için onu alır. Anahtar tam da bunun için var. Yalnızca policy'lerin izin verdiğini yapabilir ve Realtime veri taşımayan ping'ler taşır.
+</Aside>
+
+## En az yetki, fonksiyonlarda da
+
+**Least privilege** (en az yetki ilkesi), her aktöre yalnızca işinin gerektirdiği hakları vermek demektir. Policy'ler bunu tablolar için yapar. Hassas iş yapan SQL fonksiyonları, örneğin bakanlık ataması ya da kullanım anlık görüntüsü, bunu kendileri için yapar:
+
+```sql
+revoke all on function public.usage_snapshot() from public;
+revoke all on function public.usage_snapshot() from anon, authenticated;
+grant execute on function public.usage_snapshot() to service_role;
+```
+
+Varsayılan olarak herkes bir fonksiyonu çağırabilir. Bu satırlar bunu geri alır ve yalnızca gizli anahtara verir.
+
+## Gizli anahtarı server'da tutmak
+
+Gizli anahtar, adı `NEXT_PUBLIC_` ile başlamayan bir ortam değişkeninden okunur, böylece Next.js onu asla tarayıcı koduna kopyalamaz. Ama anahtar riskin yalnızca yarısıdır: tarayıcıda çalışan bir bileşen `createAdminClient`'ı import etseydi, build Supabase kütüphanesini ve etrafındaki kodu her ziyaretçinin indirdiği dosyalara çekerdi.
+
+`tests/architecture/client-boundary.test.ts` bunu engeller. `"use client"` ile başlayan her dosyayı bulur, import'larını (ve onların import'larını, vb.) izler ve `SERVER_ONLY` listesindeki bir modüle ulaştığında başarısız olur: iki veritabanı client'ı, `auth/server`, veri loader'ları, store'lar, çeviri pipeline'ı, HTML sanitiser. Node'un yerleşik modülleri ve `@supabase/supabase-js` gibi paketler de listede.
+
+Test gerçek bir hata yüzünden var: kurallar sayfası bir zamanlar HTML sanitiser'ı ve Markdown ayrıştırıcısını her ziyaretçiye gönderdi, sıkıştırılmış haliyle yaklaşık 79 KB. Hiçbir şey sızmadı, ama bedelini telefonlar ödedi. Yeni bir server-only modül, onu oluşturan pull request içinde listeye eklenir.
+
+## Katmanlı savunma
+
+Hiçbir tek duvara güvenilmez. Bir savaş planını dört duvar korur; iyi bir günde her biri tek başına yeterli olurdu:
+
+1. Tabloda policy yok: publishable key hiçbir şey okumaz.
+2. Gizli anahtar yalnızca server ayarlarında bulunur.
+3. Server planı yalnızca ziyaretçinin cookie'sini onunla karşılaştırmak için okur ve herhangi bir şey çizilmeden önce şifreyi çıkarır.
+4. Mimari testi admin client'ı tarayıcı kodunun dışında tutar.
+
+Bu üst üste koymaya **defence in depth** (katmanlı savunma) denir: bir katmanda hata olduğunda bir sonraki yine dayanır.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="src/lib/supabase/public.ts" />: publishable key'li client, 15 satır.
+- <CodeLink path="src/lib/supabase/admin.ts" />: gizli anahtarlı client, server işlemi başına bir tane.
+- <CodeLink path="src/lib/supabase/env.ts" />: iki anahtarın da ortamdan okunduğu yer.
+- <CodeLink path="supabase/migrations/0001_init.sql" />: herkese açık okuma policy'leri, sona yakın.
+- <CodeLink path="supabase/migrations/0002_kvk.sql" />: RLS açık ve policy olmadığına dair yorum.
+- <CodeLink path="tests/architecture/client-boundary.test.ts" />: `SERVER_ONLY` listesi ve import dolaşması.
+
+<TryIt>
+1. Sınır testini çalıştır ve dört test adını oku:
+
+   ```sh
+   npx vitest run tests/architecture/client-boundary.test.ts --reporter=verbose
+   ```
+
+2. Projedeki her policy'yi listele ve policy'si olan tabloları say:
+
+   ```sh
+   grep -n "create policy" supabase/migrations/*.sql
+   ```
+
+3. `src/` içinde `createPublicClient` ara. Kaç dosya kullanıyor ve bu sana herkese açık okumaların nerede yapıldığı hakkında ne söylüyor?
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Row Level Security nedir ve onu nasıl kullanıyorsun?">
+Bir Postgres özelliği: RLS açıkken bir tablo, bir policy izin vermedikçe hiç satır döndürmez. Onu her tabloda, 37'sinin hepsinde açıyorum. On iki herkese açık tablonun bir okuma policy'si var, genellikle 'published true olanlar', böylece taslaklar gizli kalır. Hiçbir tablonun yazma policy'si yok, yani tarayıcıda güvenli olan anahtar veriyi asla değiştiremez. Savaş planları gibi gizli tabloların hiç policy'si yok ve onları yalnızca server kodu, server bir şifre cookie'sini ya da bir rolü kontrol ettikten sonra, service-role key ile okur.
+</QA>
+
+<QA q="Publishable key herkese görünüyor. Bu neden sorun değil?">
+Çünkü anahtarın kendi başına hiçbir hakkı yok; hakları policy'ler veriyor. Onunla yayımlanmış duyuruları ve arayüz metinlerini okuyabilirsin, ki site bunları zaten herkese gösteriyor. Bunu, o anahtarın okuyabildiği her şeyin eksiksiz bir kopyası bile hiçbir gizli şey içermeyecek şekilde tasarladım. Tehlikeli anahtar RLS'i atlayan service-role key'dir ve o yalnızca server'ın ortam değişkenlerinde ve GitHub'ın şifrelenmiş secret'larında yaşar.
+</QA>
+
+<QA q="Server-only kodun asla tarayıcıya düşmemesini nasıl sağlıyorsun?">
+Bir mimari testiyle. 'use client' ile işaretlenmiş her dosyadan başlar, import grafiğini dolaşır ve server-only dosya ya da paket listesindeki bir modüle ulaşabiliyorsa başarısız olur: veritabanı client'ları, oturum kodu, sanitiser, Node'un yerleşik modülleri. Her pull request'te birim testleriyle birlikte çalışır. Kurallar sayfası sanitiser'ı ve Markdown ayrıştırıcısını yanlışlıkla tarayıcıya gönderdikten sonra ekledim, gzip'li yaklaşık 79 KB.
+</QA>
+
+<QA q="RLS varsa server neden rolleri yine de kodda kontrol ediyor?">
+Çünkü server, RLS'i atlayan service-role key'i kullanıyor; yani server kodu için erişim kontrolü rol kontrolünün kendisi. RLS diğer yola karşı korur: birinin herkese açık anahtarla doğrudan veritabanıyla konuşmasına. İkisi birlikte katmanlı savunmadır: biri başarısız olsa da bir savaş planı açığa çıkmaz.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="Row Level Security" description="Supabase belgeleri: policy'ler, anon ve authenticated rolleri ve service key'in neyi atladığı." href="https://supabase.com/docs/guides/database/postgres/row-level-security" />
+<LinkCard title="Understanding API keys" description="Supabase belgeleri: publishable ve secret key'ler ve her birinin nerede kullanılabileceği." href="https://supabase.com/docs/guides/api/api-keys" />
+<LinkCard title="Row Security Policies" description="Postgres belgeleri: alttaki özellik, varsayılan reddetme kuralı açıkça anlatılmış." href="https://www.postgresql.org/docs/current/ddl-rowsecurity.html" />

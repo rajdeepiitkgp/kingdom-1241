@@ -1,0 +1,145 @@
+---
+title: What comes next
+description: What is still open in the plan, the trade-offs the code made on purpose, and what could change if the site had ten times the players. A closing chapter for the question "what would you do differently".
+sidebar:
+  order: 4
+---
+
+import { Aside, CardGrid, Card, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+<OneMinute>
+The plan in `docs/PLAN.md` is complete: every phase is built, and the owner dropped what was left (notes per KvK, a kingdom map, the providers' usage figures through their APIs). What stays open waits for people, not for code. More interesting for an interview are the choices that were right for one kingdom on free plans and would be wrong elsewhere: shared passwords in place of player accounts, numbers players declare themselves, one server region, live pings with a polling fallback, schedules that run "when GitHub can". Each was a trade, and this chapter says what was bought and what was paid. The scaling ideas at the end are options to weigh, not plans.
+</OneMinute>
+
+## Each choice, and when it stops being right
+
+```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 200}}}%%
+flowchart LR
+  A["Shared passwords,<br/>no player accounts"] --> A1["wrong when one leak<br/>costs more than a retype"]
+  B["Self-declared numbers"] --> B1["wrong when players<br/>have a reason to cheat"]
+  C["One region"] --> C1["wrong when players<br/>are far from Frankfurt"]
+  D["180 live browsers"] --> D1["wrong when one battle<br/>needs more rooms"]
+  E["Jobs on GitHub's clock"] --> E1["wrong when late<br/>means broken"]
+```
+
+## What is still open
+
+From the plan's phases and its open questions:
+
+| Open item | Where the plan says so |
+| --- | --- |
+| Guided tours for Events, Rules and Guides | Phase 3: "when their content is real" |
+| Real event times and rules, alliance descriptions, the site's address | Open questions: the council's to answer, not the code's |
+
+The last row matters. Some of what looks unfinished is waiting for people, not for code: the seed content is marked as placeholder, and the rule is never to invent kingdom facts.
+
+## The trade-offs, honestly
+
+<CardGrid>
+<Card title="Shared passwords" icon="approve-check">
+
+**Bought:** no sign-up for players. A link and a password in the alliance chat, and the whole kingdom is in within minutes.
+
+**Paid:** a password that many people know will leak. There is no way to remove one person, only to change the password for everyone.
+
+</Card>
+<Card title="Self-declared numbers" icon="pencil">
+
+**Bought:** a ministry sign-up takes a minute, with no screenshots to check.
+
+**Paid:** the ranking trusts what players type. The site stores the player's power from MightPulse so moderators can sanity-check, and moderators can correct or set aside any entry.
+
+</Card>
+<Card title="One region" icon="rocket">
+
+**Bought:** the server code sits next to the database in Frankfurt, so a request with eight database calls stays fast.
+
+**Paid:** a player far from Europe waits longer for anything not served from the CDN's cache.
+
+</Card>
+<Card title="Pings, then polling" icon="random">
+
+**Bought:** Realtime carries no data, so nothing secret can leak through it, and a dropped connection only delays an update.
+
+**Paid:** while the live link is down, a room page refetches every 30 seconds. On battle day, 30 seconds is long.
+
+</Card>
+</CardGrid>
+
+Four more, in a sentence each:
+
+- **An entry belongs to a browser, not a person.** The ministry page keeps a random key on the device and the table only its hash. A player who clears their browser data asks a moderator. That is the price of no accounts.
+- **Content can be up to a day stale if an invalidation is missed.** The cache trusts its events and keeps a daily refresh as insurance.
+- **Schedules are best effort.** The hourly job is written to cope with running hours late, because it sometimes does.
+- **Fail-open identity checks.** When MightPulse is unreachable, the feedback form lets a player type their name. A battle's feedback matters more than a perfect identity check.
+
+<Aside type="note" title="The damage is limited by design">
+A leaked battle-plan password is handled by process, not prevention: wrong guesses are throttled per address, many wrong guesses on one plan alert the council's Discord, each locked page has its own password, and changing a password logs everyone out at once because the cookie is an HMAC of it. See [Locked pages](/kingdom-1241/en/data-and-security/locked-pages/).
+</Aside>
+
+## At ten times the players
+
+None of this is planned. These are the places where the current design would be asked a harder question, with options for each.
+
+| What would strain | Why | Options to weigh |
+| --- | --- | --- |
+| Live connections | The budget is 180 browsers, set by the plan's 200 Realtime connections. | A paid Supabase plan and a larger `BROWSER_BUDGET`; or fewer watchers per room; or polling for watchers and live pings for leaders only. |
+| Page rebuilds | Writes grow with pages × languages × changes. | A paid Vercel plan; fewer shown languages; or splitting the interface strings' single cache tag so one changed string doesn't touch every page. |
+| The database | 500 MB, with player tables capped at 600 rows a round or form. | Raise the caps with the plan; keep the pruning; move old feedback out as exports. |
+| Moderator work | Hand placements and sanity checks don't grow with the kingdom. | Verify declared numbers against a data source if one exists; more automation in the assignment. |
+| Shared passwords | More people know each one, and leaks get likelier. | Player sign-in (Discord is already wired for the council); or per-alliance passwords. |
+| One kingdom in the code | The battle cycle and the two battle alliances are constants. | Turn them into settings first; only then think about a second kingdom. |
+
+<Aside type="caution" title="Scaling up is not the default answer">
+The site serves one kingdom whose players know each other. Accounts, regions and a bigger plan each add cost, code and things to break. A good answer to "how would you scale it" starts with "what is the measured limit we are hitting".
+</Aside>
+
+## What you could do differently
+
+Three honest candidates for that interview question, each grounded in something this guide has shown:
+
+1. **Price each feature per burst before building it.** Both cost surprises, the ISR writes and the AI bill, came from one action fanning out across every row or every page. A test that counts webhook calls for one sync would have caught the second.
+2. **Write the specs and browser tests from the first feature.** They became a rule when many features already existed, and the suite then found bugs that were already live, such as taps lost in the first moment after a page appears.
+3. **Decide the identity model early.** "No accounts" was right, but it was decided feature by feature: a password cookie here, a device key there, a Governor ID check elsewhere. One written decision up front would have made the three feel like one system.
+
+## Where to look in the code
+
+- <CodeLink path="docs/PLAN.md" />: the phases, with what is done and what is open.
+- <CodeLink path="src/lib/kvk/access.ts" />: the shared-password cookie; its header comment lists what the design gives and gives up.
+- <CodeLink path="src/components/rally-sync/hooks.ts" />: `POLL_LIVE_FALLBACK_MS`, the 30-second fallback.
+- <CodeLink path="src/lib/rally-sync/capacity.ts" />: the budget a bigger plan would raise.
+- <CodeLink path="vercel.json" />: the one region.
+- <CodeLink path="src/lib/retro/mightpulse.ts" />: the fail-open Governor lookup.
+
+<TryIt>
+1. Open <CodeLink path="docs/PLAN.md" /> and read "Phases". Find the two places that still say "open" or "then", and say in one sentence each what is missing.
+2. Pick one row of the "ten times" table and find the constant in the code that would change first. Start with a search for `BROWSER_BUDGET` or `MAX_SIGNUPS_PER_ROUND`.
+3. Write your own answer to "what would you do differently" in five sentences, using one story from this guide. Say it aloud once.
+</TryIt>
+
+## Interview questions
+
+<QA q="What would you do differently if you built it again?">
+Three things. I'd estimate the cost of each feature per burst, because both cost surprises came from one action fanning out: a five-minute refresh across every page and language, and a string sync that fired a translation call per row. I'd write the QA specs and browser tests with the first feature instead of later, since they found bugs that were already live. And I'd write down the identity model at the start. Having no player accounts was the right call, but I arrived at it piece by piece, with a password cookie, a device key and a Governor ID check that could have been designed as one thing.
+</QA>
+
+<QA q="Your locked pages use one shared password. Isn't that weak?">
+It's weak against a determined insider and strong enough for its purpose, which is keeping a battle plan from the enemy kingdom for a few days. Accounts for every player would have cost a sign-up step that many would skip. So I limited the damage instead: each locked page has its own password, wrong guesses are throttled per address, a burst of them alerts the council, and changing the password logs everyone out because the cookie is an HMAC of it. If the audience grew or the secret mattered longer, I'd move to player sign-in; the Discord login already exists for the council.
+</QA>
+
+<QA q="How would this scale to ten times the users?">
+I'd first ask which measured limit breaks, because most of the site wouldn't notice: public pages are served from a CDN cache and cost nothing per visitor. The real ceilings are the 180 live browsers in Rally Sync, set by the plan's Realtime connections; the page-rebuild allowance; and the hand work of moderators. The first two are solved by paying for a bigger plan and changing a constant, since the limits are already enforced in one place. The third needs product work, like verifying the numbers players declare. I wouldn't add regions or accounts until a number said so.
+</QA>
+
+<QA q="What is the biggest risk in the system today?">
+Dependence on things I don't control and can't pay to make reliable: schedules that GitHub runs when it can, and two outside game-data services. I designed around it so that each fails soft: a late job looks back to where the last one ended, a missing data source leaves yesterday's numbers in place, and a page that shows the age of every job's last run tells the owner before players notice.
+</QA>
+
+## Read more
+
+<LinkCard title="The pieces and how they talk" description="Back to the map from Part 2. After fourteen parts, every arrow on it should now have a chapter behind it." href="/kingdom-1241/en/big-picture/the-pieces/" />

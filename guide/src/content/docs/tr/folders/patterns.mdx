@@ -1,0 +1,165 @@
+---
+title: Tekrar eden kalıplar
+description: Her özellikte karşılaşacağın altı alışkanlık. İnce bir sunucu kabuğu içinde saf bir çekirdek, yönetim loader'ları ve action'ları, form ayrıştırıcıları, bellekte bir ikizi olan store, hoşgörülü okuyucular ve asla hata fırlatmayan fonksiyonlar.
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: 4a3aeb6fb74f */}
+
+<OneMinute>
+Kod tabanı büyük, ama tekrar tekrar kullanılan birkaç biçimden kurulu. Kararlar **pure function**'lardır (saf fonksiyonlar): veri girer, cevap çıkar; veritabanı yok, saat yok. Etraflarındaki ince bir katman okuma ve yazmayı yapar. Yönetim sayfaları `…-data.ts` loader'ları üzerinden okur ve `…-actions.ts` Server Action'ları üzerinden yazar; bunların hepsi aynı adımları aynı sırayla çalıştırır. Formlar küçük ayrıştırıcılarla kontrol edilir. Kendi depolaması olan özellikler onu, testler için bellekte bir ikizi olan bir store'un arkasına saklar. Saklanan değerler hoşgörüyle okunur ve varsayılanlara düşer; bir sayfanın dayandığı fonksiyonlar da asla hata fırlatmaz. Bu altısını öğren, dosyaların çoğu tanıdık görünür.
+</OneMinute>
+
+## Bir özelliğin biçimi
+
+```mermaid
+flowchart TB
+  subgraph shell["İnce sunucu kabuğu: dünyaya dokunur"]
+    direction TB
+    A["Server Action ya da sync<br/>rolü denetler, okur, yazar, log'lar"]
+    ST["Store ya da<br/>veritabanı client'ı"]
+  end
+  subgraph core["Saf çekirdek: yalnızca karar verir"]
+    direction TB
+    F["Form ayrıştırıcı<br/>FormData girer,<br/>değer ya da hata çıkar"]
+    P["Plan ya da kural<br/>satırlar girer,<br/>değişiklik listesi çıkar"]
+    R["Hoşgörülü okuyucu<br/>unknown girer,<br/>geçerli ayar çıkar"]
+    F ~~~ P ~~~ R
+  end
+  A --> F
+  A --> P
+  A --> ST
+  ST --> R
+  T["Birim testleri"] -.->|"veritabanı<br/>gerekmez"| core
+```
+
+## 1. İnce bir kabukla saf bir çekirdek
+
+Bir **pure function** (saf fonksiyon) aynı girdiye aynı cevabı verir ve kendi dışında hiçbir şeyi değiştirmez. Veri çekmez, yazmaz, saatin kaç olduğunu sormaz: zaman ona bir argüman olarak verilir.
+
+Hediye kodları bu ayrımı üç dosyada gösterir. `kingshot.ts` saftır: `parseGiftCodeFeed` "bu gerçekten kod listesi mi?" sorusunu cevaplar. `sync-plan.ts` saftır: `planGiftCodeSync(stored, feed, now)` "ne değişmeli?" sorusunu cevaplar. Dünyaya yalnızca `sync.ts` dokunur: listeyi çeker, tabloyu okur, diğer ikisini çağırır ve yazmaları yapar.
+
+**Çözülmüş bir örnek.** Diyelim ki tabloda üç kod var (adlar uydurma) ve kingshot.net şimdi iki kod listeliyor:
+
+| Saklanan kod | Kaynak | Durum | Bugünkü listede mi? |
+| --- | --- | --- | --- |
+| `SPRING` | kingshot | çalışıyor | hayır |
+| `WELCOME` | manual (bir moderatör yazdı) | çalışıyor | evet |
+| `OLD1` | kingshot | 40 gün önce bitti | hayır |
+| `SUMMER` | henüz saklanmadı | | evet |
+
+`planGiftCodeSync` dört liste döndürür ve hiçbir şeye dokunmaz:
+
+- **inserts** (eklenecekler): `SUMMER`, listede yeni.
+- **updates** (güncellenecekler): `WELCOME`'ın kaynağı kingshot olur. Elle yazılmıştı, kingshot.net şimdi onu listeliyor, bu yüzden bundan sonra onların listesi onu düşürdüğünde biter.
+- **ends** (bitecekler): `SPRING`, listeden çıkmış bir kingshot kodu.
+- **deletes** (silinecekler): `OLD1`, çünkü 30 günden uzun süre önce bitti (`KEEP_ENDED`).
+
+Sonra `sync.ts` planı uygular. Zor düşünme işi, bir birim testinin üç diziyle, bir milisaniyede, ağ olmadan çağırabildiği bir fonksiyonda yaşar. Aynı ayrım, `sync.ts`'in yanında `alliances/sync-plan.ts` olarak ve `roster.ts`'in (ne zaman çalıştığı ve nereye kaydedildiği) yanında `ministry/assign.ts` (kimin hangi randevuyu alacağı) olarak da görünür.
+
+## 2. Yönetim loader'ları ve action'ları
+
+Her yönetim sayfası bir `…-data.ts` dosyasındaki bir fonksiyon üzerinden okur ve bir `…-actions.ts` dosyasındaki Server Action'lar üzerinden yazar. Action'ların hepsi aynı iskelete sahiptir. Bu, bir hediye kodu ekler, kısaltılmış haliyle:
+
+```ts
+export async function addGiftCode(_previous: ActionState, formData: FormData): Promise<ActionState> {
+  const access = await checkAccess("moderator");
+  if ("denied" in access) return denied(access.denied);
+  const log = await actionLogger();
+  const parsed = parseGiftCodeForm(formData, { adding: true, now: Date.now() });
+  if (!parsed.ok) return invalid(parsed.errors);
+  const { code, rewards, expiresAt } = parsed.value;
+  const { data, error } = await createAdminClient().from("gift_codes").insert({ /* … */ }).select("id").single();
+  if (error) return failed(log, "Adding the gift code", error);
+  await audit(access.user, "gift_code.add", "gift_codes", data.id, { code, expiresAt });
+  changed(formData);
+  return { status: "saved", message: `${code} is on Home. …` };
+}
+```
+
+Onu altı adım olarak oku: **rolü kontrol et, formu ayrıştır, yaz, denetim kaydına işle, önbelleğin süresini doldur, cevap ver.** Cevap her zaman bir `ActionState`'tir (`idle`, `saved` ya da `error`; bir mesaj ve alan başına hatalarla), ortak yardımcılar `denied`, `invalid` ve `failed` ile kurulur. Form ne dönerse onu gösterir.
+
+Loader'ların neredeyse hepsi aynı rol kontrolüyle başlar ve erişim yoksa boş bir sonuç döndürür. Yani kendi kontrolünü unutan bir sayfa bile hiçbir şey göstermez. [Bir form gönderimi](/kingdom-1241/tr/one-request/a-form-submit/) bölümü bir action'ı tarayıcıdan geçip geri dönene kadar izler.
+
+## 3. Form ayrıştırıcıları
+
+Bir tarayıcı bir formu `FormData` olarak gönderir: adlar ve metinler, fazlası değil; ve herkes istediği metni gönderebilir. `src/lib/admin/forms.ts`, tek bir alanı güvenli bir değere çeviren küçük okuyuculara sahiptir: `textField` boşlukları kırpar, `intField` iki sınır arasında bir tam sayı ister, `uuidField` yalnızca düzgün biçimli bir satır id'si kabul eder; böylece kurcalanmış bir form asla veritabanına ulaşmaz.
+
+Her özellik bunlardan kendi ayrıştırıcısını kurar (`parseGiftCodeForm`, `parseEventForm`, `parseSignupForm`) ve her ayrıştırıcı bir `FormResult` döndürür: ya kontrol edilmiş değerle `ok`, ya da alan başına bir hatayla `ok` değil. Ayrıştırıcılar saftır, bu yüzden testleri tuhaf girdileri ve beklenen hataları listeler.
+
+## 4. Bir store ve bellekteki ikizi
+
+Rally Sync ve bakanlık kayıtları satırlarını bir **store**'un arkasında tutar: "bu odayı bul" ya da "bu kaydı kaydet" gibi metotları olan bir nesne. Özelliğin geri kalanı store'u çağırır ve arkasında ne olduğunu bilmez. Seçimi tek bir fonksiyon yapar:
+
+```ts
+export function ministryStore(): MinistryStore | null {
+  if (ministryMemory()) return memoryMinistryStore();
+  return isSupabaseAdminConfigured() ? supabaseStore(createAdminClient()) : null;
+}
+
+export const ministryMemory = (): boolean => process.env.MINISTRY_STORE === "memory" && !process.env.VERCEL;
+```
+
+`store.ts` veritabanıyla konuşur. `memory-store.ts` aynı arayüzü, sunucunun belleğindeki, demo oyuncularla ya da demo odalarla doldurulmuş bir `Map` ile uygular. `MINISTRY_STORE=memory` ya da `RALLY_SYNC_STORE=memory` ayarlamak ona geçer; `!process.env.VERCEL` kısmı ise bu geçişin canlı sitede yok sayıldığı anlamına gelir.
+
+Tarayıcı testlerinin veritabanı olmadan çalışmasını sağlayan budur: bellekteki store'da odalar oluştururlar ve gerçek action'lardan gerçek davranış alırlar. Yerel bir inceleme de demo odası `TEST23`'ü aynı şekilde açabilir. Ders kitabı terimleriyle bu, bir arayüzün arkasında bir **test double** ile **dependency injection**'dır (bağımlılık enjeksiyonu).
+
+## 5. Hoşgörülü okuyucular, katı formlar
+
+Ayarlar JSON olarak saklanır ve saklanan bir değer eksik, eski ya da düzenlenerek anlamsız hale gelmiş olabilir. `src/lib/config/numbers.ts` içindeki `parseNumbers` gibi okuyucular `unknown` kabul eder ve her zaman geçerli bir şey döndürür.
+
+Yanlış şifre kuralı `tries`'ı ele al: varsayılan 5, izin verilen 3 ile 20 arası. Saklanan bir `8`, 8 olarak okunur. Eksik bir değer ya da `"many"` metni 5 olarak okunur. Saklanan bir `500`, 20'ye **clamp** edilir (sınıra kırpılır). Sayfa asla geçersiz bir sayı görmez.
+
+Aynı ayarı *kaydeden* form ise katıdır (`parseNumberForm`): aralık dışı bir değer, site sahibine gösterilen bir hatadır. Bu, **robustness principle**'dır (sağlamlık ilkesi): yazdığında katı, okuduğunda hoşgörülü ol.
+
+<Aside type="caution" title="Hoşgörülü olmak tahmin etmek demek değildir">
+`parseGiftCodeFeed`, cevap beklediği liste değilse, ayrıca liste boşsa da, boş bir liste değil `null` döndürür. Göründüğü gibi kabul edilen boş bir liste, ana sayfadaki her kodu bir anda bitirirdi. Yanlış bir okuma zarar verecekse, hoşgörülü cevap "bilmiyorum"dur.
+</Aside>
+
+## 6. Asla hata fırlatmayan fonksiyonlar
+
+Sunucuda yakalanmamış bir hata, ziyaretçinin sayfasını hata ekranına çevirir. Bu yüzden sayfaların ve işlerin dayandığı fonksiyonlar kendi sorunlarını yakalar ve güvenli bir değer döndürür. `src/lib/config/settings.ts` içinde `setting` adlı küçük bir fonksiyon her okumayı `try` ve `catch` ile sarar: veritabanı yoksa `null` döndürür, okuma başarısız olursa bir uyarı log'lar ve `null` döndürür.
+
+O `null` sonra hoşgörülü bir okuyucuya (5. kalıp) akar ve varsayılanlara dönüşür. 5. ve 6. kalıplar bir çift olarak çalışır. İçerik loader'ları aynısını seed içeriğiyle yapar; senkronizasyonlar da ne olduğunu adlandıran bir sonuç döndürür (`synced`, `unavailable`, `too_soon`), böylece moderatöre ne söyleneceğine çağıran karar verir. Hata yine de log'lanır; gizlenmez, yalnızca işlev kısıtlı devam eder.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="src/lib/gift-codes/sync-plan.ts" />: çözülmüş örnekteki saf plan.
+- <CodeLink path="src/lib/admin/gift-codes-actions.ts" />: altı adımı içeren kısa bir actions dosyası.
+- <CodeLink path="src/lib/admin/forms.ts" />: alan okuyucuları ve `FormResult`.
+- <CodeLink path="src/lib/ministry/store.ts" />: veritabanı ile bellek arasında seçim yapan store.
+- <CodeLink path="src/lib/ministry/memory-store.ts" />: bellekteki ikizi.
+- <CodeLink path="src/lib/config/numbers.ts" />: yan yana hoşgörülü okuyucu ve katı form.
+- <CodeLink path="src/lib/config/settings.ts" />: asla hata fırlatmayan ayarlar.
+
+<TryIt>
+1. `npx vitest run tests/lib/config/numbers.test.ts --reporter=verbose` komutunu çalıştır. Üç test: varsayılanlar, hoşgörülü okuma, katı form. Test dosyasını aç ve clamp edilen saklı değeri bul.
+2. `npx vitest run tests/lib/gift-codes/sync-plan.test.ts --reporter=verbose` komutunu çalıştır ve test adlarından dördünü çözülmüş örnekteki dört listeyle eşleştir.
+3. <CodeLink path="src/lib/admin/gift-codes-actions.ts" /> dosyasını aç, `saveGiftCode`'u seç ve içindeki altı adımı işaretle.
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Kodu, test etmesi kolay olacak şekilde nasıl yapılandırırsın?">
+"Karar vermeyi yapmaktan ayırırım. Karar saf bir fonksiyondur: hediye kodu senkronizasyonumda saklanan satırları, akışı (feed) ve şu anki zamanı alır ve eklemeler, güncellemeler, bitirmeler ve silmelerden oluşan bir plan döndürür. İnce bir kabuk akışı çeker, fonksiyonu çağırır ve planı uygular. Saf kısmın, ağ ya da veritabanı olmadan milisaniyeler içinde çalışan on dört birim testi var. Bazıları buna 'functional core, imperative shell' der."
+</QA>
+
+<QA q="Tarayıcı testlerin veritabanı olmadan nasıl çalışıyor?">
+Kendi depolaması olan özellikler veritabanı client'ıyla değil, bir store arayüzüyle konuşur. İki uygulaması var: biri Postgres üzerinde, biri demo verili, bellekte bir map üzerinde. Bir ortam değişkeni bellekteki store'u seçer ve bu geçiş production barındırıcısında yok sayılır. Testler gerçek Server Action'ları ve sayfaları çalıştırır; yalnızca son katman değiştirilir. Bu, sahte bir uygulamayla (fake) dependency injection'dır.
+</QA>
+
+<QA q="Hata durumunda varsayılan döndürmek, hataları saklamak değil mi?">
+Sessiz olsaydı öyle olurdu, bu yüzden sessiz değil: her geri düşüş neyin başarısız olduğunu söyleyen bir uyarı log'lar. Varsayılanı da güvenli başarısızlığın ne olduğunu sorarak seçerim. Bir görüntü ayarı için varsayılan değer güvenlidir. Hediye kodu akışı için boş bir liste her kodu yanlışlıkla bitirirdi, bu yüzden ayrıştırıcı 'cevap yok' döndürür ve senkronizasyon hiçbir şeyi değiştirmez. Kilitli savaş planı için güvenli başarısızlık 'plan yok'tur, asla yer tutucu içerik değil.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="Keeping components pure" description="react.dev. Aynı fikrin bileşenlere uygulanışı: saf fonksiyon nedir ve neden karşılığını verir." href="https://react.dev/learn/keeping-components-pure" />
+<LinkCard title="Server Actions and mutations" description="Next.js dokümantasyonu: sunucu fonksiyonlarını çağıran formlar ve her birinin çağıranı neden kendisinin kontrol etmesi gerektiği." href="https://nextjs.org/docs/app/getting-started/mutating-data" />

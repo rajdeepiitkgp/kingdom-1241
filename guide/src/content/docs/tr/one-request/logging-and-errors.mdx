@@ -1,0 +1,162 @@
+---
+title: Log'lama ve hatalar
+description: Her server dosyasının kullandığı küçük logger, satırlarını birbirine bağlayan istek kimliği, asla log'lanmayanlar ve bir sayfa bozulduğunda ziyaretçinin gördükleri.
+sidebar:
+  order: 6
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: 3ef08a049dc3 */}
+
+<OneMinute>
+Site kimsenin içine bakamadığı server'larda çalışır; bu yüzden log'ları, site sahibinin ne olduğunu görme yoludur. Bütün server kodu tek bir küçük fonksiyon, `createLogger` üzerinden log'lar; bu fonksiyon production'da her olay için tek satır JSON yazar. Her satır bir kapsam (scope), bir seviye ve bir istek varsa proxy'nin dağıttığı istek kimliğini taşır. Log'lar kimlikleri, tablo adlarını, sayıları ve süreleri tutar; asla şifreleri, cookie'leri, adları ya da satır içeriklerini tutmaz. Bir sayfa gerçekten bozulduğunda ziyaretçi kendi dilinde, bir referans kodu olan dostça bir ekran görür; o kod da site sahibini server'ın o hataya ait log satırına götürür.
+</OneMinute>
+
+## Bir hatadan log satırına
+
+```mermaid
+sequenceDiagram
+  actor P as Oyuncu
+  participant X as Proxy
+  participant S as Sayfa ya da<br/>action
+  participant L as Vercel<br/>log
+  P->>X: istek
+  X->>S: ekler<br/>x-request-id
+  S->>L: JSON satırı<br/>reqId ile
+  S--xP: render hata verir
+  Note over S,L: Next.js hatayı<br/>digest ile yazar
+  P->>P: hata ekranı<br/>digest gösterir
+  P-->>L: konseye ekran görüntüsü, site sahibi arar
+```
+
+## Logger
+
+`src/lib/log.ts` dosyasının hiçbir bağımlılığı yoktur. Bir dosya kendi logger'ını bir kez, bir satırın nereden geldiğini söyleyen bir **scope** (kapsam) ile oluşturur:
+
+```ts
+const log = createLogger("data");
+
+log.warn("Failed to load from Supabase, using seed content instead", { what, error });
+```
+
+İkinci argüman bir alanlar torbasıdır. Ne çıkacağı, kodun nerede çalıştığına bağlıdır:
+
+| | Geliştirme | Production |
+| --- | --- | --- |
+| Biçim | Renkli, okunabilir tek satır | Tek satır JSON |
+| Gösterilen en düşük seviye | `debug` | `info` |
+| Hata ayrıntıları | Ad, mesaj, stack | Yalnızca ad, mesaj ve kod |
+
+Bir production satırı şöyle görünür (burada satır kaydırılmış):
+
+```json
+{"time":"2026-11-07T12:00:03.120Z","level":"info","scope":"data",
+ "msg":"Loaded","reqId":"abc","table":"events","ms":12}
+```
+
+Buna **structured logging** (yapılandırılmış log'lama) denir: bir satır bir cümle değil, veridir. Vercel'in log görüntüleyicisi JSON'u ayrıştırır; böylece site sahibi serbest metin aramak zorunda kalmadan `level`, `scope` ya da `reqId` değerine göre filtreleyebilir. İki ortam değişkeni otomatik seçimi geçersiz kılar: `LOG_LEVEL` ve `LOG_FORMAT`.
+
+## Dört seviye
+
+| Seviye | Anlamı | Koddan bir örnek |
+| --- | --- | --- |
+| `debug` | Tek bir adımın ayrıntısı, production'da kapalı | "Translated a batch" |
+| `info` | Normal bir olay | "Translation finished", "Cache revalidated" |
+| `warn` | Bir şey aksadı ama ziyaretçi bir cevap aldı | Bir loader kodla gelen içeriğe geri düştü; bir API route'una yetkisiz bir çağrı |
+| `error` | Bakılması gerekir | "Translation failed"; yazılamayan bir denetim kaydı |
+
+İşe yarayan çizgi `warn` ile `error` arasındaki çizgidir. Başlangıç içeriğine geri düşen bir loader işini yapmıştır: sayfa render edildi. Bu bir uyarıdır. Hata ise bir şeyin kaybolduğu ya da yarım kaldığı anlamına gelir.
+
+## İstek kimliği
+
+Tek bir istek, birkaç dosyadan birkaç satır yazabilir. Onları birlikte görmek için ortak bir şeye ihtiyaçları vardır. Bunu `requestId()` sağlar: varsa Vercel'in istek için kendi kimliği, yoksa iletilmiş bir `x-request-id`, o da yoksa sekiz rastgele karakter.
+
+Sayfalar için onu proxy ayarlar ([Proxy](/kingdom-1241/tr/one-request/the-proxy/)). Route handler'lar ve Server Action'lar onu okur ve bir **child logger** oluşturur; yani her satıra aynı alanları ekleyen bir logger:
+
+```ts
+export async function actionLogger(scope = "admin"): Promise<Logger> {
+  return createLogger(scope).child({ reqId: requestId(await headers()) });
+}
+```
+
+Route handler'lar onu ayrıca `x-request-id` cevap header'ında geri gönderir; işlerin ve veritabanının çağırdığı dört route da onu JSON cevaplarına koyar. Siteyi GitHub Actions'tan çağıran bir iş, Vercel'de kendi satırlarını bulduran kimliği geri alır.
+
+<Aside type="note" title="Bir header, kullanıcı girdisidir">
+Herkes bir `x-request-id` header'ı gönderebilir. Değer bir log satırına girmeden önce `requestId`, harfler, rakamlar ve `: _ . -` dışındaki her şeyi atar ve onu 64 karaktere keser. Bir client bu yolla sahte log metni enjekte edemez.
+</Aside>
+
+## Asla log'lanmayanlar
+
+Log'lar üçüncü bir tarafta saklanır ve paylaşılabilecek bir ekranda okunur. Kural: **kimlikleri, tablo adlarını, sayıları ve süreleri log'la. Asla gizli anahtarları, şifreleri, cookie'leri ya da tam satırları log'lama.** Kod bunun bir kısmını zorla uygular:
+
+- **`failed()` hatanın mesajını ve kodunu log'lar, asla kaydedilmekte olan satırı değil.**
+- **Production'da bir veritabanı hatasının `details` ve `hint` alanları atılır.** Postgres bunlara değerler koyar: benzersiz anahtar ihlali, çakışan anahtarı adıyla söyler.
+- **Stack trace'ler yalnızca geliştirmede.**
+- **Geri bildirim metinleri, oyuncu adları ve Governor ID'ler asla log'lanmaz**, bir şifre alanına yazılan herhangi bir şey de.
+
+Bir de *nasıl* log'lanacağıyla ilgili bir kural var: uygulama kodu asla doğrudan `console.log` çağırmaz. Her şey logger'dan geçer, böylece her satır aynı biçimdedir. [Audit log ve kişisel gizlilik](/kingdom-1241/tr/data-and-security/audit-and-privacy/), veritabanında yaşayan öteki kaydı, yani kimin neyi değiştirdiğini anlatır.
+
+## Üç tür hata
+
+| Ne ters gitti | Kod ne yapar | Ziyaretçi ne görür |
+| --- | --- | --- |
+| Beklenen: yanlış bir alan, eksik bir rol, dolu bir oda | Bir state nesnesi döndürür ([Bir form gönderimi](/kingdom-1241/tr/one-request/a-form-submit/)) | Formun yanında bir mesaj |
+| Bir servis çökmüş: veritabanı, MightPulse, yapay zekâ | Geri düşer, bir uyarı log'lar | Sayfayı, daha eski ya da kodla gelen içerikle |
+| Beklenmeyen: bir hata (bug), render sırasında fırlatılan bir hata | Error boundary devralır | Referans kodlu hata ekranını |
+
+Projenin emeğinin büyük kısmı ilk iki satıra gider; böylece üçüncüsü nadir olur.
+
+## Error boundary ve digest
+
+Bir **error boundary**, React'in sayfanın hata fırlatan bir parçasının yerine gösterdiği bir bileşendir. Next.js'te bu `error.tsx` dosyasıdır; `src/app/[locale]/` içindeki dosya her sayfayı kapsar, çevresindeki header ve menü ise yerinde kalır.
+
+Production'da bir Server Component hata fırlattığında Next.js hatanın mesajını tarayıcıya göndermez: mesaj bir adres, bir sorgu ya da bir gizli anahtar içerebilir. Onun yerine bir **digest**, yani hatanın kısa bir hash'ini gönderir ve hatanın tamamını aynı digest ile server log'una yazar. Boundary onu bir "try again" [tekrar dene] düğmesinin yanında bir referans kodu olarak gösterir.
+
+Bir oyuncu konseye bir ekran görüntüsü gönderir, site sahibi log'larda kodu arar ve gerçek hata oradadır. [Bir şey bozulduğunda](/kingdom-1241/tr/shipping/when-something-breaks/) bu aramayı adım adım anlatır.
+
+Bu dosyanın üç ayrıntısı:
+
+- **Metinleri dosyanın içine yazılmıştır**, on dilin hepsinde. Bir error boundary bir Client Component'tir ve sözlük için server'ı çağıramaz; hele ki çöken şey server'ın kendisiyse.
+- **Çıplak bir `console.error` olan tek yer burasıdır**: ziyaretçi tarafında bir iz olarak digest'i tarayıcının konsoluna yazar. Logger server kodudur ve orada çalışmaz.
+- **Bir `data-error-page` işareti taşır.** Her tarayıcı testi, her yeni ekrandan sonra bu işarete sahip hiçbir eleman olmadığını kontrol eder.
+
+Bazı sayfaların içinde daha küçük boundary'ler durur: bir rehberli tur hata fırlatırsa tur kapanır ve sayfa kalır ([Rehberli turlar](/kingdom-1241/tr/features/guided-tours/)).
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="src/lib/log.ts" />: logger ve `requestId`, yorumlarla birlikte yaklaşık 140 satır.
+- <CodeLink path="tests/lib/log.test.ts" />: JSON satırı, hataların serileştirilmesi, seviyeler ve child alanları.
+- <CodeLink path="src/lib/admin/action-helpers.ts" />: `actionLogger` ve `failed`.
+- <CodeLink path="src/app/api/revalidate/route.ts" />: kısa bir route handler; kimliğin nasıl geri gönderildiği için `reply` fonksiyonuna bak.
+- <CodeLink path="src/app/[locale]/error.tsx" />: error boundary.
+- <CodeLink path="e2e/support/site.ts" />: hata işaretini arayan `expectHealthyPage`.
+
+<TryIt>
+1. `npx vitest run tests/lib/log.test.ts --reporter=verbose` komutunu çalıştır.
+2. <CodeLink path="src/lib/log.ts" /> içinde `serializeError` fonksiyonunu oku. Production'da dışarıda bıraktığı iki şeyi bul ve her birinin neyi sızdırabileceğini söyle.
+3. Uygulamada başıboş console çağrılarını ara: `grep -rn "console\." src | grep -v "lib/log.ts"`. Tam olarak bir satır bulmalısın. Hangi dosya ve neden izin veriliyor?
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Serverless bir sitede kullanıcının bildirdiği bir sorunun hatasını nasıl ayıklarsın?">
+"Bir debugger bağlayamam, bu yüzden log'ları bunun için tasarladım. Her server dosyası tek bir küçük yapılandırılmış logger üzerinden log'lar: seviyesi, kapsamı ve alanlarıyla olay başına bir JSON satırı. Bir proxy her isteğe bir kimlik verir; action'lar ve route handler'lar bir child logger aracılığıyla onu her satıra ekler, böylece tek bir isteğin bütün hikâyesini filtreleyebilirim. Çöken bir sayfa için kullanıcının hata ekranı, server'ın log kaydıyla eşleşen bir digest gösterir. Yani stack trace'i bulmak için bir ekran görüntüsü yeter."
+</QA>
+
+<QA q="Log'larının dışında neyi tutuyorsun ve nasıl?">
+Gizli anahtarları, şifreleri, cookie'leri, kişisel verileri ve tam satırları. Kimlikleri, tablo adlarını, sayıları ve süreleri log'larım. Bunun bir kısmı kodda zorla uygulanır: başarısız yazmalar için olan yardımcı yalnızca hata mesajını ve kodunu log'lar; hata serileştiricisi production'da Postgres'in details ve hint alanlarını atar, çünkü bunlar satır değerlerini aktarabilir; stack trace'ler de yalnızca geliştirmededir. Header'lardan gelen istek kimlikleri güvenli karakterlere indirgenir, böylece bir client log satırı uyduramaz.
+</QA>
+
+<QA q="Kullanıcı neden hata mesajını değil de bir kod görüyor?">
+Production'da Next.js bir server hatasının mesajını genel bir mesajla ve bir digest ile, yani hatanın bir hash'iyle değiştirir; çünkü gerçek mesaj iç ayrıntılar içerebilir. Aynı digest, hatanın tamamıyla birlikte server log'una yazılır. Benim hata sayfam onu ziyaretçinin dilinde, bir tekrar dene düğmesiyle, bir referans kodu olarak gösterir. Kullanıcının aktarabileceği bir şey olur ve hassas hiçbir şey server'dan çıkmamış olur.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="Error handling" description="Next.js belgeleri: beklenen hatalar dönüş değeri olarak, beklenmeyenler error boundary'lerde." href="https://nextjs.org/docs/app/getting-started/error-handling" />
+<LinkCard title="error.js" description="Next.js belgeleri, error.message ve error.digest ile ilgili kısımlar: production'da tarayıcıya ne ulaşır." href="https://nextjs.org/docs/app/api-reference/file-conventions/error" />

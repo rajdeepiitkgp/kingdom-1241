@@ -1,0 +1,137 @@
+---
+title: ISR yazımları
+description: ISR yazımı nedir, beş dakikalık bir yenileme bir aylık payın %65'ini bir haftada nasıl harcadı ve onu düşüren değişiklikler.
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: 93a865cd1cf8 */}
+
+<OneMinute>
+Vercel yeniden oluşturulmuş bir sayfayı her sakladığında bu bir ISR yazımıdır ve planın bunlar için aylık bir payı vardır. Önbellek beş dakikada bir yenilenecek şekilde ayarlıyken site, ilk haftasında bu payın %65'ini harcadı. Bozuk bir şey yoktu: bir düzenleme sayfaların süresini zaten anında doldurduğu halde sayfalar bir zamanlayıcıyla yeniden oluşturuluyordu. Çözüm, zamanlayıcıyı bir güvenlik ağına çevirmek (günde bir kez) ve gereksiz yeniden oluşturmaların diğer bütün kaynaklarını durdurmaktı: çevrilen her satır için her şeyin süresini doldurmak, değişmemiş metinleri yeniden yazmak ve bağlantı prefetch'leri kimse için sayfa yeniden oluşturan bir test robotu.
+</OneMinute>
+
+## Neler çarpılır
+
+```mermaid
+flowchart TB
+  P["Sayfalar"] --> X["×"]
+  L["Diller: on"] --> X
+  R["Kopya başına<br/>günlük yenileme"] --> X
+  X --> W["Günlük ISR yazımı"]
+  W --> A["Aylık pay<br/>Hobby planda 200K<br/>bu yazılırken"]
+```
+
+**ISR**, Incremental Static Regeneration'ın kısaltmasıdır: önceden render edilmiş bir sayfa, yeni bir deploy olmadan, her seferinde bir sayfa olmak üzere sonradan yeniden oluşturulur. Yeniden oluşturulan sayfanın, CDN'in onu sunabilmesi için saklanması gerekir. Bu saklama **yazım**dır (write).
+
+Üç çarpandan ikisi sabittir. Sitenin sayfaları bellidir ve her sayfa her dil için bir kez vardır, çünkü `/de/events` ve `/ko/events` farklı HTML'lerdir. Kodun kontrol ettiği tek çarpan, her kopyanın ne sıklıkla yeniden oluşturulduğudur.
+
+## %65'lik hafta
+
+`content` önbellek profilinin ilk sürümü beş dakikada bir yenileniyordu. Birinin düzenli ziyaret ettiği bir sayfa böylece, ziyaretçisi olan her dilde, günde 288 kereye kadar (24 saat × 12) yeniden oluşturuluyordu.
+
+`next.config.ts` içindeki yorum sonucu kaydediyor: Vercel'in Hobby planı ayda 200K ISR yazımına izin veriyordu ve beş dakikada bir yenilemeyle site ilk haftasında bunun %65'ini harcadı. Bu hızla pay iki haftadan kısa sürede biterdi.
+
+Yeniden oluşturmalar hiçbir şey kazandırmadı. Bir düzenleme tag'inin süresini zaten anında dolduruyordu ([Önbelleğin süresini doldurmak](/kingdom-1241/tr/caching/expiring-the-cache/) bölümüne bak), bu yüzden zamanlanmış yeniden oluşturmaların neredeyse hepsi öncekiyle aynı sayfayı üretti.
+
+<Aside type="tip" title="Genel ders">
+Zamanlayıcı ve olay, bir önbelleği taze tutmanın iki yoludur. Güvenilir olayların varsa zamanlayıcı yalnızca kaçırılan bir olaya karşı sigortadır ve sigorta yavaş olabilir. Hata, ikisine de tam hızda para ödemektir.
+</Aside>
+
+## Neler değiştirildi
+
+| Değişiklik | Nerede | Etkisi |
+| --- | --- | --- |
+| Beş dakikada bir değil, günde bir kez yenile | `content` profilindeki `revalidate` | Kopya başına günde en fazla bir zamanlanmış yeniden oluşturma; önceden 288'e kadardı. |
+| Bir çeviriden sonra yalnızca değişen tablonun tag'inin süresini doldur | `/api/translate` | Çevrilen bir satır artık bütün siteyi çöpe atmıyor. |
+| Yalnızca değişen arayüz metinlerini yaz | `sync-ui.ts` içindeki `uiRowsToWrite` | Bir senkronizasyon artık hiçbir şeyi değiştirmeyen yüzlerce webhook tetiklemiyor. |
+| Zamanlı metinlerin süresini hediye kodu çalıştırmasından doldur | `expiredRecently` | Günlük yenileme artık süresi dolmuş bir duyuruyu Ana sayfada bırakmıyor. |
+| Ana sayfayı yalnızca hediye kodu planı bir şey değiştirdiğinde yeniden oluştur | `/api/gift-codes/sync` | Günde yirmi dört kontrol, yeniden oluşturma yalnızca yenilik olduğunda. |
+| KvK sayfalarını yalnızca saklanan kayıt değiştiğinde yeniden oluştur ve canlı hazırlık puanlarını CDN'de önbelleğe alınan bir route üzerinden gönder | `sameRecord`, `/api/kvk/scores` | Yeni bir şey bulmayan günlük bir bakış hiçbir şeye mal olmuyor ve gün boyu değişen puanlar asla bir sayfayı yeniden oluşturmuyor. |
+| Canlı kontrol bağlantı prefetch'lerine kendisi cevap verir | `e2e/live/` | Bir robotun ziyareti artık bağlantı verilen her sayfayı yeniden oluşturmuyor. |
+| Bir sayfa arayüz metinlerinin bir dilimini alır | `getDictionary(locale, PAGE_STRINGS)` | Saklanan her sayfa daha küçük. |
+| Önbelleğe alınan loader arayüz metinlerinin tek bir dilini tutar | `getUiTexts(locale)` | Kısmen önceden render edilmiş bir sayfanın saklanan durumu artık bütün tabloyu her dilde tutmuyor: bir build yaklaşık 47.000 yazım biriminden yaklaşık 16.600'e indi. |
+| Admin alanı yalnızca İngilizce oluşturulur | `admin/layout.tsx` içindeki `generateStaticParams`, proxy'deki `adminAddressFor` | Her admin sayfasının dil başına bir kopyası yerine tek bir kopyası: aynı build yaklaşık 16.600 yazım biriminden yaklaşık 8.800'e indi. |
+| Savaş planı ve rehberler her seferinde tek bir dilde önbelleğe alınır | `localized.ts` içindeki `forLocale`, `getActiveKvkPlan`, `getGuides` ve kardeşlerinin `locale` argümanı | Bir savaş sayfasının saklanan durumu yaklaşık 119 KB'tan yaklaşık 60–75 KB'a indi; sayfa her açıldığında server'a giden de bu. |
+
+### Günlük yenilemenin bir ortağa ihtiyacı var
+
+Beş dakikadan bir güne geçmek yeni bir sorun yarattı. Bitiş saati olan bir metin eskiden, sürekli yeniden oluşturmaların bir yan etkisi olarak, süresi dolduktan sonraki beş dakika içinde kayboluyordu. Günlük bir yenilemeyle bir güne kadar kalabilirdi. Saatlik hediye kodu çalıştırmasının artık son bakışından beri süresi dolan metinleri de arayıp onların tag'inin süresini doldurmasının nedeni bu. Yavaş zamanlayıcı ve küçük iş birlikte yayına alındı.
+
+### Kazara her şeyi yeniden oluşturmak
+
+İki patlamanın şekli aynıydı: tek bir işlem her şeyin yeniden oluşturulmasına yol açtı.
+
+Bir çeviriden sonra webhook route'u, her loader'ın taşıdığı tag'in süresini dolduruyordu. Bu yüzden çevrilen her satır her dilde her sayfayı geçersiz kılıyordu. Artık yalnızca tablonun kendi tag'inin süresini dolduruyor.
+
+Arayüz metinleri bir tablodaki satırlardır ve bir satırı kaydetmek çeviri webhook'unu tetikler. `sync-ui` görevi eskiden her çalıştırmada her metni yeniden yazıyordu. `sync-ui.ts` içindeki yorum bunun ne yaptığını söylüyor: "hundreds of calls that changed nothing" [hiçbir şeyi değiştirmeyen yüzlerce çağrı]. Artık önce karşılaştırıyor ve yalnızca metni ya da hash'i farklı olan satırları yazıyor.
+
+<Aside type="caution" title="Arayüz metinleri hâlâ her sayfaya dokunur">
+Bütün metinler tek bir tag'i paylaşır ve her sayfa bazılarını gösterir. Çok sayıda metni değiştiren bir senkronizasyon hâlâ bir patlamadır: çeviriler geldikçe her dilde her sayfa yeniden oluşturulur. SETUP.md, site sahibine büyük bir değişiklikten sonra `sync-ui`'yi çalıştırmadan önce ayın ISR yazımlarını kontrol etmesini ve yüksekse yeni fatura döngüsünü beklemesini söyler.
+</Aside>
+
+### Sayfaları yeniden oluşturan robot
+
+Next.js görünürdeki bağlantıların arkasındaki sayfaları prefetch eder, böylece bir dokunuş anında gibi hissettirir. Günlük canlı kontrol Ana sayfayı her dilde açar ve görünürdeki her bağlantı Vercel'den o dilde bir sayfa istiyordu. Sayfalar, hiçbir insan istemediği halde günde bir kez yeniden oluşturuldu. Canlı kontrol artık bu prefetch isteklerine boş bir cevapla kendisi cevap veriyor, böylece asla Vercel'e ulaşmıyorlar.
+
+### Daha küçük sayfalar
+
+Arayüz metinlerinin sözlüğü her sayfanın payload'unun içinde yol alır. Sayfalar artık hepsi yerine yalnızca kullandıkları anahtarları alıyor (her sayfa dosyasının en üstündeki bir önek listesi). Kod yorumları bunu payload boyutuyla gerekçelendiriyor: çoğu sayfa birkaç düzine anahtar kullanır. Vercel'in büyük bir sayfayı paya karşı nasıl saydığı fiyatlandırma sayfasında; bu rehber bunu belirtmiyor.
+
+### Kimsenin istemediği kopya
+
+Aralık 2026'da site sahibi Vercel'in ücretsiz planına geri dönmek istedi ve sitenin bir ayı 200.000 yazım biriminin yakınına geldi. Tek bir yerel build'i ölçmek bunu açıkladı. İstek anında doldurulan bir parçası olan bir sayfa (her admin sayfası, her KvK sayfası, bir Rally Sync odası, bir rehber) bir *saklanan durumla* birlikte saklanır: server'ın sayfayı sonra bitirmek için ihtiyaç duyduğu şey. Bu durum, sayfanın kullandığı her önbellekli loader'ın sonucunu içerir.
+
+O loader'lardan biri bütün `ui_strings` tablosunu, her anahtarı her dilde döndürüyordu. Bu yüzden bu tür her sayfa, her dilde, bütün arayüz metinlerinin kendi kopyasını taşıyordu: yaklaşık 450 KB, bir build'in yazdığı her şeyin dörtte üçü. Yukarıdaki kısımdaki dilimler yalnızca tarayıcıya gideni kısıyordu; saklanan kopya hâlâ bütündü.
+
+Loader artık `getUiTexts(locale)`: tabloyu okur ve tek bir dili tutar (o dilin metni olmayan yerde İngilizceyi), böylece önbellek dil başına küçük tek bir girdi tutar. Aynı build yaklaşık 47.000 yerine yaklaşık 16.600 birim yazdı.
+
+İkinci en büyük kısım admin alanıydı: yalnızca İngilizce, ama yine de sitenin on dilinin her biri için bir kez oluşturuluyordu. Artık yalnızca İngilizce için oluşturuluyor ve diğer dillerdeki adresleri oraya yönlendiriyor. Bu, build'i yeniden yarıya, yaklaşık 8.800 birime indirdi.
+
+Üçüncü kısım içeriğin kendisiydi. Savaş planı ve rehberler her dilde önbelleğe alınıyordu ve savaş sayfaları oyuncuların en çok açtığı sayfalar. Onların loader'ları artık sayfanın dilini alıyor ve küçük, saf bir fonksiyon olan `forLocale`, yüklenen veriyi geziyor ve önbelleğe alınmadan önce çevrilen her metni o dile ve İngilizceye indiriyor. `pick` kesilmiş değer üzerinde de bütün değer üzerindekiyle aynı cevabı verir ve bir test tam olarak bunu kontrol eder. Action'lar ve admin sayfaları dil belirtmeden ister ve yine her dili alır.
+
+<Aside type="tip" title="Bundan çıkan kural">
+Önbelleğe alınan bir loader'ın döndürdüğü şey, onu çağıran kısmen önceden render edilmiş her sayfayla birlikte yeniden saklanır. Bu tür sayfalar için bir loader, bir tablo değil, tek bir dilde tek bir sayfanın ihtiyaç duyduğu şeyi döndürür.
+</Aside>
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="next.config.ts" />: `content` profili ve sayıları içeren yorum.
+- <CodeLink path="src/app/api/translate/route.ts" />: son `revalidate(tag, log)`'un üstündeki, `all`'un süresini doldurmayla ilgili yorum.
+- <CodeLink path="src/lib/i18n/sync-ui.ts" />: `uiRowsToWrite` ve neden var olduğu.
+- <CodeLink path="src/app/api/gift-codes/sync/route.ts" />: her biri bir `if`'in arkasındaki iki `revalidateTag` satırı.
+- <CodeLink path="e2e/live/smoke.spec.ts" />: prefetch'ler ve ISR yazımları hakkındaki başlık yorumu.
+- <CodeLink path="src/lib/i18n/dictionary.ts" />: `pickDictionary`, dilim.
+- <CodeLink path="src/lib/data/index.ts" />: `getUiTexts` ve neden tek bir dil tuttuğuna dair yorum.
+- <CodeLink path="src/lib/i18n/localized.ts" />: `forLocale`, tek bir dile kesme.
+
+<TryIt>
+1. <CodeLink path="next.config.ts" /> dosyasını aç ve `content`'in üstündeki yorumu oku. Sonra hesabı kendin yap: bir günde, bir haftada kaç beş dakikalık dönem var?
+2. <CodeLink path="src/app/api/gift-codes/sync/route.ts" /> dosyasını aç ve `revalidateTag` içeren iki satırı bul. Saatlik bir çalıştırma Ana sayfayı tam olarak hangi koşullarda yeniden oluşturur?
+3. Herhangi bir sayfa dosyasını aç, örneğin <CodeLink path="src/app/[locale]/kvk/page.tsx" />, ve `PAGE_STRINGS`'i bul. O önekler sayfanın sözlükten aldığı dilimdir.
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Beklemediğin bir maliyeti kısmak zorunda kaldığın bir zamanı anlat.">
+Sitenin ilk haftasında, barındırma planının aylık ISR yazımı payının, yani saklanan sayfa yeniden oluşturmalarının, %65'ini harcadığını gördüm. Neden, beş dakikada bir yenilenen bir önbellek profiliydi; her sayfa ve on dille çarpılmış halde. Ama her düzenleme önbellek tag'inin süresini zaten anında dolduruyordu, bu yüzden zamanlanmış yeniden oluşturmalar neredeyse her zaman birebir aynı sayfayı üretiyordu. Zamanlayıcıyı bir güvenlik ağı olarak günde bire çevirdim, sonra yan etkisini düzelttim: bitiş saati olan metinler kaybolmak için sık yeniden oluşturmalara güveniyordu, bu yüzden zaten var olan saatlik bir iş artık onların süresini dolduruyor. Ayrıca küçük tek bir değişiklik için bütün siteyi geçersiz kılan iki yer buldum ve onları daralttım.
+</QA>
+
+<QA q="Neden kısa yenilemeyi tutup parasını ödemedin?">
+Çünkü hiçbir şey kazandırmıyordu. Sitenin güvenilir geçersiz kılma olayları var: her admin kaydı ve her veritabanı değişikliği doğru tag'in süresini doldurur. Bunun üstüne kısa bir zamanlayıcı değişmemiş sayfaları yeniden oluşturur. Günlük zamanlayıcı nadiren kaçırılan olayı yine de karşılar; 288'e kadar olan yerde kopya başına günde en fazla bir zamanlanmış yeniden oluşturmayla.
+</QA>
+
+<QA q="İsteğe bağlı geçersiz kılmanın riski nedir ve onu nasıl karşılıyorsun?">
+Risk, hiçbir olay tetiklemeyen bir değişikliktir. Üç tür buldum. Zamanın geçmesi: belirli bir saatte süresi dolan bir duyuru; saatlik iş karşılıyor. Uygulamanın dışındaki düzenlemeler, örneğin veritabanının tablo editöründe: karşılanıyor, çünkü geçersiz kılma admin formuna değil, bir veritabanı trigger'ına bağlı. Ve aklıma gelmeyen her şey: günlük yenileme ve elle çalıştırılan bir revalidate görevi karşılıyor.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="Incremental Static Regeneration" description="Vercel dokümanları: ISR nedir, okumalar ve yazımlar nasıl sayılır." href="https://vercel.com/docs/incremental-static-regeneration" />
+<LinkCard title="Pricing" description="Vercel'in fiyatlandırma sayfası: her planın güncel payları. Bugünün sayıları için bu rehbere değil, oraya bak." href="https://vercel.com/pricing" />

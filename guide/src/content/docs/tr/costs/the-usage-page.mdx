@@ -1,0 +1,170 @@
+---
+title: Usage sayfası
+description: Site sahibinin, ücretsiz planların yetip yetmediğine düzenli bakışı; veritabanının kendini ölçmesini sağlayan tek bir SQL fonksiyonu, her sayıyı değerlendiren saf kurallar ve yalnızca sağlayıcıların bildikleri için bağlantılar.
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: cf5a0c10598e */}
+
+<OneMinute>
+Site sahibinin ayarlarındaki Usage sekmesi tek bir soruyu cevaplar: dolmak üzere olan ya da çalışmayı bırakmış bir şey var mı? Veritabanı kendisi hakkında tek bir SQL fonksiyonuyla rapor verir, `usage_snapshot()`. Arka plan işleri son çalışmalarının bir notunu bırakır. `health.ts` içindeki saf fonksiyonlar her sayıyı, iyi, izlemeye değer (bir sınırın %70'inden itibaren) ya da müdahale gerektiren (%90'dan itibaren) bir satıra çevirir; ne anlama geldiğini ve nerede müdahale edileceğini söyleyen bir cümleyle. Tek bir karar satırları özetler ve yönetimin Overview sayfasında da durur. Yalnızca Vercel, Supabase ve Anthropic'in ölçebildikleri çekilmez, bağlantı olarak verilir: site onların hesapları için hiçbir anahtar tutmaz.
+</OneMinute>
+
+## Sayılardan bir karara
+
+```mermaid
+flowchart TB
+  subgraph SRC[" "]
+    direction TB
+    S["usage_snapshot<br/>veritabanı kendini ölçer"]
+    N["İşlerin son çalışma notları<br/>app_config içinde"]
+    R["Rally Sync tarayıcıları<br/>şu an aktif"]
+    S ~~~ N ~~~ R
+  end
+  P["hoşgörülü ayrıştır<br/>okunamayan null olur"]
+  H["health.ts, saf kurallar<br/>her sayı bir seviye alır"]
+  V["Karar<br/>All fine · to watch · needs action"]
+  SRC --> P
+  P --> H --> V
+```
+
+## Veritabanı kendini ölçer
+
+Migration 0019 tek bir fonksiyon ekler. Fonksiyon, sayfanın Postgres'ten ihtiyaç duyduğu her şeyi içeren tek bir JSON nesnesi döndürür:
+
+| Anahtar | Nedir |
+| --- | --- |
+| `databases_bytes` | Projenin her veritabanının boyutu, ücretsiz planın 500 MB'ını saydığı şekilde. |
+| `wal_bytes` | Write-ahead log: Postgres'in bir çökmeden sonra toparlanabilmek için önce diske yazdığı değişiklikler. O da disk alanı kaplar. |
+| `tables` | Her public tablo, boyutu (indeksler dahil) ve canlı satırlarıyla, en büyüğü önce. |
+| `connections`, `max_connections` | Şu an açık bağlantılar ve tavan. |
+| `cache_hit`, `cache_reads` | Tablo okumalarının bellekten sunulan payı ve bunun kaç okumaya dayandığı. |
+| `storage_bytes`, `storage_objects` | Storage'daki dosyalar. |
+| `cron` | Her pg_cron işi, son çalışmasıyla. |
+
+Bu tek fonksiyondaki üç tasarım tercihini adıyla bilmeye değer.
+
+**Security definer.** Fonksiyon, çağıranın değil, onu oluşturanın yetkileriyle çalışır, çünkü sistem istatistiklerini okumak sitenin anahtarının sahip olduğundan fazla yetki ister. Bunu güvenli tutmak için migration çalıştırma yetkisini herkesten alır ve yalnızca service role'e verir, ayrıca başka hiçbir şemanın araya bir fonksiyon sokamaması için boş bir `search_path` ayarlar.
+
+**Salt okunur.** Seçer ve döndürür. Bin kez çağrılabilir ve hiçbir şey değiştirmez.
+
+**İsteğe bağlı her parça tek başına başarısız olabilir.** Write-ahead log, Storage ve pg_cron her biri kendi `begin … exception when others` bloğunun içinde okunur. Biri okunamazsa onun anahtarı `null` olur ve geri kalanı yine gelir.
+
+```sql
+begin
+  select sum(w.size) into wal from pg_catalog.pg_ls_waldir() w;
+exception when others then
+  wal := null;
+end;
+```
+
+## Kurallar
+
+`health.ts` saftır: sayılar girer, bir kontrol listesi çıkar, veritabanı yok. Bu, kuralları test etmeyi de okumayı da kolaylaştırır.
+
+```ts
+export const WATCH_AT = 0.7;
+export const ACT_AT = 0.9;
+
+export function shareLevel(share: number): Level {
+  return share >= ACT_AT ? "act" : share >= WATCH_AT ? "watch" : "ok";
+}
+```
+
+Çözülmüş bir örnek. Veritabanı 500 MB'ın 360 MB'ı: 0,72'lik bir pay, yani satır sarıya döner, "izlemeye değer". 450 MB'ta pay 0,9 olur ve kırmızıya döner. Satır en büyük üç tabloyu da sayar, çünkü sıradaki soru her zaman "yeri kaplayan ne" olur.
+
+Her şey bir sınırın payı değildir. İşler son çalışmalarının **yaşına** göre değerlendirilir:
+
+| Satır | Şu süreye kadar iyi | Şu süreden sonra müdahale |
+| --- | --- | --- |
+| Haftalık yedek | 8 gün | 15 gün |
+| Günlük temizlik | 26 saat | 50 saat |
+| İttifak eşitlemesi | 26 saat | 50 saat |
+| Hediye kodları, son başarılı kontrol | 2 saat | 6 saat |
+| KvK status, sonuçların son okunuşu | 50 saat | 5 gün |
+
+KvK status satırı, sitenin anahtarının hangi MightPulse planında olduğunu da söyler (ücretli: hazırlık puanları açık; ücretsiz: kapalı); sekme açıldığında MightPulse'a sorulur. Bu kısım asla bir uyarı olmaz: plan site sahibinin tercihidir ve [KvK status sayfası](/kingdom-1241/tr/features/kvk-status/) yalnızca planın verdiğini gösterir.
+
+Eşikler bilerek pay bırakır. 25 saat önce çalışmış günlük bir iş gecikmiştir, bozuk değildir, çünkü GitHub zamanlamaları yapabildiğinde başlatır. Hiç not bırakmamış bir iş izlemeye değer sayılır.
+
+Hızın kendi kuralı vardır. Bellekten yapılan okumaların payı en az %99 olmalıdır; %95'in altında müdahale gerekir. Veritabanı yeniden başladığından beri 10.000'den az okuma varsa satır, değerlendirmek için çok az veri olduğunu söyler.
+
+<Aside type="note" title="Bilinmeyen başlı başına bir seviyedir">
+Okunamayan bir sayı sıfır olarak da, iyi olarak da gösterilmez. `unknown` seviyesini alır, satır "Couldn't be read" [okunamadı] der ve karar onu izlenecekler arasında sayar. Eksik bir ölçümü sağlıklı göstermek, panoların yalan söyleme biçimidir.
+</Aside>
+
+## Tek bir karar
+
+`verdict` her kontrolü toplar: müdahale gerektiren herhangi bir satır bütün kararı "needs action" yapar; yoksa izlenecek herhangi bir şey onu "to watch" yapar; yoksa "All fine". `verdictLine` bunu "1 needs action, 2 to watch" gibi kelimelere çevirir. Aynı karar, yalnızca site sahibi için, yönetimin Overview sayfasının en üstünde çizilir, böylece düzenli bakış tek bir göz atmadır.
+
+## Çekilmez, bağlantı verilir
+
+Bazı rakamlar yalnızca sağlayıcıların tarafında vardır: Vercel'in Active CPU'su, ISR yazmaları, veri aktarımı ve deployment depolaması; Supabase'in egress'i, Realtime mesajları ve en yüksek bağlantı sayısı; yapay zekâ faturası. Sayfa bunları "Measured elsewhere" [başka yerde ölçülenler] altında, her panoya bir bağlantıyla listeler.
+
+Site bu hesaplar için hiçbir anahtar tutmaz ve rakamları çekmek, her sağlayıcı için bir hesap token'ı saklamak anlamına gelirdi. Bu, sitenin başka türlü tuttuğundan daha büyük bir gizli anahtardır ve site sahibinin bir tık ötede okuyabileceği bir sayı içindir. Bağlantılar, hiçbir hesabın adını anmayan genel adreslerdir. Plan bir zamanlar bu rakamları sağlayıcıların API'leri üzerinden okumayı listeliyordu; site sahibi bu nedenle Aralık 2026'da bundan vazgeçti.
+
+## Yapay zekâ token'ları, site tarafından sayılır
+
+Yapay zekâ faturası Anthropic'in sayfasındadır, ama site faturanın göstermediği bir şeyi bilir: token'ları kendi işlerinden hangisinin harcadığını. Bu yüzden modeli çağıran her çalıştırma `ai_runs` tablosunda bir satır bırakır (migration 0040): ne zaman, hangi iş, provider ve model, bir çevirinin üzerinde çalıştığı tablo, istek sayısı ve girdi ve çıktı token'ları. Hiçbir metin, isim ya da satır id'si girmez.
+
+Dört iş satır yazar:
+
+| İş | Ne zaman çalışır |
+| --- | --- |
+| `webhook` | Bir moderatör bir metni kaydetti ve veritabanı `/api/translate`'i çağırdı. |
+| `cli` | Maintenance workflow'unun `translate` görevi (`npm run translate`). |
+| `feedback_translate` | Bir savaşın geri bildirim sonuçlarındaki "Translate answers". |
+| `feedback_summary` | "Translate and analyse", site sahibinin düğmesi. |
+
+**Sayım sürece değil, çalıştırmaya aittir.** İlk sürüm süreç başına bir sayaç tutuyordu; bu, komut satırı çalıştırması için yeterliydi. Vercel'de tek bir fonksiyon örneği aynı anda birkaç webhook çağrısına cevap verir, bu yüzden paylaşılan bir sayaç onların token'larını karıştırırdı. Artık her çalıştırma kendi küçük nesnesini, bir `TokenMeter`'ı, oluşturur ve onu `translateRows` üzerinden provider'a kadar iletir; provider cevaplanan her isteği ona ekler (`addTokens`). Bir test tek bir süreçte aynı anda iki çalıştırma başlatır ve hiçbirinin diğerinin token'larını görmediğini kontrol eder.
+
+**Bir çalıştırmayı kaydetmek, çalıştırmayı asla başarısız etmez.** `recordAiRun` her şeyi yakalar: eksik bir tabloyu (deploy, migration'ından önce canlı olabilir), bir veritabanı hatasını, hata fırlatan bir client'ı. Her şey zaten çevrilmiş olduğu için hiç istek yapmayan bir çalıştırma satır bırakmaz. Webhook token'larını bir `finally` bloğunda kaydeder, yani yarı yolda başarısız olan bir çalıştırma da sayılır: token'lar harcanmıştır.
+
+Sayfa son 30 günü okur ve saf bir fonksiyon olan `summariseRuns` bunları üç şekilde toplar: son 24 saat, 7 gün ve 30 gün; iş başına; ve en son on çalıştırma tek tek. Para değil token gösterir ve seviye vermez: karşılaştırılacak bir sınır yoktur ve fiyatlar sağlayıcının tarafında değişir. Okunamayan bir sayım bunu söyler ve asla sıfır olarak çizilmez. Günlük temizlik 90 günden eski satırları siler ve tablo bilerek yedeğin dışında bırakılır.
+
+## Site sahibi baktığında ölçülür
+
+Burada hiçbir şey önbellekte tutulmaz ve hiçbir şey bir zamanlamayla çalışmaz. `usageData` sayfa açıldığında okumalarını paralel çalıştırır ve sayıların alındığı zamanı döndürür (`checkedAt`). Onu yalnızca site sahibi açabilir: `getUsageSettings` herhangi bir okumadan önce site sahibi kontrolünden geçer.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="supabase/migrations/0019_usage_snapshot.sql" />: fonksiyon, her anahtarı listeleyen bir yorumla.
+- <CodeLink path="src/lib/usage/health.ts" />: `FREE_PLAN`, eşikler, `parseUsageSnapshot`, kontroller ve karar.
+- <CodeLink path="src/lib/admin/usage-data.ts" />: sayıları toplar; doksan satır.
+- <CodeLink path="src/lib/usage/ai-runs.ts" />: `TokenMeter`, `parseAiRun` ve `summariseRuns`.
+- <CodeLink path="src/lib/usage/ai-store.ts" />: `recordAiRun`, `readAiRuns` ve `pruneAiRuns`.
+- <CodeLink path="supabase/migrations/0040_ai_runs.sql" />: tablo, row level security açık ve hiçbir policy olmadan.
+- <CodeLink path="src/components/admin/UsageReport.tsx" />: sayfa, "Measured elsewhere" kısmıyla.
+- <CodeLink path="tests/lib/usage/health.test.ts" />: test adları olarak kurallar.
+
+<TryIt>
+1. `npx vitest run tests/lib/usage/health.test.ts --reporter=verbose` çalıştır. "watch from 70 % of a limit and act from 90 %" adlı testi bul ve aç.
+2. <CodeLink path="src/lib/usage/health.ts" /> içinde `ageLevel`'ı bul. Hiç çalışmamış bir iş hangi seviyeyi alır ve bu neden mantıklı bir varsayılandır?
+3. <CodeLink path="supabase/migrations/0019_usage_snapshot.sql" /> dosyasını son üç satırına kadar oku. Her `revoke`'un ve `grant`'in ne yaptığını söyle.
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Bir izleme servisine para ödemeden bir siteyi nasıl izlersin?">
+Site sahibinin sorusunu cevaplayan en küçük şeyi kurdum. Salt okunur tek bir SQL fonksiyonu veritabanının boyutunu, diskini, tablo boyutlarını, bağlantılarını ve zamanlanmış işlerini JSON olarak döndürür. Arka plan işleri son çalışmalarının zamanını bir ayarlar tablosuna yazar. Saf fonksiyonlar her sayıyı sınırıyla karşılaştırır ve ona bir seviye verir: iyi, %70'ten itibaren izle, %90'dan itibaren müdahale et ya da bilinmiyor. Tek bir karar satırı yönetimin başlangıç sayfasında durur. Hemen ilgi isteyen hatalar için zaten ücretsiz olana güvenirim: başarısız bir GitHub işi site sahibine e-posta atar.
+</QA>
+
+<QA q="Security definer ne demek ve onu nasıl güvenli yaptın?">
+Bir security definer fonksiyonu, çağıranın değil, onu oluşturan rolün yetkileriyle çalışır. Sitenin anahtarının okuyamadığı Postgres istatistiklerini okumak için buna ihtiyacım vardı. Riskler, herkesin onu çağırabilmesi ve çağıranın içindeki isimleri kendi nesnelerine yönlendirmesidir. Bu yüzden migration çalıştırma yetkisini herkesten geri alır ve yalnızca service role'e verir; fonksiyon boş bir search path ayarlar, her nesneyi şemasıyla birlikte adlandırır ve yalnızca okur.
+</QA>
+
+<QA q="Vercel ve Supabase kullanımını neden API'leri üzerinden çekmiyorsun?">
+Bu, sitede hesap düzeyinde token'lar saklamak demek olurdu; bugün tuttuğu her şeyden daha büyük bir gizli anahtar, hem de haftada bir kez kadar bakan tek bir kişi için. Bu yüzden sayfa her sağlayıcının kullanım sayfasına bağlantı verir ve orada neye bakılacağını söyler. Sitenin hiçbir anahtar olmadan sayabildiğini kendisi sayar: yapay zekâ modelini çağıran her çalıştırma kendi token'larını kaydeder ve sayfa onları toplar.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="CREATE FUNCTION" description="PostgreSQL dokümanları. “Writing SECURITY DEFINER Functions Safely” kısmını oku: bu migration'ın izlediği search_path tavsiyesi." href="https://www.postgresql.org/docs/current/sql-createfunction.html" />
+<LinkCard title="Database size" description="Supabase dokümanları: veritabanı boyutunun ve diskin nasıl sayıldığı." href="https://supabase.com/docs/guides/platform/database-size" />

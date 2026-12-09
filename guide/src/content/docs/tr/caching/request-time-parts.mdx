@@ -1,0 +1,149 @@
+---
+title: İstek başına üretilen parçalar
+description: Neyin önbelleğe alınamadığı (cookie ile korunan sayfalar, admin ve ayar okumaları, şimdiki zamanla ilgili her şey), her birinin nerede yaşadığı ve onları static shell'in dışında tutan kurallar.
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: 8ec4856778cb */}
+
+<OneMinute>
+Bazı cevaplar ziyaretçiye ya da ana göre değişir: bu tarayıcı savaş planının cookie'sini tutuyor mu, kim giriş yapmış, saat kaç. Bunlar paylaşılan bir önbellekte olamaz. Next.js bunları okuyan fonksiyonlara request-time API'leri (istek anı API'leri) der (`cookies()`, `headers()`) ve bunlardan birini kullanan bir bileşen `<Suspense>` içinde durmak zorundadır; böylece önce static shell gönderilir ve kişisel kısım akarak gelir. Site bu tür parçaları küçük ve az tutar: kilitli sayfaların kapıları, admin alanı, site sahibinin ayarları ve `connection()`'ın arkasındaki bir avuç `new Date()` çağrısı. Ziyaretçinin saatiyle ilgili her şey tarayıcıda, hydration'dan sonra olur.
+</OneMinute>
+
+## Paylaşılan ya da kişisel
+
+```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 200}}}%%
+flowchart LR
+  subgraph Q["Sayfanın bir parçasının ihtiyacı…"]
+    direction TB
+    A["yalnızca<br/>veritabanı içeriği"]
+    B["bir cookie ya da<br/>oturum"]
+    C["server'ın şu anki<br/>saati"]
+    D["ziyaretçinin saati<br/>ya da saat dilimi"]
+  end
+  A --> A1["Önbellekli loader<br/>static shell'in parçası"]
+  B --> B1["Suspense içinde Server Component<br/>cookie'yi istek anında okur"]
+  C --> C1["önce await connection,<br/>Suspense içinde"]
+  D --> D1["useNow ile Client Component<br/>hydration'dan sonra çizer"]
+```
+
+## Neden bir sınır gerekir
+
+Prerendering ziyaretçi olmadan çalışır. Bir bileşen orada `cookies()` isterse, ona verilecek bir şey yoktur. Cache Components ile framework bunu, prerender'ı o bileşende durdurarak ve etrafında bir `<Suspense>` sınırı şart koşarak çözer. Sınırın fallback'i static shell'e girer; gerçek içerik bir istek geldiğinde server'da render edilir ve aynı cevabın içine akıtılır.
+
+Bu yüzden bu kod tabanındaki kural: bir Server Component içinde, bir önbellek ya da Suspense sınırının dışında asla `cookies()`, `headers()`, `searchParams`, `Date.now()` ya da `new Date()` çağırma.
+
+## Kapı kalıbı
+
+Savaş planı sayfası bunu yirmi satırda gösterir. Sayfanın kendisi statiktir:
+
+```tsx
+<PageHeader icon="⚔️" title={dict["kvk.title"]} … />
+<Suspense fallback={<KvkGateSkeleton />}>
+  <KvkGate dict={dict} locale={locale} />
+</Suspense>
+```
+
+İsteğin okunduğu yer içerideki kapıdır:
+
+```tsx
+const [plan, cookieStore] = await Promise.all([getActiveKvkPlan(), cookies()]);
+if (!plan) return /* "no plan" card */;
+if (!isValidKvkToken(cookieStore.get(KVK_COOKIE)?.value, plan.id, plan.password)) {
+  return <UnlockCard dict={dict} />;
+}
+const { password: _password, ...safePlan } = plan;
+```
+
+Dikkat edilecek üç şey:
+
+- **Planın kendisi hâlâ önbellekte.** `getActiveKvkPlan` bir `"use cache"` loader'ıdır. İstek başına verilen tek karar "bu tarayıcı onu görebilir mi"dir. Pahalı kısım paylaşılır, ucuz kısım kişiseldir.
+- **Şifre kapıdan asla çıkmaz.** Cookie'yi kontrol etmek için gerekir, sonra plan herhangi bir bileşene verilmeden önce çıkarılır.
+- **Ziyaretçi header'ı hemen görür.** İskelet kart, kapı kararını verdiğinde değiştirilir.
+
+Her kilitli alanın bu şekilde kurulmuş bir kapısı vardır: `KvkGate`, `LeaderGate`, `ChecklistGate`, `PrepGate`, bakanlık ve geri bildirim kapıları ve Rally Sync'in `RoomGate`'i. Cookie'nin nasıl yapıldığı ve kontrol edildiği [Kilitli sayfalar](/kingdom-1241/tr/data-and-security/locked-pages/) bölümünün konusu.
+
+<Aside type="note" title="Tek bir kişisel parçası olan herkese açık bir sayfa">
+Hazırlık günleri sayfası herkese açık ve neredeyse tamamen statiktir. `PrepGate` yalnızca savaş planının cookie'sine bağlı olan konseyin buff günlerinin eklenip eklenmeyeceğine karar verir. Cookie olmadan aynı tablo herkese açık tabloyla render edilir.
+</Aside>
+
+## Server'da saati sormak
+
+Bir Server Component içindeki `new Date()` bir tuzaktır: prerendering sırasında build'in zamanını shell'in içine pişirirdi. Server'ın gerçekten "şimdi"ye ihtiyaç duyduğu yerde kod önce `connection()` çağırır; bu, Next.js'e gerçek bir isteği beklemesini söyler:
+
+```tsx
+await connection();
+const feedbackHref = retro && isOpenNow(retro, new Date()) ? … : null;
+```
+
+`KvkGate` onu geri bildirim formunun hâlâ açık olup olmadığına karar vermek için, `PrepGate` ise ilk çizim için şimdiki hazırlık turunu seçmek için kullanır.
+
+## Tarayıcıdaki zaman
+
+Geri sayımlar, "3 saat sonra başlıyor" ve yerel saatler, server'ın bilmediği ziyaretçinin saatine ve saat dilimine bağlıdır. Bunlar `useNow()` çağıran Client Component'lerde yaşar. O, server'da ve hydration sırasında `null`, sonrasında gerçek bir `Date` döndürür; böylece server ve tarayıcı aynı ilk HTML'i çizer.
+
+Server'ın HTML'inin parçası olan tarihler `timeZone: "UTC"` ile biçimlendirilir. Nedeni yalnızca production'da görünen bir hata: Vercel UTC'de render eder, ziyaretçinin tarayıcısı kendi saat diliminde, ve gece yarısına yakın ikisi gün konusunda anlaşamaz. React sonra #418 hydration hatasını bildirir. 5. Kısım bunu [Server ve client](/kingdom-1241/tr/one-request/server-and-client/) bölümünde sonuna kadar izler.
+
+## Asla önbelleğe alınmayan okumalar
+
+| Ne | Nasıl okur | Neden önbelleğe alınmaz |
+| --- | --- | --- |
+| Admin sayfaları | `src/lib/admin/*-data.ts` içindeki loader'lar, service role, doğrudan veritabanından | Bir editör şu an saklı olanı göstermelidir ve gösterdiği şey giriş yapmış rolün ne olduğuna bağlıdır. |
+| Oturum | `src/lib/auth/server.ts` içindeki `getCurrentUser`, Suspense arkasında ya da bir action içinde | Tanım gereği kişisel. |
+| Site sahibinin ayarları | `src/lib/config/settings.ts`, önemli olduğu yerde küçük tek bir sorgu | Duraklatılmış bir çeviri ya da yeni bir şifre kuralı bir sonraki istekte geçerli olmalıdır. |
+| Usage sekmesi | Site sahibi baktığında `usage_snapshot()` | Bir ölçüm; eskiyse anlamsız. |
+| Bir yazmadan önce Rally Sync sınırları | `session.ts` içindeki `roomCapacity` | Önbellekteki bir sayıyla yapılan sınır kontrolü fazladan bir odayı içeri alabilir. |
+
+Ayar okuyucusu, ikinci bir kalıp için bakmaya değer: **asla hata fırlatmaz**. Veritabanı yoksa, migration'ından önce ya da okuma başarısız olduğunda her ayar varsayılanıdır. Bir ayar sorunu bir sayfayı ya da formu çökertemez.
+
+<Aside type="caution" title="Layout bir koruma değildir">
+Next.js bir sayfayı layout'larıyla paralel olarak render eder. Admin layout'unun Suspense kapısı "no access" notunu gösterir, ama alttaki sayfanın veri çekmesini durduramaz. Bu yüzden her admin sayfası bir şey okumadan önce erişimi kendisi kontrol eder ve loader'lar erişim olmadan hiçbir şey döndürmez. Üç katmanı [Konsey girişi](/kingdom-1241/tr/data-and-security/council-sign-in/) anlatır.
+</Aside>
+
+## URL'yi okuyan client hook'ları
+
+İstek anına bağlı bir kaynak daha tarayıcı tarafında saklanır: `usePathname`, `useParams` ve `useSearchParams`. Shell oluşturulurken adres bilinmez, bu yüzden bu hook'lar `<Suspense>` ile sarılmış küçük bir yaprak bileşende durur. Model `NavLink`'tir: bütün navigasyon değil, yalnızca "şu anki sayfa bu mu" vurgusu bekler.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="src/app/[locale]/kvk/page.tsx" />: statik header ve Suspense sınırı.
+- <CodeLink path="src/components/kvk/KvkGate.tsx" />: cookie kontrolü, çıkarılan şifre, `new Date()`'ten önce `connection()`.
+- <CodeLink path="src/components/kvk/PrepGate.tsx" />: kapılı tek bir eki olan herkese açık bir sayfa.
+- <CodeLink path="src/lib/config/settings.ts" />: varsayılanlara geri düşen, önbelleğe alınmayan ayarlar.
+- <CodeLink path="src/components/time/useNow.ts" />: hydration'a kadar `null`, `useSyncExternalStore` üzerine kurulu.
+- <CodeLink path="src/components/layout/NavLink.tsx" />: bir Suspense yaprağındaki URL hook'u.
+- <CodeLink path="src/app/[locale]/admin/(gated)/layout.tsx" />: admin kapısı, o da bir Suspense sınırı.
+
+<TryIt>
+1. Kodda `await connection()` ara. Her sonuç için, onu izleyen `new Date()`'i ya da istek anı okumasını bul.
+2. <CodeLink path="src/components/time/useNow.ts" /> dosyasını aç ve `getServerSnapshot`'ı bul. Geri sayımların asla bir hydration hatasına yol açmamasının nedeni o tek satır.
+3. <CodeLink path="src/components/kvk/KvkGate.tsx" /> dosyasını aç ve `plan` değişkenini izle. Şifre hangi satırda yolculuğunu bitiriyor?
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Statik ve kişiselleştirilmiş içeriği tek bir sayfada nasıl karıştırırsın?">
+Sayfa bir static shell olarak önceden render edilir, kişisel kısım ise bir Suspense sınırının içindeki bir Server Component'tir. Savaş planı sayfamda header statiktir; bir kapı bileşeni ziyaretçinin cookie'sini istek anında okur ve ya şifre formunu ya da planı akıtır. Planın verisi yine önbellekli bir loader'dan gelir, bu yüzden istek başına iş bir veritabanı sorgusu değil, tek bir cookie kontrolüdür.
+</QA>
+
+<QA q="Bir Server Component içinde neden new Date() çağıramazsın?">
+Çağırabilirsin, ama prerendering sırasında değil, çünkü build'in zamanı önbellekteki HTML'in içinde donardı. Cache Components'li Next.js 16'da niyeti açıkça belirtirsin: ya bileşen önbelleğe alınır ve zaman 'girdinin oluşturulduğu an'dır, ya da 'gerçek bir isteği bekle' demek için bir Suspense sınırı içinde `connection()` çağırırsın. Ziyaretçinin kendi saatiyle ilgili hiçbir şey için server'ı hiç kullanmam: bir client hook'u hydration'a kadar null, sonrasında gerçek zamanı döndürür, böylece server ve tarayıcı HTML'i eşleşir.
+</QA>
+
+<QA q="Hangi veriyi bilerek önbelleğe almıyorsun?">
+Bayatlığı bir gecikme değil de bir hata olacak her şeyi. Admin editörleri veritabanını doğrudan okur, çünkü bir moderatör şimdiki metni düzenlemelidir. Site sahibinin ayarları uygulandıkları yerde önbelleksiz okunur, böylece çeviriyi duraklatmak bir sonraki istekte etkili olur. Bir yazmadan önceki sınır kontrolleri canlı sayıları okur. Her durumda okuma, az ziyaretçili bir yolda küçük tek bir sorgudur; yani maliyet düşük, doğruluk ise önemlidir.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="Suspense" description="React referansı: bir sınır ve onun fallback'i nedir. Önce “Usage” kısmını oku." href="https://react.dev/reference/react/Suspense" />
+<LinkCard title="connection" description="Next.js API referansı: framework'e devam etmeden önce bir isteği beklemesini söylemek." href="https://nextjs.org/docs/app/api-reference/functions/connection" />
+<LinkCard title="cookies" description="Next.js API referansı: kapıların kullandığı istek anı API'si." href="https://nextjs.org/docs/app/api-reference/functions/cookies" />

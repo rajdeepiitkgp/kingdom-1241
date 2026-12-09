@@ -1,0 +1,154 @@
+---
+title: The top level
+description: Every folder and config file you see when you open the repository, grouped by what it is for, and which of them the website's build reads at all.
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+<OneMinute>
+The repository's root holds ten folders and seventeen files. Only two folders are the website itself: `src/` (the code) and `public/` (pictures served as they are). `supabase/` describes the database. `tests/` and `e2e/` check the site. `scripts/` and `.github/` run jobs. `docs/`, `guide/` and the Markdown files explain things. The loose files at the root are each one tool's configuration. Knowing which group a path belongs to tells you what can break when it changes, and Vercel uses the same grouping to skip builds that cannot change the site.
+</OneMinute>
+
+## The map
+
+```mermaid
+flowchart TB
+  subgraph site["The website: what Vercel builds"]
+    direction TB
+    S["src/ · all the code"]
+    P["public/ · pictures served as files"]
+    C["next.config.ts · package.json<br/>tsconfig.json · vercel.json"]
+  end
+  subgraph db["The database"]
+    D["supabase/ · migrations, webhooks, sign-in settings"]
+  end
+  subgraph checks["Checks"]
+    direction TB
+    T["tests/ · unit tests"]
+    E["e2e/ · browser tests"]
+  end
+  subgraph jobs["Jobs"]
+    direction TB
+    G[".github/ · workflows, Dependabot"]
+    X["scripts/ · command-line tasks"]
+  end
+  subgraph words["Explanations"]
+    W["docs/ · guide/ · README, SETUP, CLAUDE"]
+  end
+  site ~~~ db ~~~ checks ~~~ jobs ~~~ words
+```
+
+## The folders
+
+| Folder | What is in it | Read by the site's build? |
+| --- | --- | --- |
+| `src/` | Pages, components, logic and starter content. The next two chapters open it. | Yes |
+| `public/` | Files served at their own address: `icon.svg`, the hero portraits in `heroes/` and the prep page's item icons in `items/`, all small. | Yes |
+| `supabase/` | `migrations/` (numbered SQL files that build the database), `webhooks.sql` (the triggers that call the site when text changes) and `config.toml` (sign-in settings). | No |
+| `tests/` | Unit tests, in the same tree as `src/`, plus the architecture tests. | No |
+| `e2e/` | Browser tests: one `.spec.ts` file per area, helpers in `support/`, and `live/` for the daily look at the live site. | No |
+| `scripts/` | Tasks run from the command line or by a workflow: seed, translate, backup, prune, and the shell script Vercel runs before a build. | No |
+| `.github/` | `workflows/` (seven workflow files) and `dependabot.yml` (weekly update proposals). | No |
+| `docs/` | `PLAN.md`, the product plan and the only roadmap, and `QA.md`, the list of what the site must do. | No |
+| `guide/` | This guide: its own small project with its own `package.json`. | No |
+| `.claude/` | A written procedure (a "skill") the AI assistant follows when reviewing translations. | No |
+
+<Aside type="note" title="Why the last column matters">
+Before each build, Vercel runs `scripts/vercel-ignore-build.sh`. If every changed file is in a "No" row, the build is skipped: a change to a test or to this guide cannot change the website. [Skipped builds](/kingdom-1241/en/shipping/skipped-builds/) explains the rule and its safety margin.
+</Aside>
+
+## The files
+
+### One tool, one config file
+
+| File | Whose settings |
+| --- | --- |
+| `package.json` | npm's: the packages, the `npm run` commands, the Node version (`engines`), and the licence field `UNLICENSED`. |
+| `package-lock.json` | The exact version of every package, written by npm. Never edited by hand. |
+| `next.config.ts` | Next.js: Cache Components, the `content` cache profile, security headers, which image hosts are allowed. It also stops a production build that has no valid owner configured. |
+| `tsconfig.json` | TypeScript: strict mode, the `@/` alias, and `guide` excluded. |
+| `eslint.config.mjs` | ESLint: Next.js's rules plus the Tailwind class check. |
+| `vitest.config.mts` | Vitest: tests are `tests/**/*.test.ts`, run in Node. |
+| `playwright.config.ts` | Playwright: the three devices, their time zones, and the list of keys blanked so tests run offline. |
+| `vercel.json` | Vercel: the Frankfurt region and the build-skip script, one line each. |
+| `.nvmrc` | The Node version, `24`. CI reads it, so there is one place to change. |
+| `.gitignore` | What Git must not track. |
+| `.env.example` | Every environment variable with a placeholder value and a comment. The template for `.env.local`. |
+
+### The Markdown files
+
+| File | For whom |
+| --- | --- |
+| `README.md` | Anyone opening the repository: what the site is and a map of the code. |
+| `SETUP.md` | The owner: where every key comes from, how to deploy, how to run each maintenance task. |
+| `CLAUDE.md` | The AI assistant and any contributor: the project's rulebook, with the reason behind each rule. |
+| `AGENTS.md` | AI assistants: a short warning, written by Next.js itself, that this version differs from older ones. |
+| `LICENSE` | Everyone: all rights reserved. The code is public to read but not open source. |
+| `SECURITY.md` | Someone who found a security hole: report it privately through GitHub, never in public. |
+
+## What you see locally but Git does not
+
+Open the folder on your laptop and there is more than the list above. These are made by tools and listed in `.gitignore`:
+
+| Path | Made by |
+| --- | --- |
+| `node_modules/` | `npm install`: the downloaded packages. |
+| `.next/` | `npm run dev` or `npm run build`: Next.js's output. |
+| `.env.local` | You: the real keys. Never committed; only `.env.example` is tracked. |
+| `next-env.d.ts`, `tsconfig.tsbuildinfo` | Next.js and TypeScript, for the type checker. |
+| `playwright-report/`, `test-results/`, `reports/` | Test runs. |
+| `.vercel/` | The Vercel command-line tool, if you have linked the project. |
+
+<Aside type="danger" title=".env.local holds production keys">
+The scripts in `scripts/` read `.env.local`, and the owner's copy has the live site's keys. That is why this guide never asks you to run one. Reading them is fine.
+</Aside>
+
+## Three things worth noticing
+
+**The site and its database live in one repository.** A change that needs a new column brings its migration in the same pull request, reviewed together. On merge, one workflow applies the SQL while Vercel deploys the code. [Branch to production](/kingdom-1241/en/shipping/branch-to-production/) follows that.
+
+**Infrastructure is written down, not clicked.** The database's structure, its triggers, the sign-in settings, the schedules and the hosting region are all files here. A setting made by hand in a dashboard is invisible to a reviewer and lost when the project is rebuilt. A file has a history.
+
+**The guide is a separate project.** `guide/` has its own `package.json`, and the root's lint, typecheck and tests leave it alone (`tsconfig.json` excludes it, and ESLint ignores it). The website gains no dependency from having a guide.
+
+## Where to look in the code
+
+- <CodeLink path="README.md" />: the code map, under "How it fits together".
+- <CodeLink path="package.json" />: the commands and the packages.
+- <CodeLink path=".env.example" />: every variable the site can use, with comments.
+- <CodeLink path=".gitignore" />: what is kept out of Git.
+- <CodeLink path="scripts/vercel-ignore-build.sh" />: the `NOT_SITE` line lists the paths the build never reads.
+- <CodeLink path=".github/workflows/" />: the seven workflows.
+- <CodeLink path="supabase/migrations/" />: the database, one numbered file per change.
+- <CodeLink path="docs/PLAN.md" />: the product plan.
+
+<TryIt>
+1. Open <CodeLink path="scripts/vercel-ignore-build.sh" /> and find the line that starts with `NOT_SITE=`. Compare it with the "No" rows of the folder table above. Which root files are on it too?
+2. Open <CodeLink path=".env.example" /> and count the sections. Each one is an outside service or a feature with a secret.
+3. Run `npx vitest run tests/scripts/vercel-ignore-build.test.ts --reporter=verbose`. It builds tiny Git histories and checks the skip decision for each.
+</TryIt>
+
+## Interview questions
+
+<QA q="How is your repository organised?">
+"By role. `src` is the application and `public` its static files: those two plus a handful of config files are all the build reads. `supabase` holds the database as numbered SQL migrations. `tests` has unit tests mirroring `src`, `e2e` has the browser tests. `scripts` and `.github` are the jobs. Then documentation. Because the split is clean, my host skips a build when a change touches only paths the site never reads, such as tests or docs."
+</QA>
+
+<QA q="Why keep the database schema in the same repository as the application?">
+So that code and schema change together and are reviewed together. A pull request that needs a new column contains the migration, the code that uses it and the tests. The migration is dry-run on the pull request and applied by a workflow on merge. Nothing depends on someone remembering to click in a dashboard, and the history shows who changed the schema, when and why.
+</QA>
+
+<QA q="What is the difference between .env.example and .env.local?">
+`.env.example` is committed: it lists every variable with a placeholder and a comment, so a newcomer knows what exists. `.env.local` is each developer's private copy with real values, and Git ignores it. In production the values come from the host's settings instead. The code is public, so no real key may ever be in a tracked file.
+</QA>
+
+## Read more
+
+<LinkCard title="Project structure" description="Next.js docs: the folder and file names the framework gives a meaning to." href="https://nextjs.org/docs/app/getting-started/project-structure" />
+<LinkCard title="Environment variables" description="Next.js docs: how .env files are loaded, and what the NEXT_PUBLIC_ prefix does." href="https://nextjs.org/docs/app/guides/environment-variables" />

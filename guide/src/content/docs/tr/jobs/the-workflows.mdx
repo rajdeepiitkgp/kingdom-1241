@@ -1,0 +1,133 @@
+---
+title: Yedi workflow
+description: Her GitHub Actions workflow'unun nasıl kurulduğu, onu neyin başlattığı, hangi gizli anahtarları görebildiği ve hepsinin paylaştığı güvenlik alışkanlıkları.
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: 4fcaf8787ca4 */}
+
+<OneMinute>
+`.github/workflows/` içindeki yedi YAML dosyası, projenin bütün operasyon ekibidir. **CI** her pull request'i kontrol eder. **Deploy database** bir merge'den sonra migration'ları uygular ve pull request üzerinde provasını yapar. **Maintenance**, site sahibinin menüsü artı üç zamanlamadır. **Gift codes** ve **E2E live** saate göre dış dünyaya bakar. **Prune deployments** Vercel'i toparlar. **Guide** bu rehberi yayınlar. Hepsi dört alışkanlığı paylaşır: salt okunur izinler, yalnızca tek tek adımlara verilen gizli anahtarlar, bir commit'e sabitlenmiş action'lar ve iki çalıştırmanın çakışacağı yerde aynı anda tek çalıştırma.
+</OneMinute>
+
+[Kendi kendine çalışanlar](/kingdom-1241/tr/big-picture/what-runs-on-its-own/) bölümünde zaman çizelgesi var. Bu bölüm dosyaları açıyor.
+
+## Neyi ne başlatır
+
+```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 200}}}%%
+flowchart LR
+  PR["Pull request"] --> CI["CI"]
+  PR -->|"migrations<br/>değişirse"| DBdry["Deploy database<br/>dry run"]
+  PR -->|"guide/<br/>değişirse"| Gb["Guide:<br/>yalnızca build"]
+  M["main'e push"] --> CI
+  M -->|"migrations<br/>değişirse"| DB["Deploy database<br/>uygula"]
+  M -->|"guide/<br/>değişirse"| Gp["Guide: build<br/>ve yayın"]
+  V["Vercel biten bir<br/>deploy'u bildirir"] --> P["Prune deployments"]
+  C["Cron zamanlaması"] --> P
+  C --> MA["Maintenance"]
+  C --> GC["Gift codes"]
+  C --> L["E2E live"]
+  H["Run workflow<br/>düğmesi"] --> MA
+```
+
+Bir workflow bir **olay** (event) ile başlar; bu olaylar dosyasının en üstünde, `on:` altında listelenir. Bu proje beş türünü kullanır: `pull_request`, `push` (`main`'e), `schedule` (bir cron satırı), `workflow_dispatch` (CI dışında her workflow'da bulunan "Run workflow" düğmesi) ve `status` (başka bir servisin bir commit hakkında bildirimi).
+
+## Nasıl kurulduklarına göre yedi workflow
+
+| Workflow | Job'lar | Kullandığı gizli anahtarlar (yalnızca adları) | Aynı anda tek mi? |
+| --- | --- | --- | --- |
+| **CI** | İki: Linux'ta kontroller, macOS'ta iPhone tarayıcı testleri | Yok | Yeni bir push, aynı branch'in eski çalıştırmasını iptal eder |
+| **Deploy database** | Bir: pull request'te dry run, diğer durumlarda uygulama | `SUPABASE_ACCESS_TOKEN`, `SUPABASE_PROJECT_ID`, `SUPABASE_DB_PASSWORD` | Evet, production çalıştırmaları sıraya girer |
+| **Maintenance** | Bir, çalıştırdığı görevin adını taşır | Supabase, çeviri, site ve yedek anahtarları, her biri yalnızca kendi adımında | Kural yok |
+| **Gift codes** | Tek adım: siteye bir `curl` | `SITE_URL`, `TRANSLATE_WEBHOOK_SECRET` | Evet |
+| **E2E live** | Bir: canlı siteye karşı Playwright | `SITE_URL` | Evet |
+| **Prune deployments** | Bir: Vercel'in API'sini çağıran bir betik | `VERCEL_TOKEN` | Evet |
+| **Guide** | İki: build, sonra GitHub Pages'e yayın | Yok | Yayın job'ı sıraya girer |
+
+## CI: iki job ve bir rapor
+
+İlk job Linux'ta, bir hatanın en ucuza bulunduğu sırayla çalışır: `npm ci` ile kurulum, lint, tip kontrolü, birim testleri, production build, ardından dizüstü bilgisayar ve Android telefon için tarayıcı testleri. İkinci job bir macOS makinesinde yeniden build alır ve iPhone testlerini orada çalıştırır, çünkü iPhone'ların çalıştırdığı şey Apple'ın kendi WebKit'idir ve onun Linux build'inde dil verileri daha eskidir. Her kontrolün neyi yakaladığını [12. Kısım](/kingdom-1241/tr/testing/the-layers/) anlatır.
+
+CI hiçbir gizli anahtar tutmaz. Build her anahtar eksikken çalışır, bu yüzden site paketle gelen başlangıç içeriğine düşer. Bu bilerek böyle: arkasında hiçbir şey yokken de sitenin derlendiğini ve çalıştığını kanıtlar ve bir pull request'in hiçbir şeyi sızdıramayacağı ya da bozamayacağı anlamına gelir.
+
+İki test çalıştırıcısı da sonuçlarını, test sonuçları için yaygın bir dosya biçimi olan **JUnit XML** olarak yazar. Sabitlenmiş bir action bu dosyaları çalıştırmanın özet sayfasında tablolara çevirir ve başarısız testleri işaretler. Raporlar, Playwright'ın HTML raporu ve başarısız bir testin ekran görüntüsü 14 gün boyunca bir artifact olarak saklanır.
+
+```yaml
+- name: Unit test report
+  if: ${{ !cancelled() && hashFiles('reports/junit/unit.xml') != '' }}
+  uses: mikepenz/action-junit-report@a16be3a… # v6.7.1
+  with:
+    report_paths: reports/junit/unit.xml
+    annotate_only: true
+```
+
+`if:` satırı önemlidir. Bir adım normalde yalnızca kendisinden önceki her adım geçtiğinde çalışır; bu da tam olarak bir rapora en az ihtiyaç duyulan andır. `!cancelled()` onu bir hatadan sonra da çalıştırır.
+
+## Deploy database: asıl işten önce bir prova
+
+Aynı workflow olaya göre iki farklı şey yapar. `supabase/migrations/` klasörüne dokunan bir pull request'te `supabase db push --dry-run` çalıştırır; bu komut production veritabanına bağlanır ve yalnızca neyi uygulayacağını listeler. `main`'e yapılan bir push'ta aynı komutu bayrak olmadan çalıştırır.
+
+Böylece hatalı bir migration, hiçbir şeye mal olmadığı pull request'te başarısız olur. Dry run, fork'lardan ve Dependabot'tan gelen pull request'lerde atlanır: GitHub bu çalıştırmalara hiç gizli anahtar vermez, yani bağlanacak bir şey yoktur. Migration kurallarının kendisi [Veritabanı](/kingdom-1241/tr/data-and-security/the-database/) bölümünde.
+
+## İnce olanlar
+
+**Gift codes**'ta ne checkout var ne Node: tek bir `curl` ortak gizli anahtarla siteye istek gönderir ve işi site yapar. Kendi dosyası olmasının nedeni, günde 24 çalıştırmanın Maintenance geçmişini gömmemesidir.
+
+**Prune deployments**, herhangi birinin bildirdiği her commit durumunda tetiklenen `status`'u dinler. Job üzerindeki bir koşul yalnızca Vercel'in "deployment ready" bildirimini geçirir; diğerleri bir saniye içinde atlanmış çalıştırmalar olarak biter.
+
+**Guide** bir pull request'te build alır (bölümler arasındaki kırık bir bağlantı onu başarısız kılar) ve yalnızca `main`'den yayınlar. Yayın job'ı, depoda yazma izni olan tek yerdir: `pages: write` ve `id-token: write`.
+
+## Her dosyada dört alışkanlık
+
+<Aside type="tip" title="En az yetki ilkesi">
+Her parçaya yalnızca ihtiyaç duyduğu erişimi ver. O parça bir gün kandırılırsa ya da bozulursa, zarar orada durur.
+</Aside>
+
+1. **`permissions: contents: read`.** GitHub'ın her çalıştırmaya verdiği token kodu okuyabilir, başka hiçbir şey yapamaz.
+2. **Gizli anahtarlar job'lara değil, adımlara verilir.** `npm ci` her bağımlılığın kurulum betiklerini çalıştırır. Gizli anahtarlar bütün job için tanımlansaydı, bu paketlerden herhangi biri onları okuyabilirdi. Kurulumdan sonra, onlara ihtiyaç duyan tek adımda tanımlanırlar. Bir istisna: E2E live, sitenin adresini (`SITE_URL`) bütün job'a verir; bu bir anahtar değildir.
+3. **Action'lar bir commit'e sabitlenir.** `@v7` yerine `actions/checkout@3d3c42e…`. Nedenini [Bağımlılıklar ve sabitlemeler](/kingdom-1241/tr/shipping/dependencies-and-pins/) anlatır.
+4. **`concurrency` grupları.** Aynı anda iki migration çalıştırması ya da iki temizlik birbirine takılabilir. Bir grup ikincisini bekletir. CI tam tersi bir durumdur: aynı branch'in eski bir çalıştırması değersizdir, bu yüzden iptal edilir.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path=".github/workflows/ci.yml" />: iki job ve rapor adımları.
+- <CodeLink path=".github/workflows/deploy-database.yml" />: tek job, iki davranış; fork'ları ve Dependabot'u atlayan `if:`.
+- <CodeLink path=".github/workflows/maintenance.yml" />: menü, bir sonraki bölümde ele alınıyor.
+- <CodeLink path=".github/workflows/gift-codes.yml" />: en kısa workflow, tek bir `curl`.
+- <CodeLink path=".github/workflows/e2e-live.yml" />: canlı siteye günlük bakış.
+- <CodeLink path=".github/workflows/prune-deployments.yml" />: `status` trigger'ı ve filtresi.
+- <CodeLink path=".github/workflows/guide.yml" />: iki job olarak build ve yayın.
+- <CodeLink path="vitest.config.mts" /> ve <CodeLink path="playwright.config.ts" />: JUnit dosyalarının yalnızca CI'da açıldığı yer.
+
+<TryIt>
+1. <CodeLink path=".github/workflows/ci.yml" /> dosyasını aç ve gizli anahtar içeren bir `env:` taşıyan adımları say. Sonra aynısını <CodeLink path=".github/workflows/maintenance.yml" /> için yap. `Install` adımında hiç olmadığına dikkat et.
+2. <CodeLink path=".github/workflows/prune-deployments.yml" /> içinde job üzerindeki `if:`'i bul. Herhangi bir şey çalışmadan önce bir commit durumunun hangi iki değeri taşıması gerekir?
+3. Workflow'larda `cancel-in-progress` ara. Bir dosya `true` diyor. O dosyanın neden farklı olduğunu çöz.
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="CI pipeline'ın ne yapıyor?">
+Her pull request ve main'e yapılan her push iki job çalıştırır. Linux'taki ilki lockfile'dan kurar, lint ve tip kontrolü yapar, birim testlerini çalıştırır, bir production build alır ve tarayıcı testlerini bir dizüstü bilgisayar ve bir Android profilinde çalıştırır. İkincisi aynı tarayıcı testlerini macOS'ta bir iPhone profilinde çalıştırır, çünkü WebKit orada farklı davranır. Build'de hiç anahtar yoktur, bu yüzden site paketle gelen başlangıç içeriğiyle çalışır ve CI'daki hiçbir şey production'a ulaşamaz. Sonuçlar çalıştırmanın özetinde JUnit tabloları olarak yayınlanır ve main korumalıdır, yani yalnızca yeşil bir çalıştırma merge edilebilir.
+</QA>
+
+<QA q="CI'da gizli anahtarları nasıl güvende tutuyorsun?">
+Dört şeyle. Workflow token'ı salt okunurdur. Anahtarlar job'a değil, onları kullanan tek adıma bağlanır, çünkü npm ci, job'ın ortamını okuyabilecek üçüncü taraf kurulum betiklerini çalıştırır. Üçüncü taraf action'lar bir commit hash'ine sabitlenir, böylece yeniden etiketlenen bir sürüm altımdaki kodu değiştiremez. Ve fork'lardan ya da Dependabot'tan gelen çalıştırmalar hiç gizli anahtar almaz, bu yüzden onlara ihtiyaç duyan adımlar bu çalıştırmalarda atlanır.
+</QA>
+
+<QA q="Bir veritabanı migration'ını production'da çalışmadan önce nasıl test ediyorsun?">
+Migration'ları uygulayan workflow, pull request'lerde de dry-run bayrağıyla çalışır: gerçek veritabanına bağlanır ve uygulamadan neyi uygulayacağını listeler. Bozuk ya da sırası yanlış bir migration, merge yerine pull request'i başarısız kılar. Merge'den sonra aynı job bayraksız çalışır, aynı anda tek çalıştırmayla, çünkü bir concurrency grubu ikincisini sıraya koyar.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="Workflow syntax" description="GitHub belgeleri: on, permissions, concurrency, jobs ve steps, bu bölümün dayandığı beş kelime." href="https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax" />
+<LinkCard title="Security hardening for GitHub Actions" description="GitHub belgeleri. “Using third-party actions” kısmını oku: tam bir commit hash'inin neden tek sabit referans olduğu." href="https://docs.github.com/en/actions/reference/security/secure-use" />

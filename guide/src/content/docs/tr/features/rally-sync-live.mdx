@@ -1,0 +1,160 @@
+---
+title: "Rally Sync: canlı güncellemeler ve sınırlar"
+description: Veri taşımayan ping'ler, elle yazılmış bir WebSocket istemcisi, yedek olarak polling, 180 tarayıcılık bütçe ve odaların kendilerini nasıl temizlediği.
+sidebar:
+  order: 14
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: dc6b879109e5 */}
+
+<OneMinute>
+Bir odada bir şey değiştiğinde, bir veritabanı trigger'ı odanın Realtime konusuna (topic) küçücük bir "changed" ping'i yayınlar. Ping veri taşımaz: onu duyan her sayfa, odayı sitenin cookie'yi kontrol eden route'u üzerinden çeker. Bu kalıbın adı notify-then-pull'dur (haber ver, sonra çek). Tarayıcı, Supabase kütüphanesi yerine elle yazılmış küçük bir WebSocket istemcisiyle dinler ve bağlantı koptuğu sürece her 30 saniyede bir polling yapar. Supabase'in ücretsiz planı 200 canlı bağlantıya izin verir, bu yüzden site sahibinin sınırlarının toplamı en fazla 180 tarayıcı olmalıdır; form fazlasını reddeder, veritabanı trigger'ları da bunu yeniden zorlar. Bir oda, 30 dakika ziyaretçisiz kaldıktan ya da toplamda 24 saat geçtikten sonra kapanır ve üç ayrı temizlik onu siler.
+</OneMinute>
+
+```mermaid
+%%{init: {"sequence": {"width": 92, "actorMargin": 14}}}%%
+sequenceDiagram
+  autonumber
+  actor C as Koordinatör
+  participant S as Site
+  participant DB as Veritabanı
+  participant RT as Realtime
+  actor L as Liderin<br/>sayfası
+  C->>S: Re-sync
+  S->>DB: odayı güncelle
+  DB->>RT: trigger yollar<br/>changed
+  RT-->>L: ping,<br/>veri yok
+  L->>S: GET oda, cookie ile
+  S-->>L: durum + server saati
+```
+
+## Haber ver, sonra çek
+
+Realtime bir **publish/subscribe** (yayınla/abone ol) servisidir: sayfalar bir konuya abone olur, veritabanı ona yayın yapar. Akla gelen tasarım, odanın yeni durumunu yayınlamak olurdu. Bu site yalnızca olayın adını yayınlar. Trigger'ın mesajının tamamı:
+
+```sql
+perform realtime.send(
+  jsonb_build_object('at', floor(extract(epoch from now()) * 1000)),
+  event_name, 'rally:' || topic_key, false);
+```
+
+`event_name`, `changed` ya da `closed`'dır; konu ise `rally:` artı her oda için rastgele bir anahtardır. Verinin dışarıda kalmasının üç nedeni:
+
+1. **Gizlilik.** Konu herkese açıktır: adını bilen herkes dinleyebilir. Ad yalnızca odanın kilidini açmış tarayıcılara gönderilir, ama hiçbir şey söylemeyen bir ping zaten hiçbir şey sızdıramaz.
+2. **Tek doğruluk kaynağı.** Erişim tam olarak tek bir yerde kontrol edilir: `GET /api/rally-sync/[code]` route'u. Koordinatörün çıkardığı bir tarayıcı, kaç ping duyarsa duysun orada 403 alır.
+3. **Sıralama sorunu yok.** Mesajlar geç, iki kez ya da hiç gelmeyebilir. Her zaman güncel durumu çeken bir sayfa, eski bir güncellemeyi yenisinin üzerine uygulayamaz.
+
+Aynı çekiş server'ın saatini de döndürür; bu da [fark hesabını](/kingdom-1241/tr/features/rally-sync-timing/) besler.
+
+<Aside type="caution" title="Ping bir ipucudur, komut değil">
+Konu herkese açık olduğu için herkes sahte ping'ler gönderebilir. Bu yüzden sayfa, 1,5 saniyede en fazla bir ping kaynaklı çekiş yapar ve bir sayfada odayı yalnızca server'ın cevabı kapatabilir. Sürekli hiçbir şey getirmeyen ping'ler gürültü sayılır: art arda bu türden yirmi çekişten sonra aralık her seferinde ikiye katlanır, on saniyeye kadar (`pingGapMs`); bir değişiklik gösteren ilk çekiş onu sıfırlar, böylece gerçek bir güncelleme bir sel altında bile asla on saniyeden fazla gecikmez. Odası kapanmış bir sayfa çekmeyi bırakır ve Realtime bağlantısını kapatır; bu da 200 içindeki yerini boşaltır. Gerçek ping'ler de yayılır: her sayfa çekmeden önce 150 ile 900 ms arasında rastgele bir süre bekler, böylece telefonlarla dolu bir oda siteye aynı anda yüklenmez.
+</Aside>
+
+Heartbeat ping göndermez. Trigger eski ve yeni satırı `last_seen_at` ve `updated_at` olmadan karşılaştırır ve başka hiçbir şey değişmediyse sessiz kalır. Başarısız bir gönderim de yazmayı asla engellemez: trigger hatayı yakalar ve yalnızca uyarır.
+
+## Elle yazılmış bir WebSocket istemcisi
+
+Supabase'in JavaScript kütüphanesi bunların hepsini yapabilir, ama her oda sayfasına ağırlık eklerdi ve site onu yalnızca server'da tutar (`client-boundary` testi bunu zorlar). Sayfanın tek bir şeye ihtiyacı vardır, "konuma bir yayın geldiğinde bana haber ver"; bu yüzden `realtime.ts` protokolü doğrudan konuşur. Realtime, Phoenix channel'larını kullanır: bir WebSocket üzerinden JSON çerçeveleri.
+
+| İstemci şunu yapar | Şununla |
+| --- | --- |
+| Konuya katılmak | tek bir `phx_join` çerçevesi, yalnızca yayınlar |
+| Bağlı kalmak | her 25 sn'de bir `heartbeat` çerçevesi |
+| Ölü bir bağlantıyı fark etmek | 65 sn hiç çerçeve gelmemesi, kapat ve yeniden bağlan demektir |
+| Yeniden bağlanmak | 1, 2, 5, 10, 20, sonra 30 sn sonra (backoff) |
+| Hızla geri gelmek | tarayıcının `online` olayı hemen yeniden bağlar |
+
+Çerçeveleri kuran ve okuyan kısımlar testleri olan saf (pure) fonksiyonlardır; gerçek bir sokete yalnızca `connectRoomChannel` dokunur.
+
+## Bağlantı koptuğunda
+
+Canlı güncellemeler bir iyileştirmedir, asla bir gereklilik değil. `useRoomSync` odayı şu durumlarda yeniden çeker:
+
+- bir ping'den sonra,
+- sekme yeniden görünür olduğunda ya da ağ geri geldiğinde,
+- heartbeat olarak her 3 dakikada (odayı açık tutan budur),
+- ve bağlantı canlı değilken her **30 saniyede** (Realtime olmayan yerel bir incelemede her 5 saniyede).
+
+Gizli bir sekme hiç çekmez; geri geldiğinde açığı kapatır. Geri sayımın kendisinin ağa ihtiyacı yoktur: vuruş saati zaten sayfadadır.
+
+## Bütçe: 180 tarayıcı
+
+Bir oda açık olan her tarayıcı bir Realtime bağlantısı tutar ve ücretsiz plan 200'e izin verir. Kod 20 tane yedekte tutar (`BROWSER_BUDGET = 180`), çünkü iki sekmede açık bir oda tek tarayıcı sayılır ama iki kez bağlanır. Site sahibi her oda türü için üç sayı belirler ve kural şudur: türler üzerinden toplanan oda × oda başına tarayıcı, 180'i aşmamalıdır. Varsayılanlar onu tam olarak doldurur:
+
+| Tür | Oda | Oda başına tarayıcı | Alabileceği |
+| --- | --- | --- | --- |
+| Ralli | 5 | 12 | 60 |
+| Garnizon | 5 | 22 | 110 |
+| Karşı ralli | 1 | 10 | 10 |
+| **Toplam** | | | **180** |
+
+Bu **back-pressure by budget**'tır (bütçeyle geri basınç): provider'ın sınırına ulaşıldığında herkesi başarısız kılmak yerine kapıda reddetmek. Bir tarayıcı son 10 dakikada görüldüyse sayılır, yani ayrılan biri yerini boşaltır. Bir sınırı düşürmek kimseyi asla dışarı atmaz. Ayar formu [site sahibinin ayarları](/kingdom-1241/tr/admin/owner-settings/) bölümünde anlatılır.
+
+Yeni tarayıcılar adres başına da bütçelenir: 10 dakikada bir adres, odanın alabileceği tarayıcıların yarısını getirebilir, en az 5 ve en fazla 30 (`joinPolicy`); böylece tek bir adres bir odayı asla tek başına dolduramaz. Sızmış bir şifre, bir betikle bir odayı ve onunla birlikte ortak bütçeyi dolduramaz.
+
+## Aynı sınırlar, iki kez
+
+Eylemler dostça bir mesaj verebilmek için sınırları önce kontrol eder. Ama iki istek bu kontrolü aynı anda geçebilir. Bu yüzden veritabanı trigger'ları her eklemede yeniden kontrol eder; kontroller sırayla çalışsın diye bir kilit (`pg_advisory_xact_lock`) tutarak. Instance trigger'ı da, ayarlarda ne saklı olursa olsun, bütün odalar genelinde 181. aktif tarayıcıyı reddeder.
+
+Bu da sayıların iki dilde var olduğu anlamına gelir: TypeScript ve SQL. Tekrarlanan sabitler zamanla birbirinden kayar, bu yüzden bir birim testi `rally_sync_capacity`'yi tanımlayan en yeni migration'ı okur, varsayılanları ve sınırları SQL metninden ayrıştırır ve onları `DEFAULT_CAPACITY` ve `CAPACITY_BOUNDS` ile karşılaştırır. Yalnızca bir tarafı değiştirirsen test başarısız olur.
+
+## Odanın ömrü ve üç temizlik
+
+Bir oda, son 30 dakikada biri ona baktıysa **ve** 24 saatten gençse açıktır. Kural TypeScript'te `isRoomOpen`, SQL'de `rally_sync_is_open`'dır. Odalar saklamaya değer bir geçmiş tutmaz ve yedeklenmez.
+
+```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 200}}}%%
+flowchart LR
+  O["Kurala göre kapalı oda<br/>30 dk boşta ya da 24 sa"] --> A["Erişimde: sonraki istek<br/>onu yok sayar ve siler"]
+  O --> B["Her 5 dakikada: pg_cron<br/>kapalı odaları siler"]
+  O --> C["Günlük: prune işi<br/>pg_cron yoksa güvence"]
+```
+
+Üç tane, çünkü her biri tek başına başarısız olabilir: odayı bir daha kimse açmayabilir, pg_cron kullanılamıyor olabilir, günlük iş de gecikebilir. Odayı silmek liderlerini, instance'larını ve mesajlarını da birlikte siler (`on delete cascade`). Silme hakkında daha fazlası [temizlik](/kingdom-1241/tr/jobs/cleaning-up/) bölümünde.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="src/lib/rally-sync/realtime.ts" />: Phoenix istemcisinin tamamı.
+- <CodeLink path="src/components/rally-sync/hooks.ts" />: `useRoomSync`: ping'ler, heartbeat, polling, ping hız sınırı.
+- <CodeLink path="src/app/api/rally-sync/[code]/route.ts" />: cookie'yi kontrol eden route; yorumu durum kodlarını listeler.
+- <CodeLink path="supabase/migrations/0012_rally_sync.sql" />: tablolar, `rally_sync_broadcast()` ve pg_cron işi.
+- <CodeLink path="src/lib/rally-sync/capacity.ts" />: bütçe, varsayılanlar, sınırlar ve `capacityFixes`.
+- <CodeLink path="supabase/migrations/0016_owner_settings.sql" />: trigger olarak sınırlar; 0024 bir sınırı yükseltir.
+- <CodeLink path="src/lib/rally-sync/prune.ts" />: günlük güvence.
+- <CodeLink path="tests/lib/rally-sync/capacity.test.ts" />: SQL'i okuyan testi içerir.
+
+<TryIt>
+1. `npx vitest run tests/lib/rally-sync/capacity.test.ts --reporter=verbose` komutunu çalıştır. Adı "are the same numbers the database enforces" ile başlayan testi bul ve bir migration dosyasından JSON'u nasıl çıkardığını oku.
+2. <CodeLink path="src/lib/rally-sync/capacity.ts" /> içinde hiçbir şeyi değiştirme, ama kâğıt üzerinde hesapla: site sahibi 22 tarayıcılık 8 garnizon odası istiyor ve diğer varsayılanları koruyor. Bu, bütçeyi ne kadar aşar ve `capacityFixes` ne önerirdi?
+3. <CodeLink path="src/lib/rally-sync/realtime.ts" /> dosyasını aç ve `BACKOFF_MS`'i bul. Gecikme neden her saniye yeniden denemek yerine büyüyor?
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Veriyi neden WebSocket üzerinden göndermiyorsun?">
+Çünkü o zaman onu kimin görebileceğine karar veren iki yerim ve birbiriyle çelişebilecek iki yolum olurdu. Soket içeriksiz bir ping taşır; sayfa sonra durumu, oda cookie'sini kontrol eden tek bir HTTP route'u üzerinden çeker. Bu notify-then-pull'dur. Erişim kontrolünü tek kaynaklı yapar, çıkarılan bir tarayıcı bir sonraki çekişte kesilir, geç ya da tekrarlanan mesajlar zararsızdır çünkü her zaman güncel durumu çekerim; soket koptuğunda da aynı çekiş basitçe 30 saniyelik bir polling ile çalışır.
+</QA>
+
+<QA q="Ücretsiz bir planın bağlantı sınırı içinde nasıl kalırsın?">
+Üç düzeyde zorlanan bir bütçeyle. Plan 200 Realtime bağlantısına izin verir; ben 180 tarayıcı bütçelerim. Site sahibinin ayar formu, üç oda türü üzerinden toplanan oda çarpı oda başına tarayıcının 180'i aştığı her kombinasyonu reddeder. Eylemler eklemeden önce kontrol eder, veritabanı trigger'ları da bir advisory lock altında yeniden kontrol eder; bunun içinde genel olarak 181. aktif tarayıcıda kesin bir durma da var. Bir tarayıcı, en son görülmesinden on dakika sonra sayılmayı bırakır.
+</QA>
+
+<QA q="Aynı sınırlar hem TypeScript'te hem SQL'de var. Onları nasıl senkron tutuyorsun?">
+Bir birim testi, sınır fonksiyonunu tanımlayan en yeni migration'ı okur, iki JSON değerini bir regular expression ile çıkarır ve TypeScript sabitleriyle karşılaştırır. Tek kaynak olmasını tercih ederdim, ama veritabanı sınırları race condition'lara karşı zorlamalı ve form da onları açıklamalı; bu yüzden tekrarı kabul ediyorum ve onu bir testin korumasına bırakıyorum.
+</QA>
+
+<QA q="Tek tür satır için neden üç temizlik?">
+Her biri bir diğerinin başarısızlığını karşılar. Kapalı bir oda için gelen her istek onu oracıkta siler. pg_cron veritabanının içinde her beş dakikada kapalı odaları siler. Günlük prune işi de pg_cron kullanılamıyorsa aynısını yapar. Kuralın kendisi, 30 dakika boşta ya da 24 saat yaşında, bir kez TypeScript'te ve bir kez SQL'de yazılıdır; sayfalar da satır hâlâ var olsa da olmasa da kapalı bir odayı yok sayar.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="Broadcast" description="Supabase belgeleri: veritabanından gönderim dahil Realtime Broadcast." href="https://supabase.com/docs/guides/realtime/broadcast" />
+<LinkCard title="WebSocket" description="MDN: elle yazılmış istemcinin üzerine kurulduğu tarayıcı API'si." href="https://developer.mozilla.org/en-US/docs/Web/API/WebSocket" />
+<LinkCard title="Advisory locks" description="PostgreSQL belgeleri, “Advisory Locks” kısmı: sınır trigger'larının aldığı kilit." href="https://www.postgresql.org/docs/current/explicit-locking.html#ADVISORY-LOCKS" />

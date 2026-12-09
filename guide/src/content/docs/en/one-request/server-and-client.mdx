@@ -1,0 +1,153 @@
+---
+title: Server Components and client islands
+description: How data gets from the database into the page, which parts become interactive in the browser, and why a clock must never be drawn on the server.
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+<OneMinute>
+A page is a Server Component: a function that runs on the server, calls loaders for its data and returns HTML. The parts that must react in the browser (a countdown, a menu highlight, a form) are Client Components, small "islands" in that HTML. The server hands each island its props: the data in the visitor's language only, and the slice of interface strings it needs. In the browser, React attaches to the server's HTML (hydration), and that only works if both sides draw exactly the same thing first. So anything the server can't know, like the visitor's clock, time zone or current address, is left blank until the browser has taken over.
+</OneMinute>
+
+## The path of the data
+
+```mermaid
+flowchart TB
+  DB[("Database")] --> LO["Loader · getEvents<br/>cached, falls back to seed content"]
+  LO --> SC["Server Component · EventsPage<br/>picks the visitor's language"]
+  DI["getDictionary · the page's<br/>slice of interface strings"] --> SC
+  SC -->|"HTML + props as data"| BR["Browser"]
+  BR --> HY["Hydration · React attaches<br/>to the HTML"]
+  HY --> IS["Client island · EventList<br/>countdowns tick"]
+```
+
+The events page is the whole pattern in a dozen lines:
+
+```tsx
+export default async function EventsPage() {
+  const locale = await rootLocale();
+  const [dict, events] = await Promise.all([getDictionary(locale, PAGE_STRINGS), getEvents()]);
+
+  return (
+    <div>
+      <PageHeader icon="📅" title={dict["events.title"]} subtitle={dict["events.subtitle"]} />
+      <EventList events={events.map((event) => eventView(event, locale))} dict={dict} locale={locale} />
+    </div>
+  );
+}
+```
+
+## Loaders
+
+A **loader** is a function in `src/lib/data/index.ts` that reads one kind of content: `getEvents`, `getRuleTopics`, `getGuides`. The loaders of public content share three properties:
+
+- **Cached.** It starts with `"use cache"`, so its result is part of the static shell ([What is cached](/kingdom-1241/en/caching/what-is-cached/)).
+- **Published rows only.** It reads with the publishable key, and the database's own rules decide what that key may see.
+- **Never throws.** If the database is not configured or the read fails, it logs a warning and returns the starter content bundled with the code. A visitor sees a page, not an error.
+
+The loaders of the locked battle pages live in the same file and differ on purpose: they read with the secret key and return `null` on any problem, never placeholder content ([Locked pages](/kingdom-1241/en/data-and-security/locked-pages/)).
+
+## Server Components
+
+A Server Component may be `async`, may call loaders, and its code never reaches the browser. `EventsPage` above is one, and so are `PageHeader`, the site header and the footer. They cost the visitor nothing but HTML.
+
+What they can't do is anything that needs the browser: state, click handlers, timers, local storage. For that a file starts with `"use client"`.
+
+## Client islands and what crosses over
+
+`EventList` is a Client Component because its countdowns tick. Its code is sent to the browser, and its props are sent too, written into the page as data. Two habits keep that small:
+
+**Only the visitor's language.** An event's name is stored as JSON with every language: `{ en, de, ko, … }`. `eventView(event, locale)` replaces it with one string before it becomes a prop. Sending ten languages to show one would be waste on a phone.
+
+**Only the strings the page uses.** `getDictionary(locale, PAGE_STRINGS)` returns the interface strings whose keys start with one of the page's prefixes (`"common"`, `"events"`, `"time"` here), not the full dictionary. A test walks every page's imports and fails if a component can reach a key outside its page's slice. [Interface strings](/kingdom-1241/en/languages/interface-strings/) covers this.
+
+Props must be plain data (strings, numbers, arrays, objects), because they travel as text. A function can't be a prop, with one exception: a Server Action, which the next chapter is about.
+
+<Aside type="caution" title="The import that cost 79 KB">
+A Client Component's imports go to the browser with it. The rules page once imported the HTML sanitiser from a client file and shipped it, with a Markdown parser, to every visitor: about 79 KB compressed. Now `tests/architecture/client-boundary.test.ts` follows the imports of every `"use client"` file and fails when a server-only module (the sanitiser, the database clients, the loaders) becomes reachable.
+</Aside>
+
+## Hydration, and why both sides must agree
+
+The server sends HTML, so the page is readable before any JavaScript runs. Then React runs in the browser, draws the same components in memory, and attaches its event handlers to the existing HTML. This is **hydration**.
+
+Hydration expects the browser's first draw to match the server's HTML exactly. If they differ, React reports a hydration error. In production the message is only a number, #418, which makes it hard to trace.
+
+Time is the classic way to break this. The server renders in UTC; the visitor may be in Seoul. The server rendered a second ago, or yesterday, if the page came from the cache. Any clock, countdown or "today" drawn on the server will be wrong in the browser.
+
+## useNow: nothing until the browser knows
+
+Every time-dependent component reads the time through one hook:
+
+```ts
+export function useNow(intervalMs = 1000): Date | null {
+  // subscribe: a timer; getSnapshot: the current time, rounded to the interval
+  const getServerSnapshot = () => null;
+  const ms = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+  return ms === null ? null : new Date(ms);
+}
+```
+
+`useSyncExternalStore` is React's hook for reading a value that lives outside React. It takes a second reader used on the server *and during hydration*. Here that reader returns `null`. So the server and the browser's first draw both see `null` and draw the same thing: `EventList` shows grey skeleton cards, the server clock shows `--:--:--`. Right after hydration the real time arrives and the countdowns appear.
+
+Two more rules follow from the same idea:
+
+- **A date in server HTML is formatted with `timeZone: "UTC"`.** A guide's "updated" date is drawn on the server. Without a fixed zone, the server could print the 3rd and a browser the 4th.
+- **Local times appear only after `useNow()` returns a value**, when the code knows it is running in the browser.
+
+## URL hooks in Suspense leaves
+
+The current address is another thing the shell can't know: one prerendered header serves every page. The menu still has to highlight the current section.
+
+The answer is to make the unknown part as small as possible. The links are drawn on the server. Only the highlight is a tiny Client Component that reads `usePathname()`, wrapped in `<Suspense>` with the same link, not highlighted, as its fallback:
+
+```tsx
+<Suspense fallback={<NavLinkView {...props} active={false} />}>
+  <ActiveNavLink {...props} />
+</Suspense>
+```
+
+The shell contains the plain link; the highlight arrives with hydration, and nothing moves. The same goes for `useParams`, `useSearchParams` and `useSelectedLayoutSegment`. An event handler runs only in the browser, so it may read `window.location` directly, as the language switcher does.
+
+## Where to look in the code
+
+- <CodeLink path="src/lib/data/index.ts" />: every public loader; read `getLanguages` as the model.
+- <CodeLink path="src/app/[locale]/events/page.tsx" />: the page from this chapter.
+- <CodeLink path="src/lib/events/view.ts" />: `eventView`, the one-language version of an event.
+- <CodeLink path="src/components/events/EventList.tsx" />: the island, with its skeleton while `now` is `null`.
+- <CodeLink path="src/components/time/useNow.ts" />: the hook, about twenty lines.
+- <CodeLink path="src/components/layout/NavLinks.tsx" /> and <CodeLink path="src/components/layout/NavLink.tsx" />: the Suspense leaf and its fallback.
+- <CodeLink path="src/lib/i18n/dictionary.ts" />: `pickDictionary` and `coversKey`, the slicing rules.
+- <CodeLink path="tests/architecture/client-boundary.test.ts" />: the list of server-only modules.
+
+<TryIt>
+1. Open <CodeLink path="src/components/time/ServerClock.tsx" /> and find what is drawn while `now` is `null`. That placeholder is in the cached HTML of Home.
+2. Run `npx vitest run tests/architecture/client-boundary.test.ts --reporter=verbose`. Then read the `SERVER_ONLY` list at the top of the file: which entry holds the client that uses the secret key?
+3. Run `npx vitest run tests/lib/i18n/dictionary.test.ts --reporter=verbose` to see what a prefix like `tour.*` covers and what it leaves out.
+</TryIt>
+
+## Interview questions
+
+<QA q="What is the difference between a Server Component and a Client Component?">
+"A Server Component runs only on the server. It can be async, read the database and use secrets, and it sends HTML but no JavaScript. A Client Component is marked with 'use client'; it is also rendered to HTML on the server, but its code ships to the browser and hydrates there, so it can hold state and handle events. In my project pages and loaders are server-side, and only the interactive parts, like countdowns and forms, are client islands. That keeps the JavaScript small for phones."
+</QA>
+
+<QA q="What is a hydration mismatch and how do you avoid one?">
+Hydration is React attaching to server-rendered HTML, and it requires the first client render to produce the same output. Anything that differs between server and browser breaks it: the current time, the time zone, local storage. I route every time-dependent component through one hook built on useSyncExternalStore whose server snapshot is null, so server and first client render both draw a placeholder. Dates that are part of server HTML are always formatted in UTC.
+</QA>
+
+<QA q="How do you keep the data sent to the browser small?">
+Three ways. The server picks the visitor's language before passing content to a Client Component, so one string travels and not ten. Each page gets only its slice of the interface strings, by key prefix, and a test fails if a component needs a key outside the slice. And an architecture test walks the imports of every client file, so a server-only library can't slip into the bundle; that test exists because one once did, at about 79 KB.
+</QA>
+
+## Read more
+
+<LinkCard title="Server and Client Components" description="Next.js docs: when to use which, and how props cross the boundary." href="https://nextjs.org/docs/app/getting-started/server-and-client-components" />
+<LinkCard title="useSyncExternalStore" description="React docs: read the part about getServerSnapshot." href="https://react.dev/reference/react/useSyncExternalStore" />
+<LinkCard title="hydrateRoot" description="React docs, section on hydration errors: what must match and why." href="https://react.dev/reference/react-dom/client/hydrateRoot" />

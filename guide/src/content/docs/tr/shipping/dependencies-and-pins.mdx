@@ -1,0 +1,141 @@
+---
+title: Bağımlılıklar ve sabitlemeler
+description: Başkalarının kodu projeye nasıl girer, her tür bilinen bir sürümde nasıl tutulur, güncellemeler nasıl gelir ve lisans içeri neyin kopyalanmasına izin verir.
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: 18508df6d266 */}
+
+<OneMinute>
+Proje başkalarının kodunu dört yerde çalıştırır: npm paketleri, workflow'ların içindeki action'lar, Supabase komut satırı aracı ve Node'un kendisi. Her biri **sabitlenmiştir** (pinned): bu depoda bir commit olmadan değişemeyen bir sürümde tutulur. Paketleri lockfile, action'ları tam bir commit hash'i, Supabase aracını bir sürüm numarası, Node'u da `.nvmrc` ve `engines` sabitler. Güncellemeler otomatik değildir: her pazartesi Dependabot onları pull request olarak önerir, CI her birini test eder ve site sahibi merge eder. Kodun kendisi okunmaya açıktır ama açık kaynak değildir; bu da içine neyin kopyalanabileceğini sınırlar.
+</OneMinute>
+
+## Güncellemeler pull request olarak gelir
+
+```mermaid
+flowchart TB
+  D["Dependabot, her pazartesi"] --> G
+  subgraph G[" "]
+    direction TB
+    A["sitenin npm paketleri<br/>runtime grubu · tooling grubu<br/>major sürüm tek başına"]
+    B["rehberin npm paketleri<br/>tek grup"]
+    C["workflow'lardaki action'lar<br/>tek grup, yeni commit hash"]
+    A ~~~ B ~~~ C
+  end
+  G --> CI["CI her pull request'te çalışır"]
+  CI --> O["Site sahibi okur, merge eder"]
+  O --> L["lockfile ya da workflow<br/>bir commit'le değişir"]
+```
+
+**Dependabot**, GitHub'ın bu iş için botudur. Bütün davranışı tek bir dosyadadır, `.github/dependabot.yml`:
+
+- **Minor ve patch sürümleri gruplanmış gelir.** Sitenin üzerinde çalıştığı paketler (`runtime`) için bir pull request, etrafındaki araçlar (`tooling`) için bir tane. Daha az pull request, her birinin okunması demektir.
+- **Bir major sürüm tek başına gelir.** Bir major sürümün bir şeyleri bozmasına izin vardır, bu yüzden yükseltme notlarıyla karşılaştırarak okunsun diye kendi pull request'ini alır.
+- **İki major sürüm bilerek bekletilir.** `@types/node` gerçekten çalışan Node sürümüyle eşleşmelidir, bu yüzden Node ile birlikte ilerler. Bir TypeScript major sürümü, lint araçları onu destekleyene kadar bekler.
+- Sitenin paketleri için **en fazla beş açık pull request**, rehberinkiler için üç.
+
+## Neden sabitlemeli
+
+Bir bağımlılık, senin yazmadığın ama senin erişiminle çalışan koddur. Sürümü serbestçe kaydığında iki şey ters gidebilir.
+
+Birincisi düz bir bozulmadır: yeni bir sürüm davranışı değiştirir ve sen hiçbir şey değiştirmediğin bir gün build'in başarısız olur. İkincisi bir **supply-chain attack**'tır (tedarik zinciri saldırısı): biri bir paketi ya da action'ı ele geçirir ve zararlı bir sürüm yayınlar. "En yenisini" çeken herkes onu, erişebildiği gizli anahtarlar ne varsa onlarla birlikte çalıştırır.
+
+Sabitlemek bir bağımlılığı güvenilir yapmaz. Onu *dünküyle aynı* yapar ve her değişikliği birinin bakabileceği bir pull request'e çevirir.
+
+## Dört tür, dört sabitleme
+
+| Ne | Neyle sabitlenir | Nerede |
+| --- | --- | --- |
+| npm paketleri | Lockfile, `npm ci` ile kurulur | `package-lock.json` |
+| GitHub action'ları | Tam bir commit hash'i, sürüm bir yorumda | her workflow dosyası |
+| Supabase CLI | Tam bir sürüm numarası | iki workflow'da `SUPABASE_CLI_VERSION` |
+| Node | Major sürüm | `.nvmrc` ve `package.json` içindeki `engines` |
+
+### Paketler: aralık ve lockfile
+
+`package.json` çoğunlukla aralıklar listeler. `"marked": "^18.2.1"`, "18.2.1 ya da daha sonraki herhangi bir 18.x" demektir. Gerçekten kurulmuş olan tam sürümler, her paket ve *o paketlerin* bağımlı olduğu her paket için, `package-lock.json` içinde kayıtlıdır.
+
+Her workflow `npm ci` ile kurar; bu komut tam olarak lockfile'ın söylediğini kurar ve iki dosya uyuşmazsa başarısız olur. Yani `package.json` içindeki bir aralık yalnızca Dependabot'un neyi önerebileceğinin beyanıdır. Lockfile bir commit'te değişmedikçe hiçbir şey kıpırdamaz.
+
+Dört paketin hiç aralığı yoktur: `next`, `react`, `react-dom` ve `eslint-config-next` tam sürüm olarak yazılmıştır. Framework, küçük bir sürümün davranışı değiştirme olasılığının en yüksek olduğu kısımdır, bu yüzden öneri bile açıkça yazılır.
+
+### Action'lar: bir tag kayabilir, bir hash kayamaz
+
+```yaml
+- uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+```
+
+Bunu yazmanın olağan yolu `actions/checkout@v7`'dir. Ama `v7` bir git tag'idir ve tag, sahibinin istediği an başka bir commit'e taşıyabileceği bir etikettir. Commit hash'i ise içerikten hesaplanır: farklı kod, farklı hash. Hash'e sabitlemek, workflow'un tam olarak incelenmiş kodu çalıştırması demektir.
+
+Bedeli okunabilirliktir, bu yüzden sürüm bir yorumda durur ve Dependabot hash'i ve yorumu birlikte günceller.
+
+### Supabase aracı ve Node
+
+Supabase CLI, migration'ları production'a uygular. Bunu nasıl yaptığını değiştiren bir sürüm habersiz gelmemelidir, bu yüzden sürümü `deploy-database.yml` ve `maintenance.yml` içinde sabit bir sayıdır ve ikisi eşit tutulur. Dependabot bunu izlemez: SETUP.md, site sahibine onu yerel bir deneme çalıştırmasından sonra elle yükseltmesini söyler.
+
+Node 24 iki kez yazılır, çünkü onu iki sistem okur. `.nvmrc`'yi workflow'lar okur (`node-version-file`), `engines.node`'u Vercel. Bir Node'da geçip production'da başka bir Node'da çalışan testler, göründüklerinden daha azını kanıtlar.
+
+## Sabitlemenin içinde bir sabitleme
+
+`package.json`, dolaylı bir bağımlılığı, `minimatch`'i, 10. sürümden 11'e zorlayan bir `overrides` bloğuyla biter. Git geçmişi nedenini söyler: 10. sürüm için bir güvenlik bildirimi vardı, onu içeri çeken lint araçları ise hâlâ 10'u istiyordu. Bir override, başka birinin bağımlılık listesinin üzerine atılmış bir yamadır. Commit mesajı onun ne zaman kaldırılacağını da söyler: bu araçlar 11. sürümle kendileri çıktığında.
+
+<Aside type="tip" title="Bir bağımlılığın erişebileceğini sınırla">
+Sabitlemek işin yarısıdır. Öbür yarısı workflow'lardadır: gizli anahtarlar tek tek adımlara verilir, her paketin kurulum betiğini çalıştıran `npm ci`'a asla. Kurulum sırasında çalışan ele geçirilmiş bir paket çalacak hiçbir şey bulamaz. Bkz. [Yedi workflow](/kingdom-1241/tr/jobs/the-workflows/).
+</Aside>
+
+## Lisans: herkese açık, açık kaynak değildir
+
+Depo, kod okunabilsin diye herkese açıktır. Açık kaynak değildir. `LICENSE` "tüm hakları saklıdır" der: kopyalama yok, yeniden kullanım yok, yapay zekâ araçlarıyla yeniden yaratma yok, onunla eğitim yok. `package.json` da aynı şeyi npm'in anladığı tek kelimeyle söyler, `UNLICENSED`, ve `private: true` yanlışlıkla yayınlanmayı durdurur.
+
+Bu tercihin, **içeri** neyin girebileceğine dair bir sonucu var:
+
+- **npm'den bir paket kullanmak sorun değildir.** Kendi lisansı altında ayrı bir eser olarak kalır; LICENSE dosyası da bunu söyler.
+- **Kodu depoya kopyalamak farklıdır.** GPL gibi "copyleft" bir lisans altındaki kod, onu içeren her şeyin aynı koşullarla açılmasını gerektirir. Projenin kuralı, böyle kodu asla içeri kopyalamamak ve asla bir açık kaynak lisansı eklememektir.
+- **Oyunun malzemesi yayıncısına aittir.** Kahraman portreleri ve eşya simgeleri ticari olmayan bir hayran sitesinde kullanılır ve LICENSE bunların onun bildirimi kapsamında olmadığını söyler.
+
+Yeni bir mantık içeren dosyalar tek satırlık bir telif hakkı bildirimiyle başlar. Rally Sync, hazırlık günleri, çeviri pipeline'ı ve testleri bunu taşır; şifrenin arkasındaki formlar gibi standart parçalar taşımaz.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path=".github/dependabot.yml" />: her bağımlılık türü için bir tane, üç blok.
+- <CodeLink path="package.json" />: aralıklar, dört tam sürüm, `engines`, `overrides`, `license`.
+- <CodeLink path=".nvmrc" />: iki karakter.
+- <CodeLink path=".github/workflows/deploy-database.yml" />: `SUPABASE_CLI_VERSION` ve üstündeki yorum.
+- <CodeLink path="LICENSE" />: baştan sona okunacak kadar kısa.
+- <CodeLink path="src/lib/rally-sync/prune.ts" />: 1. satır, telif hakkı bildiriminin bir örneği.
+
+<TryIt>
+1. <CodeLink path="package.json" /> dosyasını aç ve `^` olmayan dört bağımlılığı bul. Sonra `overrides`'ı bul.
+2. Workflow'larda `uses:` ara. Her satır 40 karakterlik bir hash ve bir sürüm yorumuyla bitmeli. Bitmeyen var mı?
+3. Dependabot'un merge edilmiş pull request'lerini görmek için `git log --oneline | grep "chore(deps)" | head` çalıştır; config'inin belirlediği önekle adlandırılmışlardır.
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Bağımlılık güncellemelerini nasıl yönetiyorsun?">
+Dependabot her pazartesi pull request açar. Minor ve patch sürümleri gruplanır; runtime paketleri için bir pull request, tooling için bir tane, böylece okunabilecek kadar az olurlar. Major sürümler ayrı gelir. CI her birinde tarayıcı testleri dahil tüm takımı çalıştırır ve yeşil olduğunda merge ederim. Hiçbir şey kendi kendine güncellenmez: kurulumlar npm ci üzerinden lockfile'ı kullanır, yani bir sürüm yalnızca bir commit'le değişir.
+</QA>
+
+<QA q="Bir GitHub action'ını neden bir sürüm tag'i yerine bir commit hash'ine sabitliyorsun?">
+Tag taşınabilir bir etikettir. Bir action'ın deposu ele geçirilirse saldırgan v7'yi yeni koda yönlendirebilir ve o tag'i kullanan her workflow bir sonraki tetiklenişte onu, gizli anahtarlarımın yanında çalıştırır. Commit hash'i içerikten türetilir, yani başka bir yere yönlendirilemez. Okunabilir sürümü bir yorumda tutarım ve yeni bir sürüm çıktığında Dependabot yeni hash'i önerir.
+</QA>
+
+<QA q="package.json ile lockfile arasındaki fark ne?">
+package.json neyi kabul ettiğimi söyler: 18.2.1 ya da daha sonraki herhangi bir 18.x gibi bir caret aralığı. Lockfile ise her doğrudan ve dolaylı paket için gerçekte neyin kurulduğunu tam olarak kaydeder. npm ci lockfile'dan kurar ve ikisi uyuşmazsa çalışmayı reddeder, böylece ondan kuran her makine birebir aynı kodu alır.
+</QA>
+
+<QA q="Deponun herkese açık. Kodu herkes kullanabilir mi?">
+Hayır. Herkese açık, okunabilir demektir. Lisans tüm hakları saklı tutar ve package.json UNLICENSED ve private olarak işaretlidir. Bu beni de bağlar: kendi lisansları altında kalan açık kaynak paketlere bağımlı olabilirim, ama GPL kodu gibi, lisansı benim kodumu açmamı gerektirecek kodu içeri yapıştırmam.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="Dependabot options reference" description="GitHub dokümanları: dependabot.yml'de kullanılan her anahtar, groups ve ignore dahil." href="https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference" />
+<LinkCard title="npm ci" description="npm dokümanları: temiz bir kurulumun npm install'dan farkı ve CI'ın onu neden kullandığı." href="https://docs.npmjs.com/cli/commands/npm-ci" />

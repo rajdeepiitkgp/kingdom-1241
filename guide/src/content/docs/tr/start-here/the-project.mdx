@@ -1,0 +1,121 @@
+---
+title: Bir dakikada proje
+description: Kingdom 1241 nedir, web sitesi ne yapar, onu biçimlendiren kısıtlar ve sayılarla proje.
+sidebar:
+  order: 2
+---
+
+import { Card, CardGrid, Aside } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: f6070c33b4e3 */}
+
+<OneMinute>
+Kingdom 1241, mobil strateji oyunu Kingshot'ın bir sunucusudur. Oyuncuları birçok ülkede yaşar ve birçok dil konuşur. Web sitesi onların ortak duyuru panosu ve alet çantasıdır: kurallar, her oyuncunun kendi saat diliminde etkinlikler, rehberler, hediye kodları, şifreyle kilitli savaş planları ve birçok oyuncunun saldırısını aynı saniyede vurduran araç Rally Sync. On dilde çalışır, önce telefonlar için yapılmıştır ve ücretsiz barındırma planlarında çalışacak şekilde tasarlanmıştır.
+</OneMinute>
+
+## Doksan saniyede oyun
+
+Kodu anlamak için Kingshot oynaman gerekmez, ama birkaç kelime işini kolaylaştırır.
+
+- Bir **krallık**, numarası olan tek bir oyun sunucusudur. Bu krallığın numarası 1241.
+- Oyuncular **ittifaklar** halinde toplanır; her ittifakın `[NAM]` gibi köşeli parantez içinde kısa bir etiketi vardır. İttifak liderleri krallığın **konseyini** oluşturur.
+- İki haftada bir cumartesi günü büyük bir savaş olur. **Kale savaşı** krallığın içinde yapılır; **KvK** (Kingdom versus Kingdom, krallık krallığa karşı) başka bir krallığa karşı yapılır. İkisi sırayla gelir, yani her biri dört haftada bir olur.
+- Ana saldırı bir **rallidir**: bir oyuncu başlatır, diğerleri katılır, bir ralli sayacı geri sayar, sonra birlikler yürüyüşe geçer. Savunanlar iki vuruş arasında garnizonlarını yeniden doldurur; bu yüzden aynı saniyede vuran ralliler onlara hiç boşluk bırakmaz. Rally Sync'in var olma nedeni budur; garnizon odaları da düşmanın rallileri aynı anda vurmadığında krallığın kendi savunucularının aradaki boşlukları kullanmasına yardım eder.
+
+## Site ne yapar
+
+```mermaid
+flowchart LR
+  K(("Kingdom<br/>1241"))
+  K --> A["🌍 <b>Her oyuncu için</b><br/>Ana sayfa · yerel saatle etkinlikler<br/>kurallar ve rehberler · ittifak sayfaları<br/>transferler · KvK hazırlık günleri ve durumu · hesaplayıcılar"]
+  K --> B["🔑 <b>Şifrenin arkasında</b><br/>savaş planı · ralli lideri planı<br/>komutan kontrol listesi · savaş geri bildirimi<br/>bakanlık kayıtları · katılımcı anketi"]
+  K --> C["🎯 <b>Rally Sync</b><br/>ralli odaları · garnizon odaları<br/>karşı ralli odaları · oda sohbeti"]
+  K --> D["🛡️ <b>Konsey için</b><br/>her metin için editörler · kullanıcılar ve roller<br/>geri bildirim sonuçları · site sahibi ayarları"]
+```
+
+<CardGrid>
+  <Card title="Her oyuncu için" icon="open-book">
+    Duyuruları, ittifakları ve çalışan hediye kodlarıyla ana sayfa; ziyaretçinin kendi saatiyle ve geri sayımla gösterilen etkinlikler; kurallar; her ittifak için ayrı sekmesi olan rehberler; beş KvK hazırlık günü; iki hesaplayıcı. Giriş yapmak yok, hiçbir zaman.
+  </Card>
+  <Card title="Şifrenin arkasında" icon="padlock">
+    Savaş planının, ralli liderleri planının ve komutanın kontrol listesinin her birinin kendi ortak şifresi vardır, böylece düşman bir krallık onları okuyamaz. Savaştan sonra oyuncular savaşı bir geri bildirim formunda puanlar. KvK hazırlık haftasından önce, savaş planının şifresiyle kralın buff günlerine kaydolurlar: ne kullanacaklarını ve ne zaman çevrimiçi olabileceklerini yazarlar. Site sonra her oyuncuya yarım saatlik bir randevu verir ve günün randevu çizelgesini gösterir.
+  </Card>
+  <Card title="Rally Sync" icon="rocket">
+    Bütün ralliler birlikte vursun diye her ralli liderinin kendi başlangıç saatini aldığı odalar. Garnizon odaları savunucuların takviyelerini düşman vuruşlarının arasına zamanlar; karşı ralli odaları bir başlatma sırası verir. Her odanın düz metinli bir sohbeti vardır.
+  </Card>
+  <Card title="Konsey için" icon="setting">
+    Discord girişinin arkasında bir yönetim alanı: sitedeki her metin için editörler, savaş planı editörü, bakanlık kayıtları ve randevu çizelgesi, kullanıcılar ve roller, geri bildirim sonuçları ve site sahibinin ayarları.
+  </Card>
+</CardGrid>
+
+## Her şeyi biçimlendiren kısıtlar
+
+Bu kod tabanındaki tasarım kararlarının çoğu şu beş kısıttan birinden gelir. Bir şey gereğinden fazla mühendislik gibi göründüğünde, hangisine hizmet ettiğini sor.
+
+| Kısıt | Pratikte ne anlama gelir |
+| --- | --- |
+| **Ücretsiz planlar** | Vercel'in, Supabase'in ve yapay zekâ faturasının hepsinin sınırı vardır. Sayfalar bir gün boyunca önbellekte (cache) tutulur, eski build'ler silinir, yapay zekâ yalnızca metin değiştiğinde çalışır ve oda sınırlarını veritabanı uygular. |
+| **On dil** | Oyuncunun gördüğü her kelime çevrilebilir. Arapça sağdan sola okunur. Çeviri, metin kaydedildiğinde yapılır; sayfa görüntülendiğinde asla. |
+| **Önce telefon** | Oyuncuların çoğu siteyi telefonda, çoğu zaman oyunun yanında açar. Her şey 390 piksel genişlikte, en büyük yazı boyutunda ve Almanca (en uzun kelimeler) ile test edilir. |
+| **Gizlilik (sır)** | Düşman krallıklar savaş planını okumamalıdır. Kilitli sayfalar, şifre kontrolünden sonra yalnızca sunucuda duran bir anahtarla okunur; kod herkese açıktır, bu yüzden içinde hiçbir sır bulunmaz. |
+| **Kişisel gizlilik** | Oyuncular hiçbir zaman hesap açmaz. Site sahibinin gerçek kimliği sitede hiçbir yerde görünmez. |
+
+## Sayılarla
+
+8 Aralık 2026 itibarıyla, ilk commit'ten altı hafta sonra:
+
+| | |
+| --- | --- |
+| Diller | 10: beşinin arayüz metni elle yazıldı, beşi makine çevirisi ve gözden geçirildi |
+| Herkese açık sayfalar | 21 (her biri her dilde) |
+| Yönetim sayfaları | 37 |
+| API rotaları | 7 |
+| Veritabanı tabloları | 41, 40 migration dosyasıyla oluşturuldu |
+| Arayüz metinleri | yaklaşık 1.100, her biri her dilde |
+| Kod | 452 dosyada yaklaşık 63.000 satır TypeScript (`src/`, testler hariç) |
+| Birim testleri | 1.249, 161 dosyada |
+| Tarayıcı testleri | 77 test, her biri 3 cihazda çalışır: 231 |
+| Commit'ler | 535, birleştirilmiş 161 pull request içinde |
+
+<Aside type="note" title="Bu kadar hızlı nasıl yapıldı">
+Site, bir yapay zekâ kodlama asistanı olan Claude Code ile, onu eşli programlama ortağı olarak kullanarak yazıldı. Site sahibi hedefleri belirledi, ürün kararlarını verdi, her değişikliğin uyması gereken kuralları yazdı (<CodeLink path="CLAUDE.md" />) ve her pull request'i inceleyip birleştirdi. Bu hızı güvenli kılan korkuluklar testler ve QA şartnamesidir. Mülakatta bunu açıkça konuşmaya hazır ol: bu gerçek ve güncel bir beceridir.
+</Aside>
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="README.md" />: neyin canlıda olduğu, kullanılan teknolojiler ve her klasörün tek satırlık açıklaması.
+- <CodeLink path="docs/PLAN.md" />: ürün planı, neyin bittiği ve neyin hâlâ açık olduğu.
+- <CodeLink path="src/app/[locale]/" />: sitenin her sayfası için bir klasör.
+
+<TryIt>
+1. <CodeLink path="docs/PLAN.md" /> dosyasını aç ve **Phases** kısmını bul. Hangi özellikler hâlâ açık?
+2. Terminalde, deponun en üstünde, sayfaları kendin say:
+
+   ```sh
+   find "src/app/[locale]" -name page.tsx | wc -l
+   ```
+
+   59 çıkacak: 21 herkese açık sayfa, 37 yönetim sayfası ve bilinmeyen her adresi "bulunamadı" sayfasına çeviren bir catch-all sayfası.
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Projeyi otuz saniyede anlat.">
+"Kingshot adlı mobil oyunun bir krallığı için bir web sitesi: kurallar, her oyuncunun saat diliminde etkinlikler, rehberler, şifreyle kilitli savaş planları ve birçok oyuncunun saldırısını aynı saniyede vurduran Rally Sync adlı bir araç. Yapay zekâ çevirisiyle on dilde; Vercel üzerinde Next.js ve Supabase üzerinde Postgres ile yapıldı, ücretsiz planlara sığacak şekilde tasarlandı, birim testleriyle ve üç cihazda tarayıcı testleriyle korunuyor."
+</QA>
+
+<QA q="Krallığın Discord'unu kullanmak yerine neden bir web sitesi yaptın?">
+Discord konuşma yeri olarak kalıyor. Site, bir sohbetin yapamadığını yapıyor: sabitlenmiş mesajlar yerine kurallar ve rehberler için tek, düzenli ve güncel bir yer; her oyuncunun kendi saat diliminde ve geri sayımla gösterilen etkinlik saatleri; oyuncunun kendi dilinde her metin; canlı hesaplayan araçlar (Rally Sync, hesaplayıcılar); ve oyuncuların hesap açması gerekmeden şifreyle açılan savaş sayfaları.
+</QA>
+
+<QA q="Tasarımını hangi kısıtlar biçimlendirdi? Her biri için bir örnek ver.">
+Ücretsiz barındırma planları (sayfalar beş dakika yerine bir gün önbellekte tutulur, çünkü her yenileme sayfa yazımına mal olur), on dil (çeviri metin kaydedildiğinde çalışır, sayfa görüntülendiğinde asla), önce telefon (her sayfa 390 pikselde ve %125 yazı boyutunda test edilir), gizlilik (savaş planları yalnızca sunucuda, şifre kontrolünden sonra okunur) ve kişisel gizlilik (oyuncular hiçbir zaman hesap açmaz; site sahibinin kimliği sitede hiçbir yerde görünmez).
+</QA>
+
+<QA q="Bunu bir yapay zekâ asistanıyla yaptın. Senin payın neydi?">
+Neyin yapılacağına ve neyin yapılmayacağına karar vermek; ürün kararları (örneğin bir planın, geri bildirim formu açıkken aktif kalması ya da ralli ortasında eklenen bir liderin bir sonraki ralliyi beklemesi); her değişikliğin uyması gereken kuralları yazmak; her pull request'i incelemek; ve hız hiçbir zaman tahmin yürütmek anlamına gelmesin diye testlerde ve yazılı bir QA şartnamesinde ısrar etmek. Kodun çoğunu asistan yazdı; ne yaptığının ve doğru olup olmadığının sorumluluğu bendeydi.
+</QA>

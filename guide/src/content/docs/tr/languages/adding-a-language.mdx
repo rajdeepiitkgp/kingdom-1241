@@ -1,0 +1,138 @@
+---
+title: Bir dil eklemek
+description: Yeni bir dil kodundan menüdeki incelenmiş bir dile giden adımlar ve bunların neden ayarlar sayfasında değil de kodda başladığı.
+sidebar:
+  order: 5
+---
+
+import { Aside, Steps } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: e9cc54a2c557 */}
+
+<OneMinute>
+Bir dil bir pull request ile eklenir: kayıtta bir girdi, sözlükte her oyun terimi için o dildeki karşılık ve gizli başlayan bir seed satırı. Ardından bütün site, oyuncular onu göremezken o dile çevrilir, sonuç incelenir ve ancak o zaman site sahibi ayarlar sayfasında Show'a [Göster] basar. Ayarlar sayfası dilleri gösterebilir, gizleyebilir ve sıralayabilir ama asla bir dil yaratamaz, çünkü bir dil, sayfanın tutamayacağı bilgiler ister: yönü, fontu, üslubu ve oyunun kendi kelimeleri.
+</OneMinute>
+
+## Bir dilin yaşam döngüsü
+
+```mermaid
+stateDiagram-v2
+  state "Bilinen" as Known
+  state "Gizli" as Hidden
+  state "Çevrildi" as Translated
+  state "İncelendi" as Reviewed
+  state "Gösteriliyor" as Shown
+  [*] --> Known: pull request
+  Known --> Hidden: seed satırı ekler, enabled false
+  Hidden --> Translated: koduyla translate
+  Translated --> Reviewed: çeviri incelemesi
+  Reviewed --> Shown: sahip Show'a, sonra Save'e basar
+  Shown --> Hidden: sahip Hide'a, sonra Save'e basar
+```
+
+## Adımlar
+
+<Steps>
+
+1. **Üç değişiklik içeren bir pull request.**
+
+   - `LANGUAGE_REGISTRY`'de (`src/lib/i18n/languages.ts`) bir girdi: İngilizce adı, yerel adı, yönü, font yığını, bayrağı ve genel üslubun uymadığı yerde bir `style` kuralı.
+   - `src/lib/translate/glossary.ts` içinde çevrilen her terim için o dildeki karşılığı.
+   - `src/content/seed/languages.ts` içinde `enabled: false` olan bir satır.
+
+2. **Seed.** Merge'den sonra Maintenance workflow'unun `seed` görevi eksik satırı ekler. Dil artık veritabanında var, gizli olarak.
+
+3. **Çevir, hâlâ gizliyken.** `language` girdisi yeni koda ayarlanmış Maintenance `translate` görevi. Her şey o tek dile çevrilir.
+
+4. **İncele.** [Önceki bölümdeki](/kingdom-1241/tr/languages/review-and-corrections/) çeviri incelemesi, o dil için; düzeltmeleri bir pull request içinde.
+
+5. **Göster.** Admin → Settings → Languages → Show, sonra Save.
+
+</Steps>
+
+## Neden bir düğme değil de pull request
+
+Ayarlar sayfasında bir "Add language" formu düşün. Site sahibi `ja` yazar ve Save'e basar. Sitenin hâlâ bilmeyeceği şeyler:
+
+| Eksik bilgi | Nerede durur | O olmadan ne ters gider |
+| --- | --- | --- |
+| Yön | kayıt | İbranice soldan sağa çizilir |
+| Font yığını | kayıt | Japonca, karakterleri eksik bir fontla |
+| Üslup | kayıt, `style` | Savaş emirleri sayfasında gündelik bir dille Japonca |
+| Oyun terimleri | sözlük | "Bear Hunt" üç sayfada üç farklı şekilde çevrilir |
+
+İlk ikisinin güvenli varsayılanları var (`getLanguageInfo` soldan sağa Latin yazıya geri düşer). Son ikisi, oyuncuların metne güvenip güvenmeyeceğini belirler. Oyunun her dilde her terim için resmi bir kelimesi vardır ve oyuncular oyunda tam olarak o kelimeyi ararlar.
+
+Bir pull request kontrolleri de beraberinde getirir. İki test listeleri korur:
+
+- `tests/content/seed/languages.test.ts`: her seed dili, layout'un uygulayabileceği bir font yığınıyla kayıtta bulunur, kodlar ve sıralar benzersizdir, İngilizce ilktir.
+- `tests/lib/translate/glossary.test.ts`: çevrilen her sözlük teriminin her seed dili için bir karşılığı vardır. Seed satırını ekleyip sözlüğü unutursan build kırmızı olur.
+
+İkinci test, 1. adımın gerçek yaptırımıdır. "Bir dil oyun kelimeleriyle birlikte gelir" kuralı bir belgedeki not değildir; CI'ı başarısız kılar.
+
+## "Gizli" ne demek
+
+Gizli bir dil, `languages` tablosunda `enabled = false` olandır. Sitenin dört parçası bu bayrağı okur:
+
+| Parça | Gizli bir dil için davranışı |
+| --- | --- |
+| Dil menüsü | Listelenmez. |
+| Root layout | Sayfaları "bulunamadı" cevabı verir. |
+| `proxy.ts` | Onun önekini taşıyan bir bağlantı, aynı sayfayı ziyaretçinin kendi dilinde açar (`pathInLocale` öneki değiştirir). |
+| Pipeline | O dile çeviri yapılmaz: `getEnabledLocalesForTranslation` yalnızca gösterilen dilleri okur. |
+
+Son satır, bir dili gizlemenin sonrasında neden hiçbir şeye mal olmadığını ve 3. adımın neden `language` girdisine ihtiyaç duyduğunu açıklar. `npm run translate -- --locale <code>` kodu `onlyLocales` olarak aktarır; bu da o çalıştırma için gösterilen listenin yerini alır. Gizli bir dile metnin girmesinin tek yolu budur.
+
+<Aside type="note" title="Bir dakikalık pay">
+Proxy, gösterilen listenin kendi kopyasını bir dakika tutar. Bir URL, kopyasında olmayan bilinen bir dili adlandırdığında listeyi yeniden okur (en fazla on saniyede bir); böylece az önce gösterilen bir dil saniyeler içinde çalışır. Az önce gizlenen bir dile giden bir bağlantı ise bir dakikaya kadar hâlâ "bulunamadı" diyebilir, çünkü layout her zaman taze listeyi kontrol eder.
+</Aside>
+
+## Neden incelenene kadar gizli
+
+Bir dilin ilk çevirisi, alacağı en büyük gruptur: bütün arayüz metinleri ve bütün içerik metinleri bir arada, her biri kendi başına çevrilmiş. Tutarsızlıklar tam o zaman ortaya çıkar. Önce gösterip sonra incelemek, oyunculara ilk gün en kaba sürümü verirdi. "Çevir, incele, göster" sırası fazladan hiçbir şeye mal olmaz ve ilk izlenim incelenmiş olan olur.
+
+## Ayarlar sayfasının payı
+
+Site sahibinin Languages sekmesi, gösterilen ya da gizli, tablonun her satırını listeler; her dilin hâlâ kaç metni eksik olduğuyla birlikte (`addCoverage`, çevrilebilen tablolar boyunca çevirisi olmayan İngilizce metinleri sayar). Site sahibi sırayı ve görünürlüğü tarayıcıda bir taslak olarak düzenler ve tek bir Save onu yazar.
+
+Kayıt saf bir ayrıştırıcıyla, `parseLanguageForm` ile kontrol edilir:
+
+- Form, veritabanının tuttuğu dillerin aynısını, her birini bir kez adlandırmalıdır. Sayfa bir dil ekleyemez ya da çıkaramaz.
+- İngilizce gizlenemez (`hideProblem`): diğer her dilin geri düştüğü kaynaktır.
+
+Tıklama başına bir kayıt değil, tek bir Save; çünkü dil menüsü her sayfada var. Her yazma languages tag'inin süresini doldurur ve bütün site yeniden render edilir. Kayıt, öncesi ve sonrasıyla listeyi içeren tek bir audit girdisi yazar: `languages.update`. Ayarlar sayfalarının geri kalanı [Site sahibi ayarları](/kingdom-1241/tr/admin/owner-settings/) bölümünde.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="src/lib/i18n/languages.ts" />: kayıt; dosyanın ilk yorumu, on satırda bu bölümdür.
+- <CodeLink path="src/content/seed/languages.ts" />: seed satırları.
+- <CodeLink path="src/lib/translate/glossary.ts" />: oyun terimleri ve `glossaryForPrompt`.
+- <CodeLink path="src/lib/admin/languages.ts" />: `addCoverage`, `hideProblem`, `parseLanguageForm`.
+- <CodeLink path="src/lib/i18n/negotiate.ts" />: `pathInLocale`, gizli bir dil için önek değişimi.
+- <CodeLink path="scripts/translate.ts" />: `--locale` seçeneği. Oku; çalıştırma.
+- <CodeLink path=".github/workflows/maintenance.yml" />: translate görevinin `language` girdisi.
+- <CodeLink path="SETUP.md" />: § 8.2a, bu adımların site sahibi için yazılmış hali.
+
+<TryIt>
+1. `npx vitest run tests/lib/translate/glossary.test.ts tests/content/seed/languages.test.ts --reporter=verbose` komutunu çalıştır.
+2. <CodeLink path="src/content/seed/languages.ts" /> içine `{ code: "es", enabled: false, sortOrder: 10 }` satırını ekle ve sözlük testini yeniden çalıştır. Listelediği boşlukları say: 1. adımın işi budur. Değişikliği geri al.
+3. <CodeLink path="src/lib/translate/glossary.ts" /> içinde `glossaryForPrompt`'u oku ve hedef dilde karşılığı olmayan bir terim için modele ne söylendiğini anlat.
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Sitene bir dil daha nasıl eklerdin?">
+Bir pull request onu koddaki bir kayda yön, font ve isteğe bağlı bir üslup kuralıyla ekler, her oyun terimi için o dildeki karşılığı sözlüğe ekler ve kapalı bir veritabanı seed satırı ekler. Merge'den sonra satırı seed ederim, dil gizliyken çeviriyi yalnızca o dil için çalıştırırım, sonucu incelerim ve sonra ayarlardan açarım. Seed edilmiş bir dilin bir sözlük kelimesi eksikse bir test başarısız olur, bu yüzden ilk adım yarım kalamaz.
+</QA>
+
+<QA q="Site sahibi neden admin sayfasından bir dil ekleyemiyor?">
+Çünkü sayfa yalnızca bir kod saklayabilirdi, kullanılabilir bir dil ise bundan fazlasıdır: hangi yöne okunduğu, hangi fontun onu çizebildiği, hangi üslubun kullanılacağı ve oyunun her terim için resmi kelimesi. Bunlar bir pull request'te incelenir ve testlerle korunur. Admin sayfası düz bir karar olan şeyleri halleder: göster, gizle, sırala.
+</QA>
+
+<QA q="Bir dili gizlemek tam olarak ne yapar?">
+Tek bir bayrağı ayarlar. Menü onu listelemeyi bırakır, sayfaları bulunamadı cevabı verir, ona giden eski bağlantılar aynı sayfayı ziyaretçinin kendi dilinde açar ve pipeline o dile çeviri yapmayı bırakır, yani hiçbir şeye mal olmaz. Saklı çevirileri kalır. Onu yeniden göstermek onları geri getirir; bu arada düzenlenen metinler ise o dil için bir translate çalıştırmasına kadar İngilizce görünür.
+</QA>

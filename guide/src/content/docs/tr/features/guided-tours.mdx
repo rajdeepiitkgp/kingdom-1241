@@ -1,0 +1,171 @@
+---
+title: Rehberli turlar
+description: "Her sayfadaki soru işareti düğmesi. Veri olarak yazılmış turlar, HTML'deki işaretçiler, kendini dışarıda bırakan adımlar, yalnızca cihazda bir ses olduğunda görünen sesli okuma ve kuralı koyduran çökme."
+sidebar:
+  order: 17
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: f6516f6e9c83 */}
+
+<OneMinute>
+Bitmiş her sayfada, parçalarını tek tek gezdiren bir "?" vardır: sayfa kararır, bir parça aydınlanır, bir kart onu açıklar. Bir tur kod değil, bir listedir: her adım bir işaretçiyi (bir öğe üzerindeki `data-tour="…"`) ve iki arayüz metnini adlandırır. Tur başladığında, işaretçisi sayfada çizili olmayan adımlar dışarıda bırakılır, böylece tek bir tur hem izleyiciye hem koordinatöre uyar. Hiçbir şey kendi kendine açılmaz. Karttaki hoparlör adımları tarayıcının kendi konuşma özelliğiyle sesli okur ve yalnızca cihazda o dil için bir ses olduğunda görünür. Tur kendi error boundary'sine sarılıdır: içindeki herhangi bir şey başarısız olursa tur kapanır, sayfa kalır.
+</OneMinute>
+
+## Bir tur bir listedir
+
+```ts
+// src/lib/tour/home.ts (trimmed)
+export const HOME_TOUR: Tour<UiKey> = {
+  id: "home",
+  version: 3,
+  steps: [
+    uiStep("site-nav", "site.nav"),
+    uiStep("home-clock", "home.clock"),
+    uiStep("home-gift-codes", "home.giftCodes", "home.giftCodes"),
+  ],
+};
+```
+
+`uiStep("home-clock", "home.clock")` şu demektir: `data-tour="home-clock"` ile işaretlenmiş öğeyi aydınlat ve `tour.home.clock.title` ile `tour.home.clock.body` metinlerini ziyaretçinin dilinde göster. Tek bir hook, `useGuidedTour`, böyle her listeyi oynatır. Yeni bir sayfaya tur eklemek, katman (overlay) kodunu yeniden yazmak değil, bir liste yazmak ve öğelere işaretçi koymak demektir.
+
+Bu **data-driven** (veri güdümlü) tasarımdır: davranış tek bir yerde yaşar, değişen şeyler ise bir testin okuyabileceği düz veridir.
+
+## Bir dokunuşta ne olur
+
+```mermaid
+flowchart TB
+  Q["?'e dokunuş"] --> M["Hatırla: bu cihaz<br/>bu tur sürümünü gördü"]
+  M --> F["Her adım: işaretçili bir öğe<br/>sayfada çizili mi?"]
+  F -->|"bazıları"| O["O adımlarla aç"]
+  F -->|"hiçbiri"| E["Tek kart aç:<br/>şu an gezilecek bir şey yok"]
+  O --> P["Öğeyi görünüme kaydır,<br/>kalanı karart, her karede izle"]
+  P --> N["Next / Back / Esc / dışarı dokun"]
+```
+
+### Kendini dışarıda bırakan adımlar
+
+Aynı oda sayfası bir ralli liderine ve koordinatöre farklı görünür; kilitli bir sayfa yalnızca bir şifre kartı gösterir. Her durum için bir tur yerine tek bir tur ve bir filtre vardır:
+
+```ts
+// src/components/tour/GuidedTour.tsx (trimmed)
+const find = (target: string) =>
+  [...document.querySelectorAll<HTMLElement>(`[data-tour="${target}"]`)]
+    .find((element) => element.getClientRects().length > 0) ?? null;
+```
+
+Önemli kelime "çizili"dir. `getClientRects()`, var olan ama gizli olan bir öğe için boştur; örneğin telefondaki masaüstü menüsü. Başlıktaki menü ve telefonun alt çubuğu aynı işaretçiyi taşır ve tur bu ekranın hangisini gösteriyorsa onu aydınlatır. Hiç adım kalmazsa bunu tek bir kart söyler, çünkü hiçbir şey yapmayan bir "?" bozuk görünür.
+
+### Hiçbir şey kendi kendine açılmaz
+
+Bir oyuncu çoğu zaman bir ralliden saniyeler önce paylaşılan bir bağlantıyla gelir. Geri sayımın üstünde açılan bir tur en kötü karşılama olurdu. Bu yüzden tur yalnızca bir dokunuşla başlar. İlk kez gelen bir ziyaretçi için "?" dolgun mavidir ve yanında sessiz bir "New here?" [Yeni misin?] satırı durur; ta ki bu cihaz o turu açana ya da kapatana kadar. Bir sayfa, ekranda acil bir şey varken sessizlik de isteyebilir (satır yok, dolgun düğme yok).
+
+Görülenler `localStorage`'da `{ "home": 3 }` olarak tutulur: tur id'si ve sürümü. Koddaki bir turun `version` değerini artırmak satırı bir kez geri getirir; yeni adımlar böyle fark edilir.
+
+## Kelimeler sayfayla uyumlu kalır
+
+"Edit'e dokun" diyen bir adım, düğmenin adı değiştiği gün yanlış olur, hem de dokuz dilde. İki küçük düzenek bunu önler:
+
+- Etiketli bir öğe hakkındaki bir adım, başlık olarak **o etiketin anahtarını** alabilir (`uiStep`'in üçüncü argümanı). Başlık o zaman her zaman düğmenin kendi metnidir.
+- Bir adımın gövdesi `{{ui:sync.edit}}` içerebilir. Göstermeden önce `fillUiLabels` bunu, aynı dilde `sync.edit` için sözlükteki kayıtla değiştirir.
+
+Böylece Almanca tur "Tippe auf Bearbeiten" der, çünkü Almanca düğme "Bearbeiten" der, ve ikisi de birbirinden kayamaz.
+
+## Turları bütün tutan test
+
+Adımları sessizce dışarıda bırakmanın bir bedeli var: bir yeniden tasarımdan sonra bir tur küçülebilir ve kimse fark etmez. Bir mimari testi bu boşluğu kapatır. Her kaynak dosyayı okur, her işaretçiyi toplar ve bir adım artık hiçbir yerde olmayan bir işaretçiyi gösterdiğinde başarısız olur. Ayrıca oyuncuların gördüğü her adımın metninin elle yazılmış beş dilin hepsinde olduğunu kontrol eder. Diğer mimari testleri [kendi bölümlerinde](/kingdom-1241/tr/testing/architecture-tests/).
+
+## Hareket eden bir hedefi izlemek
+
+Kart ve vurgu React state'iyle değil, elle yerleştirilir. Her adımda bir kez sayfa, öğe site başlığı ile kartın arasına oturacak şekilde kaydırılır. Sonra bir `requestAnimationFrame` döngüsü öğeyi her karede ölçer ve öğe hareket ettiyse vurguyu taşır. Canlı bir oda yeniden render olur, yukarıdaki bir satır kaybolur, çevrilmiş bir sayfanın düzeni değişir: vurgu izler.
+
+Karartma tek bir CSS hilesidir: vurgu kutusunun kocaman bir yayılma gölgesi vardır (`0 0 0 200vmax`, %60 siyah), böylece kutu dışındaki her şey karanlıktır ve hiçbir oyuk hesaplanması gerekmez.
+
+<Aside type="note" title="Kart neden her adımda yeniden kurulur">
+Tarayıcılar bir sayfayı metnini kendi metinleriyle değiştirerek çevirebilir. React o zaman eski metni yerinde güncellerse, ziyaretçi çevrilmiş ilk adımı görmeye devam eder. Kartın içeriğinde `key={index}` vardır, böylece her adım çevirmenin yeni olarak gördüğü taze öğeler alır.
+</Aside>
+
+## Sesli okuma, cihazın yapabildiği yerde
+
+Hoparlör **Web Speech API**'yi (`speechSynthesis`) kullanır: tarayıcı metni cihazda kurulu seslerle okur. Ses dosyası yok, servis yok, maliyet yok ve telefonun konuştuğu her dilde çalışır.
+
+Ama hangi seslerin olduğu her cihazda farklıdır. Kullanmadan önce kontrol etmeye **feature detection** (özellik tespiti) denir ve burada üç düzeyi vardır:
+
+| Kontrol | Başarısız olursa |
+| --- | --- |
+| `speechSynthesis`, `window` içinde var mı? | Hoparlör düğmesi yok |
+| `pickVoice` sayfanın dili için bir ses buluyor mu? | Hoparlör düğmesi yok |
+| Konuşmak hata fırlatıyor mu? | Konuşma iptal edilir; tur sessizce sürer |
+
+`pickVoice` doğru dildeki her sese puan verir: önce cihazın varsayılan sesi, sonra etiketin birebir eşleşmesi (`zh-CN`'den önce `zh-TW`), sonra Apple'ın eğlencelik seslerinden birinden önce sıradan bir ses. Mac'te listedeki ilk Korece ses Eddy adında bir karakter sesidir; test Yuna'nın seçildiğini kontrol eder.
+
+Metni `speechParts` hazırlar: emojiler atılır (bir ses onları adlarıyla okurdu) ve gövde `Intl.Segmenter` ile cümlelere bölünür, çünkü bazı sesler uzun bir parçanın ortasında durur. Ziyaretçi hoparlöre dokunana kadar okuma kapalıdır; bu seçim her tur için hatırlanır.
+
+## Android çökmesi
+
+Sesli okuma bir zamanlar Android telefonlarda turları çökertti. Android Chrome seslerini alt çizgiyle `en_US` olarak etiketler. Standart biçim `en-US`'dir ve metni cümlelere bölen `Intl.Segmenter`, okuyamadığı bir etiket verildiğinde hata fırlatır. Bir React bileşeninin içinde yakalanmamış bir hata bütün sayfayı hata sayfasıyla değiştirir. Yani doğası gereği isteğe bağlı bir yardımcı, altındaki sayfayı çökertebiliyordu.
+
+Düzeltme katmanlar halinde geldi ve site sahibi bunu kalıcı bir kural yaptı: **her tarayıcı ya da gizli, asla hata sayfası değil.**
+
+1. Konuşma, sesin değil turun kendi dil etiketiyle çalışır.
+2. Etiket `Intl.Segmenter`'a ulaşmadan önce alt çizgiler tireye çevrilir ve cümle bölücü herhangi bir hatada "bütün metin tek parça" haline geri döner.
+3. Her konuşma çağrısı bir `try` içindedir.
+4. Bir **error boundary** (içindeki bileşenlerin fırlattığı hataları yakalayan bir bileşen) olan `TourBoundary`, açık turu sarar. Herhangi bir hatada hiçbir şey render etmez ve `close`'u çağırır.
+
+```ts
+// src/components/tour/GuidedTour.tsx (trimmed)
+class TourBoundary extends Component<{ onError: () => void; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch() { this.props.onError(); }
+  render() { return this.state.failed ? null : this.props.children; }
+}
+```
+
+Hatırlanacak olan dördüncü katmandır. İlk üçü bulunan hatayı düzeltir. Boundary ise bir sonrakinin zararını sınırlar.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="src/lib/tour/tour.ts" />: tipler, `uiStep`, `fillUiLabels`, görülen sürümler ve kaydırma ile kartın hangi tarafta duracağının hesabı. Saf.
+- <CodeLink path="src/lib/tour/voice.ts" />: `pickVoice` ve `speechParts`. Saf.
+- <CodeLink path="src/lib/tour/home.ts" />: tek kısa dosyada bütün bir tur.
+- <CodeLink path="src/lib/tour/tools.ts" />: Tools sayfasının turu, hesaplayıcı başına üç adım.
+- <CodeLink path="src/components/tour/GuidedTour.tsx" />: `useGuidedTour`, `TourBoundary`, katman.
+- <CodeLink path="src/components/tour/PageGuide.tsx" />: herkese açık sayfaların yerleştirdiği haliyle "?".
+- <CodeLink path="src/lib/admin/tours.ts" />: yönetim sayfalarının turları, sade İngilizceyle.
+- <CodeLink path="tests/architecture/tour-targets.test.ts" />: işaretçisi olmayan bir adımda başarısız olan test.
+- <CodeLink path="tests/lib/tour/" />: saf parçaların testleri, Android'in etiketleri dahil.
+
+<TryIt>
+1. `npx vitest run tests/lib/tour/ tests/architecture/tour-targets.test.ts --reporter=verbose` komutunu çalıştır.
+2. <CodeLink path="tests/lib/tour/voice.test.ts" /> içinde `"de_DE"` ve `"not a tag"` olan testi bul. Bu, test olarak saklanmış Android çökmesidir.
+3. Kodda `data-tour="home-clock"` ara. Sonra editöründe onu yeniden adlandır (kaydetme) ve kendine hangi testin başarısız olacağını ve mesajının ne diyeceğini sor.
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Kodu tekrarlamadan her sayfada çalışan bir tanıtım (onboarding) nasıl kurdun?">
+Turlar veridir. Bir tur bir id, bir sürüm ve bir adım listesidir; bir adım bir işaretçi adı ve iki çeviri anahtarıdır. Sayfalar öğelerine `data-tour` nitelikleri koyar ve tek bir hook her turu oynatır: öğesi şu anda çizili olmayan adımları süzer, sayfayı geçerli öğenin çevresinde karartır ve bir kart gösterir. Bir tur düz veri olduğu için, bir test her adımın kaynakta hâlâ bir işaretçisi ve her dilde bir metni olduğunu kontrol edebilir. Yeni bir sayfanın maliyeti bir liste ve birkaç nitelikten ibarettir.
+</QA>
+
+<QA q="Feature detection nedir ve projenden bir örnek verebilir misin?">
+Bir şeyi sunmadan önce tarayıcının onu yapıp yapamadığını kontrol etmektir; tarayıcının adından tahmin yürütmek yerine. Turlarım Web Speech API ile sesli okunabilir. Hoparlör düğmesi yalnızca `speechSynthesis` varsa ve cihazda sayfanın dili için bir ses varsa render olur; Korece sesi olmayan bir telefonda Korece sayfanın hoparlörü yoktur. Üstelik tespit tek başına yetmez: çağrı yine de başarısız olabilir, bu yüzden bir try/catch içine sarılır ve özellik sayfayı bozmak yerine susar.
+</QA>
+
+<QA q="Bana production'daki bir hatayı ve sonrasında neyi değiştirdiğini anlat.">
+Sesli okuma özelliği Android'de sayfaları çökertti. Android Chrome ses dillerini alt çizgiyle `en_US` olarak bildirir ve `Intl.Segmenter` bunda hata fırlatır. Hata bir React bileşeninin içinde yakalanmamıştı, bu yüzden bütün sayfa hata ekranına döndü. Nedeni etiketleri normalize edip sayfanın kendi etiketini kullanarak düzelttim, ama ders etki alanıyla (blast radius) ilgiliydi: isteğe bağlı bir yardımcı sayfayı çökertebilmemeli. Bu yüzden tur artık her hatada onu kapatan kendi error boundary'sinin içinde duruyor ve projede, düz HTML'in ötesindeki her şeyin tespit edildiği, korunduğu ve hem Chromium'da hem WebKit'te test edildiği bir kural var.
+</QA>
+
+<QA q="Error boundary nedir?">
+Çocuklarını render ederken fırlatılan hataları yakalayan ve onların yerine başka bir şey gösteren bir React bileşenidir. Biri olmadan bir hata, bütün ağacı en yakın boundary'ye kadar kaldırır (unmount); bu da Next.js'te route'un hata sayfasıdır. Hâlâ `getDerivedStateFromError` ile bir class olarak yazılır. Tur katmanının çevresinde küçük bir tane kullanıyorum: yedeği (fallback) hiçbir şeydir ve ebeveyne turu kapatmasını söyler, böylece alttaki sayfaya dokunulmaz.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="Using the Web Speech API" description="MDN. “Speech synthesis” yarısını oku: sesler, utterance'lar ve voiceschanged olayı." href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Speech_API/Using_the_Web_Speech_API" />
+<LinkCard title="Catching rendering errors with an error boundary" description="React belgeleri, Component referansında: TourBoundary'nin kullandığı iki metot." href="https://react.dev/reference/react/Component#catching-rendering-errors-with-an-error-boundary" />

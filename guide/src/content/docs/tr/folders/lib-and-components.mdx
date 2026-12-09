@@ -1,0 +1,161 @@
+---
+title: lib, components ve seed
+description: src içinde mantığın, görünen parçaların ve başlangıç içeriğinin nerede yaşadığı, klasörlerin özelliğe göre nasıl adlandırıldığı ve testlerin onları dosya dosya nasıl yansıttığı.
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: 9fc241055d46 */}
+
+<OneMinute>
+`app/`'in yanında `src/` klasöründe üç klasör daha vardır: `lib/` mantığı tutar (düz TypeScript, işaretleme yok), `components/` React bileşenlerini (görünen parçaları) tutar ve `content/seed/`, sitenin veritabanı olmadan da çalışabildiği başlangıç içeriğini tutar. `lib/` ve `components/` ikisi de özelliğe göre düzenlenmiştir, bu yüzden Rally Sync ile ilgili her şey aynı adı taşıyan iki klasördedir. `app/` içindeki bir sayfa incedir: veriyi `lib/` üzerinden yükler ve `components/`'e verir. `tests/` içindeki birim testleri aynı ağacı tekrarlar, böylece herhangi bir dosyanın testi aramadan bulunur.
+</OneMinute>
+
+## Kim kimi import ediyor
+
+```mermaid
+flowchart TB
+  A["src/app/<br/>sayfa ve route: ince"] --> C["src/components/<br/>çizilen şey"]
+  A --> L["src/lib/<br/>karar verilen ve saklanan"]
+  C --> L
+  L --> S["src/content/seed/<br/>başlangıç içeriği, arayüz metni"]
+  T["tests/<br/>src/ ile aynı ağaç"] -.->|"kontrol"| L
+  T -.->|"kontrol"| S
+```
+
+Oklar tek yönü gösterir. Tek bir istisna dışında (editörün önizleme action'ı, HTML'i gösterim için temizleyen yardımcıyı ödünç alır), `lib/` bileşen import etmez; böylece mantığı tarayıcı olmadan test edilebilir ve bir betik tarafından yeniden kullanılabilir.
+
+## `src/lib`: özelliğe göre
+
+Her klasör bir özellik ya da bir konudur. Tablo onları gruplar; rehberin sonraki kısımları her birini açar.
+
+| Grup | Klasörler | Ne tutarlar |
+| --- | --- | --- |
+| **Okuma ve önbellekleme** | `data/`, `supabase/`, `config/` | Etiketleri ve tipleriyle önbelleğe alınan içerik loader'ları; iki veritabanı client'ı; site sahibinin ayarları. |
+| **Diller** | `i18n/`, `translate/` | Dil listesi, `pick`, sözlük; çeviri pipeline'ı ve provider'ları. |
+| **Giriş ve yönetim** | `auth/`, `admin/` | Oturumlar, roller ve site sahibi; yönetim loader'ları, Server Action'lar, form ayrıştırıcıları, denetim kaydı ve gezinme. |
+| **İçerik** | `content/`, `events/`, `transfers/`, `alliances/`, `gift-codes/` | Editörler için görseller ve Markdown; bir etkinliğin bir sonraki ne zaman olduğu; transfer koşulları; dış servislerden iki senkronizasyon. |
+| **Savaş sayfaları** | `kvk/`, `retro/`, `joiners/`, `ministry/` | Şifre kilitleri, dizilişler ve hazırlık takvimi; savaş geri bildirimi; katılımcı anketi; bakanlık kayıtları ve atamaları. |
+| **Araçlar** | `rally-sync/`, `tools/` | Rally Sync; hesaplayıcılar. |
+| **Yardım** | `tour/` | Rehberli turların ortak parçaları. Her özellik kendi adımlarını kendisi tutar. |
+| **Bakım** | `backup/`, `usage/`, `vercel/` | Bir yedeğin içinde ne olduğu; site sahibinin Usage sayfasının kuralları; hangi eski deployment'ların silineceği. |
+
+Birkaç tek dosya doğrudan `lib/` içinde durur, çünkü her özellik onları kullanır:
+
+| Dosya | Ne olduğu |
+| --- | --- |
+| `log.ts` | Logger ve istek id'si. |
+| `html.ts` | Markdown'dan HTML'e dönüşüm ve temizleyici. Yalnızca sunucu. |
+| `time.ts` | Süre ve tarih yardımcıları. |
+| `theme.ts`, `text-scale.ts`, `view-transition.ts` | Ziyaretçinin görüntü tercihleri ve sayfa geçiş efekti. |
+| `api-auth.ts`, `alerts.ts` | API route'ları için ortak gizli anahtar kontrolü; Discord uyarısı. |
+| `fetch-json.ts` | Başka bir sitenin JSON cevabını bir megabaytlık boyut sınırıyla okur. |
+| `random-code.ts` | Şifre alanlarının "Suggest" [Öner] düğmesi için altı rastgele rakam. |
+
+### Dosya adları türünü söyler
+
+Bir özellik klasörünün içinde aynı adlar tekrar eder. Onları bir kez öğrendiğinde bir şeyin nerede olduğunu tahmin edebilirsin:
+
+| Ad | Dosya türü |
+| --- | --- |
+| `actions.ts`, `…-actions.ts` | Server Action'lar: bir formun çağırdığı şey. `"use server"` ile başlar. |
+| `…-data.ts` | Yönetim sayfaları için önbelleğe alınmayan loader'lar. |
+| `forms.ts`, `form.ts`, `…-forms.ts` | Gönderilen bir formu kontrol edilmiş bir değere çeviren saf ayrıştırıcılar. |
+| `store.ts`, `memory-store.ts` | Bir özelliğin satırlarını tuttuğu yer: veritabanı ya da yerel inceleme için sunucunun belleği. |
+| `sync.ts`'in yanında `sync-plan.ts` | Çeken ve yazan kodun yanında saf karar. |
+| `tours.ts` | O özelliğin rehberli turunun adımları. |
+| `prune.ts` | Neyin ne zaman silinebileceği. |
+
+Bu çiftlerin neden var olduğunu sonraki bölüm, [Kalıplar](/kingdom-1241/tr/folders/patterns/), açıklar.
+
+## `src/components`: o da özelliğe göre
+
+| Klasör | Tuttukları |
+| --- | --- |
+| `layout/` | Header, footer, gezinme, dil değiştirici, tema ve yazı boyutu kontrolleri. |
+| `ui/`, `time/`, `content/` | Küçük ortak parçalar: bölüm başlıkları, kod öneren girdi alanı, `useNow` saati, temizlenmiş HTML'i gösteren iki bileşen. |
+| `home/`, `events/`, `rules/`, `guides/` | Herkese açık içerik sayfalarının parçaları. |
+| `kvk/`, `ministry/`, `retro/` | Savaş sayfaları: kapılar, panolar, geri sayımlar, kayıt formu, geri bildirim formu. |
+| `rally-sync/`, `tools/` | Oda ve panelleri; hesaplayıcılar. |
+| `tour/` | Rehberli turun "?" düğmesi ve katmanı. |
+| `admin/` | Her yönetim formu ve tablosu, Markdown editörü, yönetim gezinmesi. |
+
+Bilmeye değer üç adlandırma alışkanlığı:
+
+- **`SomethingGate.tsx`**, ziyaretçinin cookie'sine bakarak neyin gösterileceğine karar veren bir Server Component'tir: kilit açma kartı ya da gerçek içerik. `KvkGate`, `LeaderGate`, `ChecklistGate`, `PrepGate`, `MinistryGate`, `RetroGate` ve `RoomGate` hep böyle çalışır ve her biri bir `Suspense` sınırının içinde render edilir.
+- **`useSomething.ts`** bir hook'tur: işaretlemesi olmayan, yeniden kullanılabilir tarayıcı tarafı davranış; örneğin `useNow` ya da `useSubmitInTransition`.
+- **Bileşenlerin arasındaki küçük harfli bir `.ts` dosyası**, yalnızca o bileşenlerin ihtiyaç duyduğu veriyi ya da saf yardımcıları tutar; örneğin `nav-items.ts` (menünün girdileri) ve `prep-labels.ts` (hangi ikonun hangi eşyaya ait olduğu).
+
+<Aside type="note" title="Server mı, client mı?">
+Klasör bunu söylemez. Bir dosya yalnızca ilk satırı `"use client"` olduğunda bir Client Component'tir; `components/` içindeki geri kalan her şey sunucuda render edilir. Bir dosya aç ve birinci satıra bak.
+</Aside>
+
+## `src/content/seed`: veritabanısız site
+
+| Dosya | İçerik |
+| --- | --- |
+| `ui-strings.ts` | Her arayüz metni, elle yazılmış dilleriyle birlikte tipli anahtarlar olarak. Projedeki açık ara en büyük dosya. |
+| `ui-reviewed.ts` | Makine çevirisi arayüz metinlerine düzeltmeler; her biri karşısında incelendiği İngilizce metne bağlı. |
+| `languages.ts`, `settings.ts` | Dil listesi ve krallığın adı ile sloganı. |
+| `announcements.ts`, `events.ts`, `rules.ts`, `guides.ts`, `alliances.ts`, `gift-codes.ts` | Her içerik tablosu için başlangıç satırları. Konseyin yerini doldurduğu yer tutucular. |
+| `heroes.ts`, `kvk.ts` | Kahraman kataloğu; yer tutucu bir savaş planı. |
+| `index.ts` | Hepsini loader'ların döndürdüğü biçimlere dönüştürür. |
+
+Seed'in iki işi vardır. Bir seed çalıştırmasının boş bir veritabanına kopyaladığı şeydir. Ve yedek plandır (fallback): Supabase yapılandırılmamışsa ya da bir okuma başarısız olursa içerik loader'ları seed'i döndürür, böylece sayfa yine de render edilir. Yeni bir clone'un hiç anahtar olmadan `npm install` sonrasında çalışmasının nedeni budur.
+
+## `tests/`: yine aynı ağaç
+
+Bir birim testi, kontrol ettiği dosyayla aynı yolda `tests/` içinde yaşar, asla kaynağın yanında değil:
+
+| Kaynak | Testi |
+| --- | --- |
+| `src/lib/kvk/access.ts` | `tests/lib/kvk/access.test.ts` |
+| `src/lib/gift-codes/sync-plan.ts` | `tests/lib/gift-codes/sync-plan.test.ts` |
+| `src/components/layout/nav-items.ts` | `tests/components/layout/nav-items.test.ts` |
+| `src/proxy.ts` | `tests/proxy.test.ts` |
+
+Vitest onları tarayıcısız, düz Node'da çalıştırır. Bu yüzden `tests/components/` altındaki testler bir bileşenin ne çizdiğini değil, oradaki yardımcı `.ts` dosyalarını kontrol eder; sayfaların nasıl göründüğü ve davrandığı, `e2e/` içindeki tarayıcı testlerinin işidir.
+
+Bir klasör hiçbir kaynak klasörünü yansıtmaz: `tests/architecture/`. Onun testleri kodun bütünü hakkındaki kuralları kontrol eder, örneğin "hiçbir Client Component yalnızca sunucuya ait koda ulaşamaz". Onları [Mimari testleri](/kingdom-1241/tr/testing/architecture-tests/) bölümü anlatır.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="src/lib/" />: özellik klasörleri.
+- <CodeLink path="src/lib/gift-codes/" />: baştan sona okunacak küçük bir özellik: ayrıştırıcı, plan, senkronizasyon, form, görünüm.
+- <CodeLink path="src/lib/rally-sync/" />: yukarıdaki tablodaki dosya türlerinin çoğunu içeren büyük bir özellik.
+- <CodeLink path="src/components/" />: özelliğe göre bileşenler.
+- <CodeLink path="src/components/kvk/KvkGate.tsx" />: bir kapı.
+- <CodeLink path="src/content/seed/index.ts" />: seed'in nasıl bir araya getirildiği.
+- <CodeLink path="tests/lib/" />: `src/lib/`'in aynası.
+- <CodeLink path="vitest.config.mts" />: hangi dosyaların test olduğu ve onlar için `@/` takma adı.
+
+<TryIt>
+1. <CodeLink path="src/lib/gift-codes/" /> içinden herhangi bir dosya seç ve aramadan, yolunu kullanarak testini aç. Sonra `npx vitest run tests/lib/gift-codes/sync-plan.test.ts --reporter=verbose` komutunu çalıştır ve test adlarını oku: özelliği sade cümlelerle anlatırlar.
+2. <CodeLink path="src/components/rally-sync/" /> içinde üç dosya aç ve her birinin birinci satırına bak. Hangileri Client Component?
+3. <CodeLink path="src/lib/ministry/" /> klasörünü listele ve "dosya adları" tablosuna göre her dosyanın türünü söyle.
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Kaynak kod nasıl düzenlenmiş?">
+"Özelliğe göre, iki paralel ağaçta. `lib` işaretlemesi olmayan mantıktır, `components` işaretlemedir; her birinde aynı adı taşıyan, özellik başına bir klasör var. Böylece Rally Sync'in kuralları `lib/rally-sync`'te, ekranları `components/rally-sync`'te. `app` içindeki sayfalar incedir ve yalnızca ikisini birbirine bağlar. Bir özelliğin içinde dosya adları tekrar eder: action'lar, veri loader'ları, form ayrıştırıcıları, bir store. Bağımlılıklar tek yönü gösterir, sayfalardan bileşenlere, oradan lib'e; böylece mantık hiçbir şey render etmeden birim testine tabi tutulabilir."
+</QA>
+
+<QA q="Testlerin neden kaynak dosyaların yanında değil de ayrı bir klasörde?">
+Seçtiğim ve sıkı tuttuğum bir kural: testler kaynak ağacını yansıtır, yani `src/lib/kvk/access.ts` dosyasını `tests/lib/kvk/access.test.ts` test eder. Kaynak klasörleri test dosyalarından arınmış kalır, test çalıştırıcısının tek bir include deseni olur ve barındırıcım `tests/` altındaki bir değişikliğin build edilen siteyi etkileyemeyeceğini anlayabilir, bu yüzden build'i atlar. İki düzen de çalışır; tutarlı olmak daha önemlidir.
+</QA>
+
+<QA q="Veritabanına ulaşılamazsa siten ne olur?">
+Herkese açık içerik loader'ları hatayı yakalar, bir uyarı log'lar ve paketlenmiş seed içeriğini döndürür, böylece sayfa hata yerine render edilir. Önbellekteki sayfalar zaten sunulmaya devam eder. Kilitli savaş sayfaları tasarım gereği istisnadır: 'plan yok' gösterirler ve asla yer tutucu içerik göstermezler, çünkü yer tutucu bir plan gerçekmiş gibi görünmemelidir.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="Project structure" description="Next.js dokümantasyonu. “Organizing your project” kısmını oku: framework'ün app dışındaki klasörler hakkında bir fikri yok, yani seçim senin." href="https://nextjs.org/docs/app/getting-started/project-structure" />
+<LinkCard title="Vitest: getting started" description="Test çalıştırıcısının rehberi: test dosyaları nasıl bulunur ve çalıştırılır." href="https://vitest.dev/guide/" />

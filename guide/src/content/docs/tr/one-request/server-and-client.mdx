@@ -1,0 +1,155 @@
+---
+title: Server Component'ler ve client adaları
+description: Veri veritabanından sayfaya nasıl gelir, tarayıcıda hangi parçalar etkileşimli olur ve bir saat neden asla server'da çizilmemelidir.
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: 89abc4309ff2 */}
+
+<OneMinute>
+Bir sayfa bir Server Component'tir: server'da çalışan, verisi için loader'ları çağıran ve HTML döndüren bir fonksiyon. Tarayıcıda tepki vermesi gereken parçalar (bir geri sayım, menüde vurgulanan öğe, bir form) Client Component'lerdir; o HTML'in içindeki küçük "adalar". Server her adaya prop'larını verir: yalnızca ziyaretçinin dilindeki veriyi ve ihtiyaç duyduğu arayüz metni dilimini. Tarayıcıda React, server'ın HTML'ine bağlanır (hydration) ve bu yalnızca iki taraf ilk olarak tam olarak aynı şeyi çizerse çalışır. Bu yüzden server'ın bilemeyeceği her şey, örneğin ziyaretçinin saati, saat dilimi ya da o anki adresi, tarayıcı işi devralana kadar boş bırakılır.
+</OneMinute>
+
+## Verinin yolu
+
+```mermaid
+flowchart TB
+  DB[("Veritabanı")] --> LO["Loader · getEvents<br/>önbellekli, yoksa seed içeriği"]
+  LO --> SC["Server Component · EventsPage<br/>ziyaretçinin dilini seçer"]
+  DI["getDictionary · sayfanın<br/>arayüz metni dilimi"] --> SC
+  SC -->|"HTML + veri olarak props"| BR["Tarayıcı"]
+  BR --> HY["Hydration · React<br/>HTML'e bağlanır"]
+  HY --> IS["Client island · EventList<br/>geri sayımlar işler"]
+```
+
+Etkinlikler sayfası, bütün kalıbı bir düzine satırda gösterir:
+
+```tsx
+export default async function EventsPage() {
+  const locale = await rootLocale();
+  const [dict, events] = await Promise.all([getDictionary(locale, PAGE_STRINGS), getEvents()]);
+
+  return (
+    <div>
+      <PageHeader icon="📅" title={dict["events.title"]} subtitle={dict["events.subtitle"]} />
+      <EventList events={events.map((event) => eventView(event, locale))} dict={dict} locale={locale} />
+    </div>
+  );
+}
+```
+
+## Loader'lar
+
+Bir **loader**, `src/lib/data/index.ts` içinde tek bir içerik türünü okuyan bir fonksiyondur: `getEvents`, `getRuleTopics`, `getGuides`. Herkese açık içeriğin loader'ları üç özelliği paylaşır:
+
+- **Önbelleklidir.** `"use cache"` ile başlar, bu yüzden sonucu statik kabuğun bir parçasıdır ([Ne önbelleğe alınır](/kingdom-1241/tr/caching/what-is-cached/)).
+- **Yalnızca yayımlanmış satırlar.** Publishable key ile okur ve o anahtarın neyi görebileceğine veritabanının kendi kuralları karar verir.
+- **Asla hata fırlatmaz.** Veritabanı yapılandırılmamışsa ya da okuma başarısız olursa bir uyarı log'lar ve kodla birlikte gelen başlangıç içeriğini döndürür. Ziyaretçi bir hata değil, bir sayfa görür.
+
+Kilitli savaş sayfalarının loader'ları aynı dosyada yaşar ve bilinçli olarak farklıdır: gizli anahtarla okurlar ve herhangi bir sorunda `null` döndürürler, asla yer tutucu içerik döndürmezler ([Kilitli sayfalar](/kingdom-1241/tr/data-and-security/locked-pages/)).
+
+## Server Component'ler
+
+Bir Server Component `async` olabilir, loader çağırabilir ve kodu asla tarayıcıya ulaşmaz. Yukarıdaki `EventsPage` bunlardan biridir; `PageHeader`, sitenin header'ı ve footer'ı da öyle. Ziyaretçiye HTML dışında hiçbir şeye mal olmazlar.
+
+Yapamadıkları şey, tarayıcıya ihtiyaç duyan her şeydir: state, tıklama handler'ları, zamanlayıcılar, local storage. Bunun için bir dosya `"use client"` ile başlar.
+
+## Client adaları ve sınırı geçenler
+
+`EventList` bir Client Component'tir, çünkü geri sayımları işler. Kodu tarayıcıya gönderilir; prop'ları da sayfaya veri olarak yazılarak gönderilir. İki alışkanlık bunu küçük tutar:
+
+**Yalnızca ziyaretçinin dili.** Bir etkinliğin adı her dili içeren bir JSON olarak saklanır: `{ en, de, ko, … }`. `eventView(event, locale)`, bu değeri prop olmadan önce tek bir metinle değiştirir. Bir dili göstermek için on dil göndermek, bir telefonda israf olurdu.
+
+**Yalnızca sayfanın kullandığı metinler.** `getDictionary(locale, PAGE_STRINGS)`, sözlüğün tamamını değil, anahtarı sayfanın öneklerinden biriyle başlayan arayüz metinlerini döndürür (burada `"common"`, `"events"`, `"time"`). Bir test her sayfanın import'larını dolaşır ve bir bileşen sayfasının dilimi dışındaki bir anahtara ulaşabiliyorsa başarısız olur. [Arayüz metinleri](/kingdom-1241/tr/languages/interface-strings/) bunu anlatır.
+
+Prop'lar düz veri olmalıdır (metinler, sayılar, diziler, nesneler), çünkü metin olarak taşınırlar. Bir fonksiyon prop olamaz; tek bir istisnayla: bir Server Action. Sonraki bölüm onu anlatır.
+
+<Aside type="caution" title="79 KB'a mal olan import">
+Bir Client Component'in import'ları onunla birlikte tarayıcıya gider. Kurallar sayfası bir zamanlar HTML temizleyicisini (sanitiser) bir client dosyasından import etmiş ve onu bir Markdown ayrıştırıcısıyla birlikte her ziyaretçiye göndermişti: sıkıştırılmış haliyle yaklaşık 79 KB. Artık `tests/architecture/client-boundary.test.ts`, her `"use client"` dosyasının import'larını takip eder ve yalnızca server'a ait bir modül (temizleyici, veritabanı client'ları, loader'lar) erişilebilir hale gelirse başarısız olur.
+</Aside>
+
+## Hydration ve iki tarafın neden aynı fikirde olması gerektiği
+
+Server HTML gönderir, bu yüzden sayfa herhangi bir JavaScript çalışmadan okunabilir. Sonra React tarayıcıda çalışır, aynı bileşenleri bellekte çizer ve event handler'larını var olan HTML'e bağlar. Buna **hydration** denir.
+
+Hydration, tarayıcının ilk çiziminin server'ın HTML'iyle birebir aynı olmasını bekler. Farklı olurlarsa React bir hydration hatası bildirir. Production'da mesaj yalnızca bir sayıdır, #418; bu da izini sürmeyi zorlaştırır.
+
+Bunu bozmanın klasik yolu zamandır. Server UTC'de render eder; ziyaretçi Seul'de olabilir. Server bir saniye önce render etmiştir, ya da sayfa önbellekten geldiyse dün. Server'da çizilen her saat, geri sayım ya da "bugün" tarayıcıda yanlış olacaktır.
+
+## useNow: tarayıcı bilene kadar hiçbir şey
+
+Zamana bağlı her bileşen zamanı tek bir hook üzerinden okur:
+
+```ts
+export function useNow(intervalMs = 1000): Date | null {
+  // subscribe: a timer; getSnapshot: the current time, rounded to the interval
+  const getServerSnapshot = () => null;
+  const ms = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+  return ms === null ? null : new Date(ms);
+}
+```
+
+`useSyncExternalStore`, React'in dışında yaşayan bir değeri okumak için React'in hook'udur. Server'da *ve hydration sırasında* kullanılan ikinci bir okuyucu alır. Burada o okuyucu `null` döndürür. Böylece hem server hem de tarayıcının ilk çizimi `null` görür ve aynı şeyi çizer: `EventList` gri iskelet kartları gösterir, server saati `--:--:--` gösterir. Hydration'dan hemen sonra gerçek zaman gelir ve geri sayımlar görünür.
+
+Aynı fikirden iki kural daha çıkar:
+
+- **Server HTML'indeki bir tarih `timeZone: "UTC"` ile biçimlendirilir.** Bir rehberin "güncellendi" tarihi server'da çizilir. Sabit bir saat dilimi olmasa, server ayın 3'ünü, bir tarayıcı da 4'ünü yazabilirdi.
+- **Yerel saatler ancak `useNow()` bir değer döndürdükten sonra görünür**, yani kod tarayıcıda çalıştığını bildiğinde.
+
+## Suspense yapraklarında URL hook'ları
+
+O anki adres de kabuğun bilemeyeceği bir şeydir: önceden render edilmiş tek bir header her sayfaya hizmet eder. Yine de menü o anki bölümü vurgulamak zorundadır.
+
+Çözüm, bilinmeyen parçayı olabildiğince küçültmektir. Bağlantılar server'da çizilir. Yalnızca vurgu, `usePathname()` okuyan minicik bir Client Component'tir; fallback'i olarak aynı bağlantının vurgulanmamış haliyle `<Suspense>` içine sarılmıştır:
+
+```tsx
+<Suspense fallback={<NavLinkView {...props} active={false} />}>
+  <ActiveNavLink {...props} />
+</Suspense>
+```
+
+Kabuk düz bağlantıyı içerir; vurgu hydration ile gelir ve hiçbir şey yerinden oynamaz. Aynısı `useParams`, `useSearchParams` ve `useSelectedLayoutSegment` için de geçerlidir. Bir event handler yalnızca tarayıcıda çalışır, bu yüzden dil seçicinin yaptığı gibi `window.location` değerini doğrudan okuyabilir.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="src/lib/data/index.ts" />: herkese açık bütün loader'lar; örnek olarak `getLanguages` fonksiyonunu oku.
+- <CodeLink path="src/app/[locale]/events/page.tsx" />: bu bölümdeki sayfa.
+- <CodeLink path="src/lib/events/view.ts" />: `eventView`, bir etkinliğin tek dilli hali.
+- <CodeLink path="src/components/events/EventList.tsx" />: ada; `now` değeri `null` iken gösterdiği iskeletiyle.
+- <CodeLink path="src/components/time/useNow.ts" />: hook, yaklaşık yirmi satır.
+- <CodeLink path="src/components/layout/NavLinks.tsx" /> ve <CodeLink path="src/components/layout/NavLink.tsx" />: Suspense yaprağı ve fallback'i.
+- <CodeLink path="src/lib/i18n/dictionary.ts" />: `pickDictionary` ve `coversKey`, dilimleme kuralları.
+- <CodeLink path="tests/architecture/client-boundary.test.ts" />: yalnızca server'a ait modüllerin listesi.
+
+<TryIt>
+1. <CodeLink path="src/components/time/ServerClock.tsx" /> dosyasını aç ve `now` değeri `null` iken neyin çizildiğini bul. O yer tutucu, Home'un önbellekteki HTML'inde durur.
+2. `npx vitest run tests/architecture/client-boundary.test.ts --reporter=verbose` komutunu çalıştır. Sonra dosyanın en üstündeki `SERVER_ONLY` listesini oku: gizli anahtarı kullanan client hangi girişte?
+3. `tour.*` gibi bir önekin neyi kapsayıp neyi dışarıda bıraktığını görmek için `npx vitest run tests/lib/i18n/dictionary.test.ts --reporter=verbose` komutunu çalıştır.
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Server Component ile Client Component arasındaki fark nedir?">
+"Bir Server Component yalnızca server'da çalışır. async olabilir, veritabanını okuyabilir, gizli anahtarları kullanabilir; HTML gönderir ama JavaScript göndermez. Bir Client Component 'use client' ile işaretlenir; o da server'da HTML'e render edilir ama kodu tarayıcıya gider ve orada hydrate olur, bu yüzden state tutabilir ve olayları işleyebilir. Benim projemde sayfalar ve loader'lar server tarafındadır; yalnızca etkileşimli parçalar, geri sayımlar ve formlar gibi, client adalarıdır. Bu da telefonlar için JavaScript'i küçük tutar."
+</QA>
+
+<QA q="Hydration uyuşmazlığı nedir ve ondan nasıl kaçınırsın?">
+Hydration, React'in server'da render edilmiş HTML'e bağlanmasıdır ve ilk client render'ının aynı çıktıyı üretmesini gerektirir. Server ile tarayıcı arasında farklı olan her şey bunu bozar: o anki zaman, saat dilimi, local storage. Zamana bağlı her bileşeni, server snapshot'ı null olan, useSyncExternalStore üzerine kurulu tek bir hook'tan geçiriyorum; böylece server ve ilk client render'ı ikisi de bir yer tutucu çizer. Server HTML'inin parçası olan tarihler her zaman UTC'de biçimlendirilir.
+</QA>
+
+<QA q="Tarayıcıya gönderilen veriyi nasıl küçük tutuyorsun?">
+Üç yolla. Server, içeriği bir Client Component'e geçirmeden önce ziyaretçinin dilini seçer; böylece on değil, tek bir metin gider. Her sayfa arayüz metinlerinden yalnızca kendi dilimini alır, anahtar önekine göre; bir bileşen dilimin dışındaki bir anahtara ihtiyaç duyarsa bir test başarısız olur. Bir de bir mimari testi her client dosyasının import'larını dolaşır, böylece yalnızca server'a ait bir kütüphane bundle'a sızamaz; bu test, bir kere yaklaşık 79 KB ile sızdığı için var.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="Server and Client Components" description="Next.js belgeleri: hangisi ne zaman kullanılır ve prop'lar sınırı nasıl geçer." href="https://nextjs.org/docs/app/getting-started/server-and-client-components" />
+<LinkCard title="useSyncExternalStore" description="React belgeleri: getServerSnapshot ile ilgili kısmı oku." href="https://react.dev/reference/react/useSyncExternalStore" />
+<LinkCard title="hydrateRoot" description="React belgeleri, hydration hatalarıyla ilgili kısım: neyin eşleşmesi gerektiği ve neden." href="https://react.dev/reference/react-dom/client/hydrateRoot" />

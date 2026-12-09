@@ -1,0 +1,154 @@
+---
+title: Savaş planı
+description: Tek bir savaş için üç kilitli sayfa, kelimeleri tarafa göre değişen formasyonlar, "yarın" demeyi kendi kendine bilen bir giriş metni ve yalnızca tarayıcıda yaşayan bir kontrol listesi.
+sidebar:
+  order: 6
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: 9039a4a238ba */}
+
+<OneMinute>
+Bir savaşın üç kilitli sayfası vardır: her oyuncunun okuduğu plan (`/kvk`), ralli liderlerinin planı (`/kvk/leaders`) ve komutanın kontrol listesi (`/kvk/checklist`). Her birinin kendi şifresi ve kendi cookie'si vardır; birini bilmek başka birini asla açmaz. Üçü de aynı tarifi izler: statik bir başlık, ardından cookie'yi istek anında okuyan ve ya şifre formunu ya da şifresi çıkarılmış sayfayı gösteren bir "kapı" (gate). Bu sayfalardaki her saat önce sunucu tarafından UTC olarak çizilir ve ziyaretçinin saat dilimine ancak hydration'dan sonra geçer. Komutanın işaretleri hiçbir yere gönderilmez: tarayıcının yerel depolamasında (local storage) kalır.
+</OneMinute>
+
+## Üç alan, tek tarif
+
+```mermaid
+flowchart TB
+  R["/kvk, /kvk/leaders<br/>veya /kvk/checklist isteği"] --> S["Statik kabuk: başlık ve '?' rehberi<br/>hemen gönderilir"]
+  S --> G["Suspense içinde kapı:<br/>aktif plan ve alanın cookie'si okunur"]
+  G -->|"aktif plan yok<br/>ya da yayınlı brifing yok"| N["'Henüz plan yok' kartı"]
+  G -->|"cookie yok ya da yanlış"| U["Şifre formu"]
+  G -->|"cookie geçerli"| P["Şifreyi çıkar,<br/>sayfayı çiz"]
+```
+
+Kod bu üç sayfaya **alan** (area) der: `plan`, `leaders` ve `checklist`. Her alanın kendine ait bir cookie adı, token'ını üretme yolu ve throttle kapsamı vardır. Cookie'nin nasıl üretildiği (planın ve şifresinin bir HMAC'i), yanlış tahminlerin nasıl yavaşlatıldığı ve konseyin ne zaman uyarıldığı [Kilitli sayfalar](/kingdom-1241/tr/data-and-security/locked-pages/) bölümünün konusudur. Konseyin bu sayfaları nasıl doldurduğu [Savaş planı editörü](/kingdom-1241/tr/admin/the-battle-plan-editor/) bölümünde. Bu bölüm oyuncunun ne gördüğünü anlatır.
+
+| Alan | Sayfa | Kimin için | Ne zaman görünür |
+| --- | --- | --- | --- |
+| `plan` | `/kvk` | Her oyuncu | Bir plan aktif ve yayınlanmışsa |
+| `leaders` | `/kvk/leaders` | Ralli ve garnizon liderleri | Aktif planın yayınlanmış bir lider brifingi varsa |
+| `checklist` | `/kvk/checklist` | Savaş komutanı ve koordinatörler | Aktif planın yayınlanmış bir kontrol listesi brifingi varsa |
+
+Kapı bir Server Component'tir (`KvkGate`, `LeaderGate`, `ChecklistGate`). Yalnızca istek anında var olan `cookies()` fonksiyonunu çağırır, bu yüzden sayfa onu `<Suspense>` içine sarar: başlık önceden render edilip önbelleğe (cache) alınır, kapı bir an sonra akarak gelir. Kapı, planı herhangi bir bileşene vermeden önce şifreyi çıkarır:
+
+```tsx
+const { password: _password, ...safePlan } = plan;
+```
+
+Bir Server Component'in Client Component'e verdiği her şey serileştirilir ve tarayıcıya gönderilir. O nesnede bırakılan bir şifre, sayfanın kaynağında okunabilirdi. Her kapı kendi sayfasının şifresini aynı şekilde çıkarır.
+
+<Aside type="caution" title="Null, asla örnek plan değil">
+Veritabanı okunamadığında loader'lar `null` döndürür ve sayfa plan olmadığını söyler. Seed'in yer tutucu planına asla geri dönmezler: savaş günü uydurma bir plan, hiç plan olmamasından kötüdür.
+</Aside>
+
+## Plan neler gösterir
+
+Kilidi açılmış sayfa bir Server Component'tir (`BattlePlan`). JavaScript'e yalnızca birkaç küçük parça ihtiyaç duyar: geri sayım, formasyon panosu, kilit düğmesi ve token içeren bir giriş metni (aşağıda).
+
+- **Başlık** (`BattleHeader`, üç alanın ortak başlığı): kale savaşı mı KvK mı, başlık, rakip, geri sayım ve giriş metni.
+- **Talimatlar**: konseyin numaralı satırları.
+- **Koordinatörler**: iki savaş ittifakına, [KvK] ve [TMP]'ye göre gruplanmış.
+- **Formasyonlar**: portreli üç kahraman yuvası (boş bir yuva "herhangi bir kahraman" demektir) ve piyade, süvari ve okçu asker oranı. `isValidRatio`, toplamı tam olarak 100 eden tam sayılarda ısrar eder.
+
+### Tek rol, iki kelime
+
+Saldıranlar *ralli* yapar, savunanlar *garnizon* kurar, ama iş aynıdır: bir oyuncu yönetir, ötekiler katılır. Bu yüzden veritabanı iki taraf için de yalnızca `rally_lead` ve `rally_join` saklar; gösterilecek kelimeyi saf (pure) bir fonksiyon seçer:
+
+```ts
+export function roleLabelKey(side: FormationSide, role: FormationRole): RoleLabelKey | null {
+  if (role === "any") return null;
+  const part = role === "rally_lead" ? "lead" : "join";
+  if (side === "attack") return `rally_${part}`;
+  if (side === "defense") return `garrison_${part}`;
+  return part;
+}
+```
+
+Sonuç bir sözlük anahtarının sonudur (`kvk.role.garrison_lead`), böylece kelime öbür etiketler gibi çevrilir. Tek bir olguyu saklayıp etiketini ondan türetmek, tarafla rolün birbirini tutmadığı koca bir hata sınıfını ortadan kaldırır.
+
+## Hiç bayatlamayan bir giriş metni
+
+"Savaş yarın" yazan bir moderatör, bir gün sonra yanlış olacak bir şey yazmıştır; tarih çizgisinin öbür yanındaki bir oyuncu için de hemen yanlıştır. Bunun yerine giriş metni, planın savaş saatinden doldurulan dört token içerebilir:
+
+| Token | Neye dönüşür | Kimin saat diliminde |
+| --- | --- | --- |
+| `{{when}}` | bugün, yarın, 3 gün sonra | Ziyaretçinin takvim günü |
+| `{{date}}` | haftanın günü, gün ve ay | Ziyaretçinin |
+| `{{time}}` | saat | Ziyaretçinin |
+| `{{utc}}` | saat ve ardından UTC | Her zaman UTC |
+
+`BattleHeader` giriş metnini `hasBattleTokens` ile kontrol eder. Token yoksa düz sunucu HTML'i olarak kalır. Token varsa küçük Client Component `LiveIntro`'ya gider; o da saf `renderBattleTokens` fonksiyonunu dakikada bir çağırır, böylece "yarın" ziyaretçinin gece yarısında sayfa yenilenmeden "bugün"e döner.
+
+Kelimeler tarayıcının kendi `Intl.RelativeTimeFormat` ve `Intl.DateTimeFormat` araçlarından gelir; yani hiçbir sözlük "yarın"ı on dilde tutmaz. Bir tarayıcı dil etiketini reddederse iki çağrı da İngilizceye geri döner.
+
+### Önce UTC, sonra ziyaretçinin saat dilimi
+
+```mermaid
+sequenceDiagram
+  participant S as Sunucu (UTC)
+  participant B as Tarayıcı
+  S->>B: Tarih UTC olarak HTML'de
+  Note over B: React hydrate eder, useNow() hâlâ null,<br/>aynı UTC metnini çizer
+  B->>B: useNow() cihazın saatini verir
+  Note over B: token'lar ziyaretçinin<br/>dilimi ve dilinde yeniden çizilir
+```
+
+Sunucu ziyaretçinin saat dilimini bilmez. Sunucu "Cumartesi" çizse ve tarayıcının ilk render'ı "Pazar" çizse, React iki farklı sayfa bulur ve #418 numaralı hydration hatasıyla başarısız olurdu. Bu yüzden `useNow()` sunucuda ve hydration sırasında `null` döndürür; `renderBattleTokens` da `null`'u "tıpkı sunucunun yaptığı gibi UTC kullan" diye yorumlar. Cihazın saatini ancak ondan sonraki render kullanır. `{{when}}` bir saat olmadan göreli olamaz, bu yüzden hydration'dan önce onun yerine tam UTC tarihini gösterir.
+
+Geri sayım (`BattleCountdown`) ve liderlerin saatleri (`RallyStart` ve `PetsTime`) aynı kurala uyar: önce UTC ya da bir yer tutucu, hydration'dan sonra yerel saat.
+
+## Geri sayım
+
+Bir savaşın bitiş saati isteğe bağlıdır. Bitiş saati varsa rozet "başlamasına" → "sürüyor" → "bitti" diye ilerler. Yoksa savaş günü olduğunu söylemeye devam eder: kod, bitişi olmayan bir savaşın ne zaman bittiğini bilemez, bu yüzden biliyormuş gibi yapmaz.
+
+## Liderlerin planı
+
+`/kvk/leaders` sayfasındaki her rallinin bir savaş takımı ([KvK] ya da [TMP]), bir konumu, isteğe bağlı bir başlangıç saati ve evcil hayvanları (pets) etkinleştirmek için isteğe bağlı bir anı vardır; bu an, savaşın başlangıcından sonraki dakika olarak saklanır. Pets askerleri `PET_BOOST_MINUTES` (120) boyunca güçlendirir ve güçlendirmenin tamamı savaşın içine sığmalıdır. Standart savaş için, 12:00–17:00, bu 300 dakikadır; yani `latestPetsOffset(300)` 180'dir: pets en geç 15:00'te başlayabilir. Yönetim formu daha geç olan her şeyi reddeder.
+
+## Cihazdan hiç çıkmayan bir kontrol listesi
+
+Komutanın kontrol listesi maddelerini dört aşamada gruplar: savaş gününden önce, savaş günü, savaş sırasında ve savaştan sonra. İşaretler yerel depolamada, plan başına tek bir anahtar altında, madde id'lerinin JSON listesi olarak saklanır. Sunucuya hiçbir şey gönderilmez. Bu da tablo yok, kişisel gizlilik sorusu yok ve savaş günü yazma yok demektir; bedeli, işaretlerin seninle başka bir cihaza gelmemesidir. Yeni bir planın yeni bir id'si olur, böylece bir sonraki savaş işaretsiz başlar.
+
+`ChecklistBoard`, depolamayı React'in `useSyncExternalStore` hook'u ile okur; bu, React'in dışında yaşayan state için olan hook'tur. Sunucu anlık görüntüsü (snapshot) boştur, böylece ilk render sunucununkiyle eşleşir (hiçbir şey işaretli değil) ve kayıtlı işaretler hemen ardından görünür. Bir dokunuş, en son çizilene göre değil, **saklanana** göre değiştirir; böylece iki hızlı dokunuşun ikisi de sayılır. Her depolama çağrısı `try`/`catch` içindedir: gizli pencerede depolama hata fırlatabilir, o zaman işaretler kalıcı olmaz ve sayfa çalışmaya devam eder. `parseTicked`, string listesi olmayan her şeyi "hiçbir şey işaretli değil" olarak okur.
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="src/app/[locale]/kvk/page.tsx" />: sayfa, kapısı `<Suspense>` içinde.
+- <CodeLink path="src/components/kvk/KvkGate.tsx" />: cookie kontrolü, şifrenin çıkarılması, planın render'ı.
+- <CodeLink path="src/lib/kvk/access.ts" />: üç alan, cookie adları ve token'ları.
+- <CodeLink path="src/components/kvk/BattleHeader.tsx" />: giriş metninde token varsa `LiveIntro`'yu seçen ortak başlık.
+- <CodeLink path="src/lib/kvk/battle-tokens.ts" />: token'lar, saf, 85 satır.
+- <CodeLink path="src/lib/kvk/formations.ts" />: `roleLabelKey`, oran kontrolü, filtre çipleri.
+- <CodeLink path="src/lib/kvk/leaders.ts" />: pets zamanlaması; <CodeLink path="src/components/kvk/RallyTime.tsx" /> `RallyStart` ve `PetsTime`'ı çizer.
+- <CodeLink path="src/lib/kvk/checklist.ts" /> ve <CodeLink path="src/components/kvk/ChecklistBoard.tsx" />: saf yardımcılar ve pano.
+
+<TryIt>
+1. `npx vitest run tests/lib/kvk/battle-tokens.test.ts --reporter=verbose` komutunu çalıştır ve altı test adını oku: özelliğin şartnamesi bunlardır.
+2. <CodeLink path="tests/lib/kvk/battle-tokens.test.ts" /> dosyasını aç ve takvim günlerini "in the visitor's zone, not in UTC" [UTC'de değil, ziyaretçinin diliminde] sayan testi bul. Aynı savaşın bir dilimde neden "bugün", ötekinde neden "yarın" olduğunu elle hesapla.
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Ziyaretçinin saat dilimi bilinmezken sunucuda render edilen bir sayfada saati nasıl gösterirsin?">
+İki adımda. Sunucu saati UTC olarak render eder ve tarayıcının ilk render'ı tam olarak aynı metni üretmelidir, yoksa React'in hydration'ı başarısız olur. useNow adında bir hook'um var: sunucuda ve hydration sırasında null, sonrasında cihazın saatini döndürür. Zamana bağlı her bileşen null'u "UTC render et" olarak yorumlar. Hydration'dan sonra tarayıcının Intl biçimlendiricileriyle ziyaretçinin dilimi ve dilinde yeniden render eder. Planın giriş metni bunu "when" gibi token'lar için kullanır, böylece bir moderatör "yarın"ı asla elle yazmaz.
+</QA>
+
+<QA q="Komutanın kontrol listesi neden veritabanında değil de yerel depolamada saklanıyor?">
+Çünkü işaretler ortak veri değil, tek bir kişinin çalışma durumu. Yerel depolama hiçbir şeye mal olmaz: tablo yok, sitenin en yoğun olduğu savaş gününde yazma yok, sunucuda kişisel veri yok. Bedeli, işaretlerin tek bir cihazda kalması; tek telefonu olan bir komutan için bu sorun değil. Depolamayı plan id'sine göre anahtarlıyorum ki yeni bir savaş temiz başlasın, saklanan değeri savunmacı biçimde ayrıştırıyorum ve depolama çağrılarını try/catch içine alıyorum, çünkü gizli pencereler onları engelleyebilir.
+</QA>
+
+<QA q="Bir sayfa ortak bir şifreyle korunuyor. Şifreyi tarayıcıdan nasıl uzak tutarsın?">
+İki şeyle. Cookie şifrenin kendisini değil, plan id'si ile şifrenin bir HMAC'ini tutar. Ve cookie'yi doğrulayan Server Component, planı herhangi bir bileşene vermeden önce şifre alanını plan nesnesinden çıkarır, çünkü Client Component'lere verilen prop'lar yanıtın içine serileştirilir. Bir savaşın üç sayfasının her birinin kendi şifresi, cookie adı ve token'ı vardır; bu yüzden bir oyuncunun cookie'si liderlerin sayfasında hiçbir şey kanıtlamaz.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="Intl.RelativeTimeFormat" description="MDN: tarayıcı 'yarın' ve '3 gün sonra'yı herhangi bir dilde nasıl üretir; numeric seçeneğine bak." href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/RelativeTimeFormat" />
+<LinkCard title="useSyncExternalStore" description="React dokümanları: React'in dışında yaşayan state'i okumak ve sunucu snapshot'ının ne işe yaradığı." href="https://react.dev/reference/react/useSyncExternalStore" />
