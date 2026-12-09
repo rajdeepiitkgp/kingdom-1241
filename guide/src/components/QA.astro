@@ -7,9 +7,14 @@ interface Props {
   q: string;
 }
 const { q } = Astro.props;
+// The label follows the page's language (Turkish under /tr/, English everywhere else).
+const label = Astro.locals.starlightRoute?.lang === "tr" ? "İyi bir cevap" : "A good answer";
 ---
 
 <details class="qa">
   <summary>{q}</summary>
-  <div class="qa__answer"><slot /></div>
+  <div class="qa__answer">
+    <p class="qa__label">{label}</p>
+    <slot />
+  </div>
 </details>
