@@ -20,7 +20,7 @@ loadEnv();
 const args = parseArgs(process.argv.slice(2));
 
 async function main() {
-  const [{ createAdminClient }, { pruneExpiredResponses }, { pruneClosedRooms }, { pruneUnusedImages }, { writeConfig }, { pruneOldSignups }, { pruneOldAnswers }] = await Promise.all([
+  const [{ createAdminClient }, { pruneExpiredResponses }, { pruneClosedRooms }, { pruneUnusedImages }, { writeConfig }, { pruneOldSignups }, { pruneOldAnswers, pruneOldGroups }] = await Promise.all([
     import("@/lib/supabase/admin"),
     import("@/lib/retro/prune"),
     import("@/lib/rally-sync/prune"),
@@ -42,6 +42,8 @@ async function main() {
   console.log(`${dryRun ? "Dry run: " : ""}${signups} ministry sign-up${signups === 1 ? "" : "s"} of past rounds${dryRun ? " would be" : ""} deleted.`);
   const answers = await pruneOldAnswers(admin, new Date(), { dryRun });
   console.log(`${dryRun ? "Dry run: " : ""}${answers} joiner-survey answer${answers === 1 ? "" : "s"} of past battles${dryRun ? " would be" : ""} deleted.`);
+  const groups = await pruneOldGroups(admin, new Date(), { dryRun });
+  console.log(`${dryRun ? "Dry run: " : ""}the battle groups of ${groups} past battle${groups === 1 ? "" : "s"}${dryRun ? " would be" : ""} deleted.`);
   if (dryRun) return;
   // When the last prune ran, for the owner's Usage tab; never fails the prune.
   try {

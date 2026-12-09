@@ -41,6 +41,7 @@ function NavEntry({ item, locale, dict, variant }: { item: NavItem; locale: stri
       section: child.href,
       label: dict[child.labelKey],
       hint: dict[child.hintKey],
+      group: child.group ? dict[child.group] : undefined,
     }));
     return (
       <Suspense fallback={<NavMenuView {...common} entries={entries} active={false} />}>

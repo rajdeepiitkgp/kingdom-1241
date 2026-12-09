@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Rajdeep Biswas. All rights reserved. Not open source: no copying, reuse or AI re-creation; see LICENSE.
 import { describe, expect, it } from "vitest";
+import { beforeDeadline } from "@/lib/joiners/survey";
 import {
   battleHours,
   bestTg,
@@ -93,9 +94,9 @@ describe("stored values are read tolerantly", () => {
 
   it("settings: per plan, closed unless open is true, heroes capped", () => {
     const many = Array.from({ length: MAX_SURVEY_HEROES + 5 }, (_, index) => `h${index}`);
-    expect(parseSurveySettings({ plans: { p1: { open: true, heroes: ["a", "a", 1], notice: "Hi" }, p2: { open: "yes", heroes: many, notice: 5 }, p3: null } })).toEqual({
-      p1: { open: true, heroes: ["a"], notice: "Hi" },
-      p2: { open: false, heroes: many.slice(0, MAX_SURVEY_HEROES), notice: "" },
+    expect(parseSurveySettings({ plans: { p1: { open: true, heroes: ["a", "a", 1], notice: "Hi", deadline: "2026-12-18T20:00:00Z" }, p2: { open: "yes", heroes: many, notice: 5, deadline: "soon" }, p3: null } })).toEqual({
+      p1: { open: true, heroes: ["a"], notice: "Hi", deadline: "2026-12-18T20:00:00.000Z" },
+      p2: { open: false, heroes: many.slice(0, MAX_SURVEY_HEROES), notice: "", deadline: null },
     });
     expect(parseSurveySettings(null)).toEqual({});
     expect(parseSurveySettings({ plans: [] })).toEqual({});
@@ -103,14 +104,14 @@ describe("stored values are read tolerantly", () => {
 
   it("saving one plan's settings keeps the newest plans only", () => {
     let stored = {};
-    for (let index = 0; index < KEEP_PLANS + 3; index++) stored = withPlanSettings(stored, `p${index}`, { open: false, heroes: [], notice: "" }).plans;
+    for (let index = 0; index < KEEP_PLANS + 3; index++) stored = withPlanSettings(stored, `p${index}`, { open: false, heroes: [], notice: "", deadline: null }).plans;
     expect(Object.keys(stored)).toHaveLength(KEEP_PLANS);
     expect(Object.keys(stored)).toContain(`p${KEEP_PLANS + 2}`);
     expect(Object.keys(stored)).not.toContain("p0");
     // Saving a plan again replaces its entry.
-    const again = withPlanSettings(stored, `p${KEEP_PLANS + 2}`, { open: true, heroes: ["a"], notice: "Teams at 00:00" }).plans;
+    const again = withPlanSettings(stored, `p${KEEP_PLANS + 2}`, { open: true, heroes: ["a"], notice: "Teams at 00:00", deadline: null }).plans;
     expect(Object.keys(again)).toHaveLength(KEEP_PLANS);
-    expect(again[`p${KEEP_PLANS + 2}`]).toEqual({ open: true, heroes: ["a"], notice: "Teams at 00:00" });
+    expect(again[`p${KEEP_PLANS + 2}`]).toEqual({ open: true, heroes: ["a"], notice: "Teams at 00:00", deadline: null });
   });
 });
 
@@ -120,10 +121,19 @@ describe("the council's settings form", () => {
     fd.set("open", "on");
     for (const id of ["c", "a", "zzz"]) fd.append("hero", id);
     fd.set("notice", "  Teams on Saturday.\r\nShield up if you can't play. ");
-    expect(parseSurveyForm(fd, ["a", "b", "c"])).toEqual({ ok: true, value: { open: true, heroes: ["a", "c"], notice: "Teams on Saturday.\nShield up if you can't play." } });
+    expect(parseSurveyForm(fd, ["a", "b", "c"])).toEqual({ ok: true, value: { open: true, heroes: ["a", "c"], notice: "Teams on Saturday.\nShield up if you can't play.", deadline: null } });
+    // The deadline is typed as UTC; anything that isn't a date and time is refused.
+    fd.set("deadline", "2026-12-18T20:00");
+    expect(parseSurveyForm(fd, ["a", "b", "c"])).toMatchObject({ ok: true, value: { deadline: "2026-12-18T20:00:00.000Z" } });
+    fd.set("deadline", "Friday evening");
+    expect(parseSurveyForm(fd, ["a", "b", "c"])).toMatchObject({ ok: false, errors: { deadline: expect.any(String) } });
+    fd.delete("deadline");
+    expect(beforeDeadline({ deadline: null }, new Date("2030-01-01T00:00:00Z"))).toBe(true);
+    expect(beforeDeadline({ deadline: "2026-12-18T20:00:00.000Z" }, new Date("2026-12-18T19:59:59Z"))).toBe(true);
+    expect(beforeDeadline({ deadline: "2026-12-18T20:00:00.000Z" }, new Date("2026-12-18T20:00:00Z"))).toBe(false);
     fd.set("notice", "x".repeat(NOTICE_MAX + 1));
     expect(parseSurveyForm(fd, ["a", "b", "c"]).ok).toBe(false);
-    expect(parseSurveyForm(new FormData(), ["a"])).toEqual({ ok: true, value: { open: false, heroes: [], notice: "" } });
+    expect(parseSurveyForm(new FormData(), ["a"])).toEqual({ ok: true, value: { open: false, heroes: [], notice: "", deadline: null } });
   });
 
   it("refuses more heroes than a survey asks about", () => {
@@ -266,12 +276,15 @@ describe("the sheet", () => {
       locale: "en",
       createdAt: "2026-12-01T08:00:00.000Z",
       updatedAt: "2026-12-01T09:00:00.000Z",
+      marchCapacity: 120000,
+      marchBuff: 20,
+      rallyCapacity: 1_400_000,
       ...PLAYERS[1],
       allianceTag: "NAM",
     };
     const [header, row] = responseRows([response], STANDARD.slots, [{ id: "a", name: "Amadeus" }, { id: "b", name: "Chenko" }]);
-    expect(header).toEqual(["governor_id", "name", "alliance", "verified", "power", "can_play", "12:00–13:00 UTC", "13:00–14:00 UTC", "14:00–15:00 UTC", "15:00–16:00 UTC", "16:00–17:00 UTC", "infantry_tier", "infantry_truegold", "cavalry_tier", "cavalry_truegold", "archers_tier", "archers_truegold", "Amadeus (skill 5)", "Chenko (skill 5)", "auto_help", "note", "answered_utc"]);
-    expect(row).toEqual(["40000001", "Aurelia", "NAM", "yes", 182_400_000, "yes", "yes", "yes", "", "", "", "T10", "TG6", "T10", "TG5", "T10", "TG5", "", "yes", "no", "late", "2026-12-01T09:00:00.000Z"]);
+    expect(header).toEqual(["governor_id", "name", "alliance", "verified", "power", "can_play", "12:00–13:00 UTC", "13:00–14:00 UTC", "14:00–15:00 UTC", "15:00–16:00 UTC", "16:00–17:00 UTC", "infantry_tier", "infantry_truegold", "cavalry_tier", "cavalry_truegold", "archers_tier", "archers_truegold", "Amadeus (skill 5)", "Chenko (skill 5)", "auto_help", "march_capacity", "march_buff_percent", "march_with_buff", "rally_capacity", "note", "answered_utc"]);
+    expect(row).toEqual(["40000001", "Aurelia", "NAM", "yes", 182_400_000, "yes", "yes", "yes", "", "", "", "T10", "TG6", "T10", "TG5", "T10", "TG5", "", "yes", "no", 120000, 20, 144000, 1_400_000, "late", "2026-12-01T09:00:00.000Z"]);
   });
 });
 

@@ -24,10 +24,15 @@ test("SITE-04 the menu reaches every section", async ({ page }) => {
   const kvkPages = [
     { key: "kvk.menu.prep", path: "/kvk/prep" },
     { key: "kvk.menu.status", path: "/kvk/status" },
+    { key: "kvk.menu.groups", path: "/kvk/groups" },
     { key: "kvk.menu.leaders", path: "/kvk/leaders" },
     { key: "kvk.menu.checklist", path: "/kvk/checklist" },
     { key: "kvk.menu.rallySync", path: "/tools/rally-sync" },
   ] as const;
+  // The list stands under three headings, in the order of a battle fortnight.
+  await mainMenu(page).getByRole("button", { name: t("nav.kvk") }).click();
+  for (const heading of ["kvk.menu.group.prep", "kvk.menu.group.battle", "kvk.menu.group.results"] as const) await expect(mainMenu(page).getByText(t(heading), { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
   for (const { key, path } of kvkPages) {
     await mainMenu(page).getByRole("button", { name: t("nav.kvk") }).click();
     await mainMenu(page).getByRole("link", { name: tStart(key) }).click();

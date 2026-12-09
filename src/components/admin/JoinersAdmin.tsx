@@ -1,6 +1,8 @@
 // Copyright (c) 2026 Rajdeep Biswas. All rights reserved. Not open source: no copying, reuse or AI re-creation; see LICENSE.
 "use client";
 
+import { toUtcInputValue } from "@/lib/admin/forms";
+import { DateTimeField } from "./DateTimeField";
 import { MarkdownEditor } from "@/components/admin/MarkdownEditor";
 import clsx from "clsx";
 import { BadgeCheck } from "lucide-react";
@@ -48,6 +50,16 @@ export function SurveySettingsForm({ planId, settings, catalogue, locale }: { pl
           <span className="block text-sm text-ink-muted">Players with the battle plan unlocked can answer. It closes by itself when the battle ends; untick it to close it earlier. The answers stay.</span>
         </span>
       </label>
+      <DateTimeField
+        id="joiners-deadline"
+        name="deadline"
+        label="Answers until (UTC, optional)"
+        defaultValue={toUtcInputValue(settings.deadline)}
+        hint="After this moment the survey takes no more answers, so you can plan the battle groups from a list that no longer changes. Players see it on the survey with a countdown, in their own time. Leave it empty and the survey stays open until the battle ends."
+        error={state.errors?.deadline}
+        allowPast
+        tour="joiners-admin-deadline"
+      />
       <div className="flex min-w-0 flex-col gap-1.5" data-tour="joiners-admin-notice">
         <label htmlFor="joiners-notice" className="font-extrabold text-ink">
           Note to players
@@ -108,6 +120,10 @@ export interface AnswerRow {
   troops: Troops;
   heroes: string[];
   autoHelp: boolean;
+  /** Troops the player can send in one rally, written out; null when not answered. */
+  march: string | null;
+  /** The troops their rally holds, when they said they can lead one. */
+  rally: string | null;
   note: string;
 }
 
@@ -269,6 +285,16 @@ function Answer({ row, slots, heroes, locale }: { row: AnswerRow; slots: HourSlo
         )}
         {!away && heroes.length > 0 && <p className="font-semibold wrap-break-word text-ink-muted">{ready.length > 0 ? `Heroes ready: ${ready.map((hero) => hero.name).join(", ")}` : "No listed hero ready"}</p>}
         {!away && <p className="font-semibold text-ink-muted">Alliance Auto-Help: {row.autoHelp ? "yes" : "no"}</p>}
+        {!away && row.march && (
+          <p className="font-semibold text-ink-muted">
+            Troops per rally: <span dir="ltr">{row.march}</span>
+          </p>
+        )}
+        {!away && row.rally && (
+          <p className="font-semibold text-ink-muted">
+            <span className="chip bg-gold-soft text-gold-ink">Can lead a rally</span> Rally capacity: <span dir="ltr">{row.rally}</span>
+          </p>
+        )}
         {row.note && (
           <p className="rounded-lg bg-card-soft px-2.5 py-1.5 font-semibold wrap-break-word whitespace-pre-line text-ink" dir="auto">
             {row.note}

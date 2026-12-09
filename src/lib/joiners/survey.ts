@@ -133,6 +133,57 @@ export function parseHeroAnswers(value: unknown): HeroAnswers {
 /** A stored Auto-Help answer: anything but true is "no" (a row from before the column included). */
 export const parseAutoHelp = (value: unknown): boolean => value === true;
 
+/** The troops a player can send in one rally (their deployment capacity): what the game allows lies well inside these. */
+export const MARCH_MIN = 1_000;
+export const MARCH_MAX = 2_000_000;
+
+/** A stored deployment capacity: a whole number in range, else null (a row from before the question, or "I can't play"). */
+export const parseMarchCapacity = (value: unknown): number | null => {
+  const amount = typeof value === "string" && /^\d+$/.test(value) ? Number(value) : value;
+  return typeof amount === "number" && Number.isInteger(amount) && amount >= MARCH_MIN && amount <= MARCH_MAX ? amount : null;
+};
+
+/**
+ * The game's deployment capacity buff a player plans to use in the battle, in percent: none or +20 %, which lasts
+ * 12 hours. Only what holds for the whole battle counts (the owner, 8 Dec 2026): the +10 % buff and a pet's
+ * squad boost run out after 2 hours, and a player planned with them couldn't send their troops afterwards.
+ */
+export const MARCH_BUFFS = [0, 20] as const;
+export type MarchBuff = (typeof MARCH_BUFFS)[number];
+/** A stored or posted buff: anything but 20 is none (a row from before the question included). */
+export const parseMarchBuff = (value: unknown): MarchBuff => {
+  const amount = typeof value === "string" ? Number(value) : value;
+  return amount === 20 ? 20 : 0;
+};
+/** What the player can send with the buff on: the typed capacity plus the buff's percent, rounded down. Null stays null. */
+export const marchWithBuff = (capacity: number | null, buff: MarchBuff): number | null => (capacity === null ? null : Math.floor((capacity * (100 + buff)) / 100));
+
+/**
+ * A player who can also lead a rally says how many troops their rally holds in the battle, every buff counted
+ * (the owner, 9 Dec 2026: there are too many buffs to ask for each, so leaders type the total). Null = not a leader.
+ */
+export const RALLY_MIN = 10_000;
+export const RALLY_MAX = 9_999_999;
+export const parseRallyCapacity = (value: unknown): number | null => {
+  const amount = typeof value === "string" && /^\d+$/.test(value) ? Number(value) : value;
+  return typeof amount === "number" && Number.isInteger(amount) && amount >= RALLY_MIN && amount <= RALLY_MAX ? amount : null;
+};
+/** The rally capacity as typed, with or without separators: the number, null when empty, "invalid" for anything else. */
+export function typedRallyCapacity(raw: string): number | null | "invalid" {
+  const typed = raw.replace(/[\s,.\u00a0\u202f']/g, "");
+  if (typed === "") return null;
+  if (!/^\d{1,9}$/.test(typed)) return "invalid";
+  return parseRallyCapacity(Number(typed)) ?? "invalid";
+}
+
+/** The field as typed, "150,000", "150 000" or "150.000": the number, null when empty, "invalid" for anything else or out of range. */
+export function typedMarchCapacity(raw: string): number | null | "invalid" {
+  const typed = raw.replace(/[\s,.\u00a0\u202f']/g, "");
+  if (typed === "") return null;
+  if (!/^\d{1,9}$/.test(typed)) return "invalid";
+  return parseMarchCapacity(Number(typed)) ?? "invalid";
+}
+
 /* ───────────────────────────── the council's settings ───────────────────────────── */
 
 export interface SurveySettings {
@@ -142,12 +193,23 @@ export interface SurveySettings {
   heroes: string[];
   /** The council's note on top of the survey: Markdown in the language it was written in (no images: the page is locked), "" = none. */
   notice: string;
+  /** Until when players can answer (ISO), so the council can plan from a full list; null = until the battle ends. */
+  deadline: string | null;
 }
+
+/** A stored or typed moment as an ISO string, or null. */
+const moment = (value: unknown): string | null => {
+  const ms = typeof value === "string" && value ? Date.parse(value) : Number.NaN;
+  return Number.isNaN(ms) ? null : new Date(ms).toISOString();
+};
+
+/** Whether the council's deadline still lies ahead; a survey without one has none to pass. */
+export const beforeDeadline = (settings: Pick<SurveySettings, "deadline">, now: Date): boolean => settings.deadline === null || now.getTime() < Date.parse(settings.deadline);
 
 /** Longest note of the council on the survey page. */
 export const NOTICE_MAX = 1500;
 
-export const CLOSED_SURVEY: SurveySettings = { open: false, heroes: [], notice: "" };
+export const CLOSED_SURVEY: SurveySettings = { open: false, heroes: [], notice: "", deadline: null };
 
 /** Per battle plan id. Stored as app_config `joiner_survey`: `{ plans: { "<plan id>": { open, heroes, notice } } }`. */
 export type SurveySettingsMap = Record<string, SurveySettings>;
@@ -163,7 +225,7 @@ export function parseSurveySettings(value: unknown): SurveySettingsMap {
     if (!raw || typeof raw !== "object") continue;
     const entry = raw as Record<string, unknown>;
     const heroes = Array.isArray(entry.heroes) ? [...new Set(entry.heroes.filter((id): id is string => typeof id === "string" && id.length > 0 && id.length <= 64))].slice(0, MAX_SURVEY_HEROES) : [];
-    map[planId] = { open: entry.open === true, heroes, notice: typeof entry.notice === "string" ? entry.notice.slice(0, NOTICE_MAX) : "" };
+    map[planId] = { open: entry.open === true, heroes, notice: typeof entry.notice === "string" ? entry.notice.slice(0, NOTICE_MAX) : "", deadline: moment(entry.deadline) };
   }
   return map;
 }
@@ -191,6 +253,12 @@ export interface JoinerResponse {
   heroes: HeroAnswers;
   /** Alliance Auto-Help (the game's Ultra Value Monthly Card): yes or no. An answer from before the question counts as no (the owner's call: no third state), and so does "I can't play", which isn't asked. */
   autoHelp: boolean;
+  /** How many troops the player can send in one rally; null for an answer from before the question and for "I can't play". */
+  marchCapacity: number | null;
+  /** The deployment capacity buff the player plans to use, in percent (0 = none); the capacity above is without it. */
+  marchBuff: MarchBuff;
+  /** The player can also lead a rally: the troops their rally holds in the battle, every buff counted. Null = not a leader. */
+  rallyCapacity: number | null;
   note: string;
   locale: string;
   createdAt: string;
@@ -320,7 +388,7 @@ export const KEEP_ANSWERS = 30 * DAY;
 
 /* ───────────────────────────── the council's forms and export ───────────────────────────── */
 
-/** The settings form: the open switch, the note to players and one `hero` value per hero ticked; only heroes of the catalogue count, in its order. */
+/** The settings form: the open switch, the deadline, the note to players and one `hero` value per hero ticked; only heroes of the catalogue count, in its order. */
 export function parseSurveyForm(fd: FormData, catalogueIds: readonly string[]): { ok: true; value: SurveySettings } | { ok: false; errors: Record<string, string> } {
   const ticked = new Set(fd.getAll("hero"));
   const heroes = catalogueIds.filter((id) => ticked.has(id));
@@ -328,7 +396,12 @@ export function parseSurveyForm(fd: FormData, catalogueIds: readonly string[]): 
   const raw = fd.get("notice");
   const notice = typeof raw === "string" ? raw.replace(/\r\n/g, "\n").trim() : "";
   if (notice.length > NOTICE_MAX) return { ok: false, errors: { notice: `Keep the note to ${NOTICE_MAX} characters (it has ${notice.length}).` } };
-  return { ok: true, value: { open: fd.get("open") === "on", heroes, notice } };
+  // A `datetime-local` value the form labels as UTC; empty = no deadline.
+  const typed = fd.get("deadline");
+  const when = typeof typed === "string" ? typed.trim() : "";
+  const deadline = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(when) ? moment(`${when}Z`) : null;
+  if (when && !deadline) return { ok: false, errors: { deadline: "Pick a date and time, or leave it empty." } };
+  return { ok: true, value: { open: fd.get("open") === "on", heroes, notice, deadline } };
 }
 
 export const TIER_NAME: Record<Tier, string> = { below: "Below T10", t10: "T10", t11: "T11" };
@@ -347,6 +420,10 @@ export function responseRows(responses: readonly JoinerResponse[], slots: readon
     ...TROOP_TYPES.flatMap((type) => [`${type}_tier`, `${type}_truegold`]),
     ...heroes.map((hero) => `${hero.name} (skill 5)`),
     "auto_help",
+    "march_capacity",
+    "march_buff_percent",
+    "march_with_buff",
+    "rally_capacity",
     "note",
     "answered_utc",
   ];
@@ -361,6 +438,10 @@ export function responseRows(responses: readonly JoinerResponse[], slots: readon
     ...TROOP_TYPES.flatMap((type) => (cantPlay(response) ? ["", ""] : [TIER_NAME[response.troops[type].tier], tgName(response.troops[type].tg)])),
     ...heroes.map((hero) => (response.heroes.includes(hero.id) ? "yes" : "")),
     cantPlay(response) ? "" : response.autoHelp ? "yes" : "no",
+    response.marchCapacity ?? "",
+    response.marchCapacity ? response.marchBuff : "",
+    marchWithBuff(response.marchCapacity, response.marchBuff) ?? "",
+    response.rallyCapacity ?? "",
     response.note,
     response.updatedAt,
   ]);

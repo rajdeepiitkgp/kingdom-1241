@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Rajdeep Biswas. All rights reserved. Not open source: no copying, reuse or AI re-creation; see LICENSE.
-import { Castle, Megaphone, Swords } from "lucide-react";
+import { ArrowRight, Castle, Megaphone, Swords, Users } from "lucide-react";
+import Link from "next/link";
 import { connection } from "next/server";
 import { getAlliances, getSettings } from "@/lib/data";
 import { markdownToHtml } from "@/lib/html";
@@ -8,6 +9,9 @@ import { pick } from "@/lib/i18n/localized";
 import { hasBattleTokens } from "@/lib/kvk/battle-tokens";
 import { translatedNotice } from "@/lib/joiners/notice";
 import { readNotice } from "@/lib/joiners/notice-store";
+import { groupsOut } from "@/lib/joiners/groups";
+import { readGroups } from "@/lib/joiners/groups-store";
+import { SurveyDeadline } from "./SurveyDeadline";
 import { joinerAccess, surveyOf, takesAnswers } from "@/lib/joiners/state";
 import { mightPulseConfigured } from "@/lib/retro/mightpulse";
 import { formatUtcRange, MINUTE } from "@/lib/time";
@@ -29,21 +33,25 @@ export async function JoinerGate({ dict, locale }: { dict: Dictionary; locale: s
 
   // Whether the survey still takes answers depends on the clock.
   await connection();
-  const { survey } = await surveyOf(access.battle);
+  const [{ survey }, stored] = await Promise.all([surveyOf(access.battle), readGroups(access.battle.planId)]);
+  // The council's groups have their own page (/kvk/groups); once published, a line here leads to it, also after the survey has closed.
+  const groups = groupsOut(stored) ? <GroupsLink dict={dict} locale={locale} /> : null;
   if (!takesAnswers(survey, new Date())) {
     return (
       <div className="space-y-4">
+        {groups}
         <Note text={dict["joiners.none"]} />
-        <p className="text-center">
+        {/* A div: the lock button is a form, which a paragraph can't hold. */}
+        <div className="text-center">
           <LockButton label={dict["kvk.lock"]} />
-        </p>
+        </div>
       </div>
     );
   }
   const markdown = survey.settings.notice;
-  const [alliances, settings, stored] = await Promise.all([getAlliances(), getSettings(), markdown ? readNotice(survey.battle.planId) : null]);
+  const [alliances, settings, storedNotice] = await Promise.all([getAlliances(), getSettings(), markdown ? readNotice(survey.battle.planId) : null]);
   // The visitor's language from the translated copy; else the Markdown from the admin page. Sanitised here and again by RichText.
-  const notice = markdown ? (translatedNotice(stored, markdown, locale) ?? markdownToHtml(markdown)) : "";
+  const notice = markdown ? (translatedNotice(storedNotice, markdown, locale) ?? markdownToHtml(markdown)) : "";
   const { battle, hours } = survey;
   const kvk = battle.eventType === "kvk";
   // Server-rendered dates are formatted in UTC (hydration safety).
@@ -76,6 +84,7 @@ export async function JoinerGate({ dict, locale }: { dict: Dictionary; locale: s
             {pick(battle.title, locale)}
           </h2>
           <p className="text-sm font-semibold text-ink-muted">{dict["joiners.how"]}</p>
+          {survey.settings.deadline && <SurveyDeadline deadline={survey.settings.deadline} locale={locale} dict={dict} />}
           {notice && (
             // The council's note, translated like the plan's intro (English while a translation is still on its way).
             <div className="rounded-2xl bg-card-soft px-4 py-3 ring-1 ring-line" data-tour="joiners-notice" dir="auto">
@@ -94,6 +103,8 @@ export async function JoinerGate({ dict, locale }: { dict: Dictionary; locale: s
         </div>
       </section>
 
+      {groups}
+
       <JoinerSurvey
         planId={battle.planId}
         hours={hours}
@@ -104,6 +115,22 @@ export async function JoinerGate({ dict, locale }: { dict: Dictionary; locale: s
         dict={dict}
         locale={locale}
       />
+    </div>
+  );
+}
+
+/** One slim line that leads to the battle groups, so the survey page stays short. */
+function GroupsLink({ dict, locale }: { dict: Dictionary; locale: string }) {
+  return (
+    <div className="card flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-2 border-primary/40 bg-primary-soft px-5 py-4" data-tour="joiners-groups-link">
+      <p className="flex min-w-0 items-center gap-2 text-sm font-extrabold text-ink">
+        <Users className="size-5 shrink-0 text-primary" aria-hidden />
+        {dict["joiners.groups.out"]}
+      </p>
+      <Link href={`/${locale}/kvk/groups`} className="btn-primary">
+        {dict["joiners.groups.open"]}
+        <ArrowRight className="size-4 rtl:rotate-180" aria-hidden />
+      </Link>
     </div>
   );
 }

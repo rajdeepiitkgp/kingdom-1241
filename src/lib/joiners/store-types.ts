@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Rajdeep Biswas. All rights reserved. Not open source: no copying, reuse or AI re-creation; see LICENSE.
-import type { HeroAnswers, JoinerResponse, SurveySettingsMap, Troops } from "./survey";
+import type { HeroAnswers, JoinerResponse, MarchBuff, SurveySettingsMap, Troops } from "./survey";
 
 /** An answer as the store holds it: with the hash of the key of the browser that may change it. */
 export interface StoredResponse extends JoinerResponse {
@@ -17,6 +17,9 @@ export interface NewResponse {
   troops: Troops;
   heroes: HeroAnswers;
   autoHelp: boolean;
+  marchCapacity: number | null;
+  marchBuff: MarchBuff;
+  rallyCapacity: number | null;
   note: string;
   locale: string;
   deviceHash: string | null;

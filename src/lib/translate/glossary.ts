@@ -341,8 +341,13 @@ export const GLOSSARY: GlossaryEntry[] = [
   },
   {
     term: "Deployment Capacity",
-    translations: { de: "Kapazität des Einsatzes", pl: "Limit rozmieszczanych wojsk", ko: "출정 부대 수용량", ar: "القدرة على نشر القوات", fr: "Capacité de déploiement", it: "Capacità Schieramento Truppe", tr: "Birlik Kapasitesi", ja: "出征部隊容量", "zh-TW": "出征部隊容量" },
+    translations: { de: "Kapazität des Einsatzes", pl: "Dostępne wysłania oddziałów", ko: "출정 수용량", ar: "القدرة على النشر", fr: "Capacité de Déploiement", it: "Capacità di schieramento", tr: "Konuşlandırma Kapasitesi", ja: "出征容量", "zh-TW": "出征數量" },
     note: "A buff that lets a player send more troops.",
+  },
+  {
+    term: "Deployment Capacity Boost II",
+    translations: { de: "Einsatz Kapazität Schub II", pl: "Zwiększenie zdolności operacyjnej II", ko: "출정 수용량 증가II", ar: "تعزيز قدرة النشر 2", fr: "Boost de Capacité de Déploiement II", it: "Aumento capacità di schieramento II", tr: "Konuşlandırma Kapasitesi Takviyesi II", ja: "出征容量上昇II", "zh-TW": "出征部隊數量提升II" },
+    note: "The City Bonus item that raises Deployment Capacity by 20% for 12 hours; Boost I is the 10%, 2-hour one.",
   },
 ];
 

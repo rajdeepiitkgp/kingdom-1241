@@ -17,6 +17,19 @@ export interface NavMenuEntry {
   section: string;
   label: string;
   hint: string;
+  /** The heading the entry stands under, in the visitor's language; entries that follow each other with the same one share it. */
+  group?: string;
+}
+
+/** The entries cut into runs that share a heading. */
+export function menuGroups(entries: readonly NavMenuEntry[]): Array<{ heading: string | undefined; entries: NavMenuEntry[] }> {
+  const groups: Array<{ heading: string | undefined; entries: NavMenuEntry[] }> = [];
+  for (const entry of entries) {
+    const last = groups[groups.length - 1];
+    if (last && last.heading === entry.group) last.entries.push(entry);
+    else groups.push({ heading: entry.group, entries: [entry] });
+  }
+  return groups;
 }
 
 type NavMenuProps = Omit<NavLinkProps, "href"> & { entries: NavMenuEntry[] };
@@ -70,39 +83,49 @@ export function NavMenuView({
   }, [open]);
 
   const desktop = variant === "desktop";
+  const groups = menuGroups(entries);
+  const grouped = groups.length > 1;
+  const longest = groups.reduce((best, group, at) => (group.entries.length > groups[best].entries.length ? at : best), 0);
   const panel = open && (
     <div
       id={panelId}
       className={clsx(
         "z-50 rounded-3xl border border-line bg-card p-1.5 shadow-lift",
-        // Desktop: under the pill. Phone and tablet: above the bottom bar, centred on it (the bar is the containing block).
-        desktop ? "absolute inset-s-0 top-full mt-2 w-72" : "absolute inset-x-3 bottom-full mx-auto mb-2 max-w-sm",
+        // Desktop: under the pill, two columns when the list has headings. Phone and tablet: above the bottom bar, centred on it
+        // (the bar is the containing block), scrolling inside when a small phone can't show the whole list.
+        desktop ? clsx("absolute inset-s-0 top-full mt-2", grouped ? "grid w-xl grid-cols-2 content-start gap-x-1.5" : "w-72") : "absolute inset-x-3 bottom-full mx-auto mb-2 max-h-[calc(100dvh-9rem)] max-w-sm overflow-y-auto overscroll-contain",
       )}
     >
-      <ul className="grid grid-cols-1 gap-1">
-        {entries.map((entry) => {
-          const here = entry.section === current;
-          return (
-            <li key={entry.href}>
-              <Link
-                href={entry.href}
-                aria-current={here ? "page" : undefined}
-                onClick={() => setOpen(false)}
-                className={clsx(
-                  "flex items-center gap-3 rounded-2xl px-3 py-2.5 text-start transition-colors",
-                  here ? "bg-primary-soft" : "hover:bg-card-soft",
-                )}
-              >
-                <span className="min-w-0 flex-1">
-                  <span className={clsx("block text-sm font-extrabold wrap-break-word", here ? "text-primary" : "text-ink")}>{entry.label}</span>
-                  <span className="block text-xs font-semibold wrap-break-word text-ink-muted">{entry.hint}</span>
-                </span>
-                {here && <Check className="size-4 shrink-0 text-primary" aria-hidden />}
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
+      {groups.map((group, at) => (
+        // Laptop: the longest group fills the second column, the others stand under each other in the first.
+        <div key={at} className={clsx(desktop && grouped && (at === longest ? "col-start-2 row-span-3 row-start-1" : "col-start-1"), at > 0 && !desktop && "mt-1 border-t border-line pt-1")}>
+          {group.heading && <p className="px-3 pt-1.5 pb-0.5 text-[0.6875rem] font-black tracking-wider wrap-break-word text-ink-faint uppercase">{group.heading}</p>}
+          <ul className="grid grid-cols-1 gap-0.5">
+            {group.entries.map((entry) => {
+              const here = entry.section === current;
+              return (
+                <li key={entry.href}>
+                  <Link
+                    href={entry.href}
+                    aria-current={here ? "page" : undefined}
+                    onClick={() => setOpen(false)}
+                    className={clsx(
+                      "flex items-center gap-3 rounded-2xl px-3 py-2 text-start transition-colors",
+                      here ? "bg-primary-soft" : "hover:bg-card-soft",
+                    )}
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className={clsx("block text-sm font-extrabold wrap-break-word", here ? "text-primary" : "text-ink")}>{entry.label}</span>
+                      <span className="block text-xs font-semibold wrap-break-word text-ink-muted">{entry.hint}</span>
+                    </span>
+                    {here && <Check className="size-4 shrink-0 text-primary" aria-hidden />}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
     </div>
   );
 

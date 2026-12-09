@@ -437,6 +437,10 @@ body {
   background-repeat: no-repeat;
   background-position: right 0.9rem center;
   background-size: 1.1rem;
+  /* Right to left the chevron sits at the other end, where the padding is. */
+  &:where(:dir(rtl), [dir="rtl"], [dir="rtl"] *) {
+    background-position: left 0.9rem center;
+  }
 }
 
 /* Hide scrollbars on horizontally scrolling tab strips. */

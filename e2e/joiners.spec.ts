@@ -52,6 +52,8 @@ async function pickTroops(page: Page) {
 
 const autoHelp = (page: Page, value: "yes" | "no") => page.locator(`[data-tour="joiners-auto-help"] label[data-auto-help="${value}"]`);
 
+const march = (page: Page) => page.locator('[data-tour="joiners-march"] input[type="text"]');
+
 /** A whole answer: the first two hours, troops, the second listed hero, Alliance Auto-Help. */
 async function answer(page: Page, id: string, name: string) {
   await fillAccount(page, id, name);
@@ -60,6 +62,8 @@ async function answer(page: Page, id: string, name: string) {
   await pickTroops(page);
   await heroButtons(page).nth(1).click();
   await autoHelp(page, "yes").click();
+  await march(page).fill("150,000");
+  await page.locator('[data-tour="joiners-march"] label[data-march-buff="20"]').click();
   await sendForGood(page);
 }
 
@@ -86,9 +90,17 @@ test("JS-01 a player answers the joiner survey behind the battle plan's password
   // The tile also carries the skill badge and the troop type: the name is its own line.
   const hero = (await heroButtons(page).nth(1).locator('span[dir="auto"]').innerText()).trim();
 
+  // A player who can also lead a rally ticks it and types what the rally holds; the field shows only then.
+  const lead = page.locator('[data-tour="joiners-lead"]');
+  await expect(lead.locator('input[type="text"]')).toHaveCount(0);
+  await lead.getByRole("checkbox").check();
+  await lead.locator('input[type="text"]').fill("1,400,000");
+
   const id = governorId();
   await answer(page, id, "Mina the Joiner");
   const mine = page.locator('[data-tour="joiners-mine"]');
+  await expect(mine).toContainText(t("joiners.lead.mine"));
+  await expect(mine).toContainText("1,400,000");
   await expect(mine).toContainText("Mina the Joiner");
   await expect(mine).toContainText(id);
   await expect(mine).toContainText("12:00–14:00 UTC");
@@ -97,6 +109,8 @@ test("JS-01 a player answers the joiner survey behind the battle plan's password
   await expect(mine).toContainText(`${t("joiners.troop.archers")}: ${t("joiners.tier.below")} · ${t("joiners.tg.below")}`);
   await expect(mine).toContainText(hero);
   await expect(mine).toContainText(t("joiners.autoHelp.yes"));
+  // The capacity typed, and what it comes to with the buff picked.
+  await expect(mine).toContainText("150,000 +20% = 180,000");
   await expect(mine.getByRole("status")).toBeVisible();
   await expectHealthyPage(page, "en");
 
@@ -139,6 +153,11 @@ test("JS-02 an answer needs at least one hour and an answer about the heroes; \"
   await expect(helpCard.getByText(t("joiners.error.autoHelp"))).toBeVisible();
   await autoHelp(page, "no").click();
   await expect(helpCard.getByText(t("joiners.error.autoHelp"))).toHaveCount(0);
+  // And the troops the player can send in one rally: a number, with or without separators.
+  const marchCard = page.locator('[data-tour="joiners-march"]');
+  await expect(marchCard.getByText(t("joiners.error.march"))).toBeVisible();
+  await march(page).fill("120 000");
+  await expect(marchCard.getByText(t("joiners.error.march"))).toHaveCount(0);
   // With the last message gone, the note above the button goes too.
   await expect(page.getByText(t("retro.error.fix"))).toHaveCount(0);
   await sendForGood(page);
@@ -159,6 +178,7 @@ test("JS-03 a sent answer is final: the page asks before sending, the answer can
   await pickTroops(page);
   await heroButtons(page).nth(1).click();
   await autoHelp(page, "yes").click();
+  await march(page).fill("150000");
 
   // The page asks first; Cancel sends nothing and leaves the form as it was.
   await send(page).click();
@@ -207,4 +227,111 @@ test("JS-06 a player who can't play says so: no hours, troops or heroes are aske
   await expect(mine).not.toContainText(t("joiners.troop.infantry"));
   await expectHealthyPage(page, "en");
 
+});
+
+test("JS-08 a player sees the battle groups the council published, and filters them", async ({ page }) => {
+  // The groups have their own page, so the survey stays short; locked, it shows nothing of them.
+  await page.goto(at("en", "/kvk/groups"));
+  await expect(page.getByLabel(t("kvk.password"))).toBeVisible();
+  await expect(page.locator('[data-tour="joiners-groups"]')).toHaveCount(0);
+  await unlock(page, SEED_PASSWORDS.plan);
+
+  const groups = page.locator('[data-tour="joiners-groups"]');
+  await expect(page.getByText(t("joiners.groups.hint"))).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(t("joiners.groups.title"));
+  await expectHealthyPage(page, "en");
+  // The survey page carries one line that leads here, and none of the groups themselves.
+  await page.goto(at("en", "/kvk/joiners"));
+  const link = page.locator('[data-tour="joiners-groups-link"]').getByRole("link", { name: t("joiners.groups.open") });
+  await expect(link).toBeVisible();
+  await expect(page.locator("li[data-group]")).toHaveCount(0);
+  await link.click();
+  await expect(page).toHaveURL(/\/en\/kvk\/groups$/);
+  // The demo groups: two rallies and a garrison, each with its players by alliance tag and name.
+  const cards = groups.locator("li[data-group]");
+  await expect(cards).toHaveCount(3);
+  await expect(cards.nth(0)).toContainText(t("joiners.groups.rally"));
+  await expect(cards.nth(0)).toContainText("Demo rally one");
+  await expect(cards.nth(0)).toContainText("[NAM]");
+  await expect(cards.nth(0)).toContainText("Aurelia");
+  await expect(cards.nth(2)).toContainText(t("joiners.groups.garrison"));
+  // A reserve is marked as one, and the card says what reserves are for.
+  await expect(cards.nth(0).locator("[data-reserve]")).toHaveText(t("joiners.groups.reserve"));
+  await expect(groups.locator("[data-legend]")).toContainText(t("joiners.groups.reserveHint"));
+  // A rally whose players defend what it takes: a second set of troops, and who puts which hero first, with the portrait.
+  await expect(cards.nth(0).locator("[data-hold]")).toHaveCount(3);
+  // A reserve knows what to bring when they step in.
+  await expect(cards.nth(0).locator("li").filter({ hasText: "Ingrid" }).locator("[data-troops]").first()).toContainText("50,000");
+  await expect(cards.nth(0).locator("[data-hold]").first()).toContainText("100,000");
+  // Every player of the group carries a hero of the line-up, the reserve too, so the mix holds when someone is absent.
+  await expect(cards.nth(0).locator("[data-hero]")).toHaveCount(4);
+  await expect(cards.nth(0).locator("li").filter({ hasText: "Greta" }).locator("[data-hero]")).toContainText("Amane");
+  await expect(cards.nth(0).locator("[data-hero]").first()).toHaveText(t("joiners.groups.hero").replace("{hero}", "Chenko"));
+  await expect(cards.nth(0).locator("[data-hold-hero]")).toHaveText(t("joiners.groups.hero").replace("{hero}", "Amane"));
+  await expect(groups.locator("[data-legend]")).toContainText(t("joiners.groups.holdHint"));
+  await expect(groups.locator("[data-legend]")).toContainText(t("joiners.groups.heroHint"));
+  // Whoever has no hero named sends any attack hero to a rally and any defence hero to a garrison.
+  await expect(groups.locator("[data-legend]")).toContainText(t("joiners.groups.anyHero"));
+  // Where it happens and the battle alliance are their own chips: a castle rally of [KvK], a turret rally of [TMP].
+  await expect(cards.nth(0)).toContainText(t("joiners.groups.castle"));
+  await expect(cards.nth(0)).toContainText("[KvK]");
+  await expect(cards.nth(1)).toContainText(t("joiners.groups.turret"));
+  await expect(cards.nth(1)).toContainText("[TMP]");
+  // The first rally has a troop ratio for the whole group.
+  await expect(cards.nth(0).locator("[data-group-ratio]")).toContainText("50%");
+  // Its players have numbers of troops that add up to the ratio (150,000 / 60,000 / 90,000 of 300,000).
+  await expect(cards.nth(0).locator("li").filter({ hasText: "Aurelia" }).locator("[data-troops]").first()).toContainText("100,000");
+  await expect(cards.nth(0).locator("li").filter({ hasText: "Borin" }).locator("[data-troops]").first()).toContainText("90,000");
+  // A player of the second rally has percentages instead: archers only.
+  await expect(cards.nth(1).locator("li").filter({ hasText: "Dmitri" })).toContainText("100%");
+  // A player may be in two groups: Aurelia is in both rallies.
+  await expect(cards.nth(1)).toContainText("Aurelia");
+  // Names and tags only: no Governor ID of the demo players is in the page.
+  await expect(groups).not.toContainText("40000001");
+
+  // The filter keeps the matching players and hides the other cards.
+  const find = page.getByPlaceholder(t("joiners.groups.find"));
+  await hydrated(find);
+  // "Where do I go?": a typed name gives that player one card with every group they are in, the troops and the hero.
+  const mine = page.locator('[data-tour="joiners-groups-mine"]');
+  await expect(mine).toContainText(t("joiners.groups.mine.title"));
+  await find.fill("aurelia");
+  await expect(mine.locator("[data-player]")).toHaveCount(1);
+  await expect(mine.locator("[data-place]")).toHaveCount(2);
+  await expect(mine.locator("[data-place]").first()).toContainText("Demo rally one");
+  await expect(mine.locator("[data-place]").first()).toContainText("100,000");
+  await expect(mine.locator("[data-place]").first().locator("[data-hero]")).toContainText("Chenko");
+  await expect(mine.locator("[data-place]").nth(1)).toContainText("Demo rally two");
+  await find.fill("greta");
+  await expect(cards).toHaveCount(1);
+  await expect(cards.first()).toContainText("Greta");
+  await expect(cards.first()).not.toContainText("Aurelia");
+  // A group's name finds all its players.
+  await find.fill("demo garrison");
+  await expect(cards).toHaveCount(1);
+  await expect(cards.first()).toContainText("Cyra");
+  // One kind, or one group, from the dropdowns.
+  await find.fill("");
+  await groups.getByLabel(t("joiners.groups.kind")).selectOption("rally");
+  await expect(cards).toHaveCount(2);
+  await groups.getByLabel(t("joiners.groups.kind")).selectOption("");
+  await groups.getByLabel(t("joiners.groups.group"), { exact: true }).selectOption({ label: "Demo rally two (3)" });
+  await expect(cards).toHaveCount(1);
+  await expect(cards.first()).toContainText("Dmitri");
+  await groups.getByLabel(t("joiners.groups.group"), { exact: true }).selectOption("");
+  await groups.getByLabel(t("joiners.groups.team")).selectOption("tmp");
+  await expect(cards).toHaveCount(1);
+  await expect(cards.first()).toContainText("Demo rally two");
+  // A tap on a card closes it and opens it again.
+  await cards.first().getByRole("button").click();
+  await expect(cards.first().getByText("Dmitri")).toBeHidden();
+  await cards.first().getByRole("button").click();
+  await expect(cards.first().getByText("Dmitri")).toBeVisible();
+  await groups.getByLabel(t("joiners.groups.group"), { exact: true }).selectOption("");
+  // How many players each alliance has in the groups (tags are case-sensitive: [NAM] and [Nam] are two).
+  await expect(groups).toContainText(t("joiners.groups.byAlliance"));
+  await find.fill("nobody of that name");
+  await expect(cards).toHaveCount(0);
+  await expect(groups).toContainText(t("joiners.groups.noMatch"));
+  await expect(mine).toContainText(t("joiners.groups.mine.none"));
 });

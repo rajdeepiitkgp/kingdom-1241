@@ -766,7 +766,7 @@ export function ClearRound({ roundKey, count, locale }: { roundKey: string; coun
 }
 
 /** Copies a text; where the browser has no clipboard or refuses, the text shows to copy by hand. */
-function CopyText({ text, label }: { text: string; label: string }) {
+export function CopyText({ text, label }: { text: string; label: string }) {
   const [copied, setCopied] = useState(false);
   const [blocked, setBlocked] = useState(false);
   async function copy() {
