@@ -34,6 +34,16 @@ Every chapter has the same shape, in this order:
 7. **Interview questions**: two to four `<QA q="…">` with a good answer each.
 8. **Read more** (when a topic is too big for the chapter): `<LinkCard>`s to good references, naming the section to read.
 
+## Languages
+
+The guide is written in English. Turkish is a translation under `src/content/docs/tr/`, with the same folders and file names; the reader picks the language from the menu at the top. A chapter without a Turkish file opens in English with Starlight's own "not translated yet" notice, so the Turkish guide can grow part by part.
+
+- **A translated chapter keeps the English one's shape**: the same sections, tables, diagrams, questions and `CodeLink`s. Code, file names, commands and quoted test names stay English; textbook names of algorithms stay English too, since that is what an interviewer says.
+- **Its imports sit one folder deeper** (`../../../../components/…`), and its links go to the Turkish chapters: `/kingdom-1241/tr/big-picture/the-pieces/`. Slugs stay English. A link to a chapter that isn't translated yet is fine: it opens the English text under the Turkish address.
+- **Its stamp names the English text it was made from**: one line `{/* en: 0123456789ab */}` after the imports. When you change an English chapter that has a translation, bring the Turkish one in line and renew the stamp; `tests/architecture/guide-translations.test.ts` (in the website's own test run) fails until then and prints the stamp to paste. It also compares the shape and the links.
+- The labels of the chapter boxes ("In one minute", "Try it yourself"), the footer line and the sidebar's part names are translated in `src/components/` and `astro.config.mjs`.
+- Another language is a `locales` entry in `astro.config.mjs`, its sidebar names, the labels in the components, a folder next to `tr/` and its code in the test's `LANGUAGES`.
+
 ## Rules
 
 - **Every fact is checked against the code** before it goes in: names, numbers, times, who may do what. Write what the code does, not what it probably does.

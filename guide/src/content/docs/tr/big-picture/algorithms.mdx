@@ -1,0 +1,149 @@
+---
+title: Algoritmalar ve teknikler
+description: Koddaki adı olan her algoritma ve teknik tek sayfada; ders kitabındaki adı, nerede kullanıldığı ve onu anlatan bölümle birlikte. Mülakat öncesi tekrar için.
+sidebar:
+  order: 5
+---
+
+import { Aside } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: 6bf30047498e */}
+
+<OneMinute>
+Kodun bir parçası gerçekten derinliği olan bir ders kitabı algoritmasıdır: bakanlık randevuları, yani maximum bipartite matching (maksimum iki parçalı eşleme). Çevresinde bir düzine kadar daha küçük, adı olan teknik durur: Rally Sync'te saat senkronizasyonu ve rejection sampling, iki kişinin aynı anda yazabileceği her yerde compare-and-swap, yeniden denemeler ve kilitlemeler için exponential backoff, bir hesaplayıcıda largest remainder method, değişikliği fark etmek için hashing, bir testte breadth-first search. Geri kalanın çoğu, Rally Sync'in başlangıç saatleri de dahil, dikkatli aritmetiktir ve bunu söylemekte bir sakınca yok. Bu sayfa hepsini ders kitabındaki adlarıyla listeler; böylece projeyi, bir mülakatçının üniversitede öğrendikleriyle ilişkilendirebilirsin.
+</OneMinute>
+
+```mermaid
+flowchart TB
+  subgraph share["Paylaştırma"]
+    direction TB
+    a1["Bipartite matching · randevular"]
+    a2["Largest remainder · yüzdeler"]
+    a1 ~~~ a2
+  end
+  subgraph time["Zamanda anlaşma"]
+    direction TB
+    b1["Cristian's algorithm · saat farkı"]
+    b2["Notify, then pull · canlı güncellemeler"]
+    b1 ~~~ b2
+  end
+  subgraph safe["Güvenli yazma"]
+    direction TB
+    c1["Compare-and-swap · iki yazan"]
+    c2["Advisory lock + lazy run · yalnızca bir kez"]
+    c3["Exponential backoff · denemeler, kilitlemeler"]
+    c1 ~~~ c2 ~~~ c3
+  end
+  subgraph know["Bilmek ve kanıtlamak"]
+    direction TB
+    d1["Hashing · ne değişti, kim imzaladı"]
+    d2["Rejection sampling · adil rastgele kodlar"]
+    d3["Breadth-first search · import grafiği"]
+    d1 ~~~ d2 ~~~ d3
+  end
+  share ~~~ time ~~~ safe ~~~ know
+```
+
+## Derinliği olan
+
+| Ders kitabındaki adı | Nerede | Tek cümleyle | Bölüm |
+| --- | --- | --- | --- |
+| **Maximum bipartite matching** (maksimum iki parçalı eşleme), augmenting path'lerle (artırıcı yollar; Kuhn algoritması) | Bakanlık randevuları | Sıralanmış oyuncularda aşağı in; bir oyuncunun bütün saatleri tutulmuşsa, tutanlardan birini kendi saatlerinden bir başkasına taşı; böylece en çok randevu dolar ve kimse yerini daha düşük bir puana kaptırmaz. İkinci bir geçiş, yerleştirilmiş her oyuncuya herkesi yerinde tutan en çok istediği saati verir. | [Eşleme algoritması](/kingdom-1241/tr/features/ministry-assignment/) |
+
+## Paylaştırma ve sıralama
+
+| Ders kitabındaki adı | Nerede | Tek cümleyle | Bölüm |
+| --- | --- | --- | --- |
+| **Largest remainder method** (en büyük kalan yöntemi) | Ralli takviye hesaplayıcısı | Her payı aşağı yuvarla, sonra artan birimleri en büyük kesirlere dağıt; böylece üç üçte bir 33, 33 ve 34 olarak çıkar ve toplam yine tutar. | [Hesaplayıcılar](/kingdom-1241/tr/features/calculators/) |
+| **Sort, then offsets from the slowest** (sırala, sonra en yavaşa göre farklar) | Ralli başlangıçları, karşı ralli sırası | En yavaş yürüyüş tempoyu belirler ve diğer herkes aradaki fark kadar geç başlar; karşı ralli odalarında, üçüncü liderden itibaren iki referans ralli, tek bir kaymanın ardından gelen herkesi itmesini önler. | [Rally Sync zamanlaması](/kingdom-1241/tr/features/rally-sync-timing/), [garnizon ve karşı ralli](/kingdom-1241/tr/features/garrison-and-counter/) |
+| **Gaps between sorted events** (sıralı olaylar arasındaki boşluklar) | Garnizon takviyeleri | Düşman vuruşlarını sırala; bir takviye, bir vuruştan sonraki ve bir sonrakinden önceki boşluğa inmelidir. | [Garnizon ve karşı ralli](/kingdom-1241/tr/features/garrison-and-counter/) |
+| **Swap and renumber** (yer değiştir ve yeniden numarala) | Her listenin ▲ ▼ okları | İki komşunun yerini değiştir, sonra bütün listeyi yeni sırasıyla yeniden numarala; böylece boşluklar ve çift numaralar kendiliğinden düzelir. | [İçerik editörü](/kingdom-1241/tr/admin/the-content-editor/) |
+
+## Zaman ve canlı güncellemeler
+
+| Ders kitabındaki adı | Nerede | Tek cümleyle | Bölüm |
+| --- | --- | --- | --- |
+| **Cristian's algorithm** (Cristian algoritması; NTP'nin üzerine kurulduğu fikir) | Rally Sync'in saati | Server'a saatini sor, cevabın gidiş dönüş süresinin yarısını aldığını varsay ve son sekiz örnek içinde gidiş dönüşü en kısa olana güven. | [Rally Sync zamanlaması](/kingdom-1241/tr/features/rally-sync-timing/) |
+| **Notify, then pull** (haber ver, sonra çek) | Odalar ve sohbetleri | Canlı bağlantı içeriksiz bir ping taşır; sayfa durumu bunun ardından, cookie'sini kontrol eden route üzerinden çeker. | [Rally Sync canlı](/kingdom-1241/tr/features/rally-sync-live/) |
+| **Lazy evaluation** (tembel değerlendirme) | Son tarihteki atama | Onu bir zamanlayıcı çalıştırmaz: son tarihten sonraki ilk okuma çalıştırır, bir kez. | [Eşleme algoritması](/kingdom-1241/tr/features/ministry-assignment/) |
+
+## Aynı anda iki yazan
+
+| Ders kitabındaki adı | Nerede | Tek cümleyle | Bölüm |
+| --- | --- | --- | --- |
+| **Compare-and-swap** (karşılaştır ve değiştir; optimistic concurrency, iyimser eşzamanlılık), yeniden denemelerle | Garnizonun düşman listesi, yanlış parola sayacı, savaş grupları | Yalnızca satır hâlâ okunan satırsa yaz; değilse yeniden oku ve tekrar dene. Kayıp güncellemeyi (lost update) önler. | [Garnizon ve karşı ralli](/kingdom-1241/tr/features/garrison-and-counter/), [kilitli sayfalar](/kingdom-1241/tr/data-and-security/locked-pages/) |
+| **Greedy covering** (açgözlü kaplama), önce en zayıf saat | Savaş gruplarının otomatik yerleştirilmesi (`autoPlace`) | Grupları liste sırasıyla doldur; her biri için dolmaya en uzak savaş saatine bak ve o saatte oynayabilen, en çok asker gönderen oyuncuyu ekle; ta ki her saat kaplanana ya da kimse kalmayana kadar. Hiçbir seçimi geri almaz, bu yüzden sonuç öngörülebilirdir ve konsey onu elle düzeltir. | [Yerleştirme algoritması](/kingdom-1241/tr/features/battle-groups-placing/) |
+| **Greedy allocation** (açgözlü paylaştırma), önce en iyi | Bir savaş grubunun asker sayıları (`shareTroops`) | Her oyuncu ve asker türü çiftini o askerlerin ne kadar iyi olduğuna göre sırala, sonra her çift, oyuncunun yeri olduğu ve türün hâlâ ihtiyaç duyduğu kadarını alsın. Yer ve ihtiyaç aynı toplamı verir, bu yüzden sonuç oranı tam olarak tutturur. | [Yerleştirme algoritması](/kingdom-1241/tr/features/battle-groups-placing/) |
+| **Proportional fill** (orantılı doldurma), önce en geride kalan | Bir savaş grubunun ilk kahramanları (`assignHeroes`) | İstenen her kahraman için bir oyuncu, sonra diğer her oyuncu dizilişte payının en gerisinde kalan kahramanı alır; böylece bir oyuncu yokken karışım korunur. | [Yerleştirme algoritması](/kingdom-1241/tr/features/battle-groups-placing/) |
+| **No shared mutable state** (paylaşılan değiştirilebilir durum yok): sayaç çağrıyla birlikte gider | Bir çalıştırmanın yapay zekâ token'ları (`TokenMeter`) | Tek bir fonksiyon örneği aynı anda birkaç çeviri çağrısına cevap verir, bu yüzden sürece ait bir sayaç onları karıştırırdı; her çalıştırma kendi küçük sayacını provider'a kadar aşağı verir, provider da ona ekler. | [Usage sayfası](/kingdom-1241/tr/costs/the-usage-page/) |
+| **Advisory lock in a transaction** (transaction içinde advisory lock) | Atama, yayınlama ve geç kayıtlar | Buff günü başına aynı anda tek istek; ikincisi işi yapılmış bulur ve kenara çekilir. | [Randevu çizelgesi](/kingdom-1241/tr/features/ministry-roster/) |
+| **Unique constraints as the last line of defence** (son savunma hattı olarak benzersizlik kısıtları) | Slot başına bir oyuncu, tek aktif plan, tek açık geri bildirim formu | Kod neyi unutursa unutsun, veritabanı reddeder. | [Veritabanı](/kingdom-1241/tr/data-and-security/the-database/) |
+
+<Aside type="note" title="Yalnızca kontrol et, sonra yaz olan yer">
+Çeviri pipeline'ı bir satırı kaydetmeden önce yeniden okur ve İngilizcesi değiştiyse kenara çekilir, ama kontrol ile yazma tek bir atomik adım değil, iki ayrı çağrıdır. [Pipeline bölümü](/kingdom-1241/tr/languages/the-translation-pipeline/) bunu açıkça söyler. Bir mülakatta aradaki farkı bilmek, daha güçlü garantiyi iddia etmekten daha değerlidir.
+</Aside>
+
+## Kibarca başarısız olmak
+
+| Ders kitabındaki adı | Nerede | Tek cümleyle | Bölüm |
+| --- | --- | --- | --- |
+| **Exponential backoff** (üstel geri çekilme) | Çeviri yeniden denemeleri; yanlış parola kilitlemeleri | Her yeniden deneme iki kat uzun bekler (2, 4, 8 saniye); her kilitleme iki kat uzun sürer (bir saat, bir güne kadar ikiye katlanarak). | [Çeviri pipeline'ı](/kingdom-1241/tr/languages/the-translation-pipeline/), [kilitli sayfalar](/kingdom-1241/tr/data-and-security/locked-pages/) |
+| **Rate limiting by window** (pencereyle hız sınırlama) | Kilit açmalar, kayıtlar, sohbet, sorgulamalar | Denemeleri adres ya da tarayıcı başına, ilk denemeyle başlayan bir pencerede say ve bir bütçenin ötesini reddet. | [Kilitli sayfalar](/kingdom-1241/tr/data-and-security/locked-pages/) |
+| **Fail open or fail closed, chosen per case** (duruma göre seçilen açık ya da kapalı başarısızlık) | Governor kontrolü, feed'ler, kilitli sayfalar | Çalışmayan bir yardımcı oyuncuları engellememelidir (fail open); veri sorunu olan gizli bir sayfa hiçbir şey göstermez (fail closed). | [Bir şey bozulduğunda](/kingdom-1241/tr/shipping/when-something-breaks/) |
+| **The answer as the switch** (anahtar olarak cevap) | KvK status sayfasındaki hazırlık puanları | Ücretli bir API'nin "planında yok" cevabı sıradan bir cevap olarak okunur: blok çizilmez ve plan geri geldiğinde kendiliğinden geri gelir. | [KvK status](/kingdom-1241/tr/features/kvk-status/) |
+| **A shared cache in front of a live number** (canlı bir sayının önünde paylaşılan cache) | Canlı hazırlık puanları | CDN'de beş dakikalığına tek kopya; böylece yüz açık sayfa kaynağa tek bir çağrıya mal olur. | [KvK status](/kingdom-1241/tr/features/kvk-status/) |
+
+## Hash'ler, imzalar ve rastgelelik
+
+| Ders kitabındaki adı | Nerede | Tek cümleyle | Bölüm |
+| --- | --- | --- | --- |
+| **Change detection by hashing** (hash ile değişiklik algılama) | Çeviri | İngilizce metnin her sütunu için bir parmak izi; yalnızca parmak izi değişen sütun modele gönderilir. | [Çeviri pipeline'ı](/kingdom-1241/tr/languages/the-translation-pipeline/) |
+| **HMAC** | Kilitli sayfa cookie'leri, davet bağlantıları, doğrulanmış Governor token'ları | Server'ın bir sırrıyla üretilen bir hash: geçerli olanı yalnızca server üretebilir ve parolayı değiştirmek onu da değiştirir. | [Kilitli sayfalar](/kingdom-1241/tr/data-and-security/locked-pages/), [Rally Sync odaları](/kingdom-1241/tr/features/rally-sync-rooms/) |
+| **A slow password hash** (yavaş bir parola hash'i; scrypt) | Oda parolaları, yedeğin anahtarı | Bilerek pahalıdır, böylece çevrimdışı tahmin etmek yavaş olur. | [Rally Sync odaları](/kingdom-1241/tr/features/rally-sync-rooms/), [yedekler](/kingdom-1241/tr/data-and-security/backups/) |
+| **Rejection sampling** (reddetme örneklemesi) | Oda kodları, önerilen parolalar | Bazı karakterleri kayıracak rastgele baytlar atılır ve yeniden çekilir; böylece her kod eşit olasılıklıdır. | [Rally Sync odaları](/kingdom-1241/tr/features/rally-sync-rooms/) |
+| **Authenticated encryption** (kimlik doğrulamalı şifreleme; AES-256-GCM) | Haftalık yedek | Şifreler ve ayrıca kurcalamayı fark eder. | [Yedekler](/kingdom-1241/tr/data-and-security/backups/) |
+
+## Testlerde
+
+| Ders kitabındaki adı | Nerede | Tek cümleyle | Bölüm |
+| --- | --- | --- | --- |
+| **Breadth-first search** (genişlik öncelikli arama) | Client sınırı testi | Bir tarayıcı dosyasının ulaşabildiği her import'u seviye seviye dolaş ve yalnızca server'a ait bir modülde, ona giden yolu yazdırarak testi düşür. | [Mimari testleri](/kingdom-1241/tr/testing/architecture-tests/) |
+| **A brute-force oracle** (kaba kuvvet hakemi) | Eşlemenin testi | Rastgele 200 küçük gün için hızlı algoritmayı, mümkün olan her yerleştirmeyi denemekle karşılaştır. | [Birim testleri](/kingdom-1241/tr/testing/unit-tests/) |
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="src/lib/ministry/assign.ts" />: eşleme, `assignSlots` içinde.
+- <CodeLink path="src/lib/rally-sync/clock.ts" />: saat farkı, `clockSample` ve `bestOffset` içinde.
+- <CodeLink path="src/lib/tools/rally-refill.ts" />: `largestRemainderRound`.
+- <CodeLink path="src/lib/random-code.ts" />: rejection sampling, `randomDigits` içinde.
+- <CodeLink path="src/lib/kvk/throttle.ts" />: ikiye katlanan kilitleme, saf (pure) fonksiyonlar olarak.
+- <CodeLink path="src/lib/translate/hash.ts" />: sütun başına parmak izleri.
+- <CodeLink path="tests/architecture/client-boundary.test.ts" />: genişlik öncelikli dolaşma.
+
+<TryIt>
+Henüz açıklayamadığın üç satır seç. Her biri için bölümü aç, sonra dosyasının birim testini çalıştır ve test adlarını oku, örneğin:
+
+```sh
+npx vitest run tests/lib/rally-sync/clock.test.ts tests/lib/random-code.test.ts --reporter=verbose
+```
+
+Sonra sayfayı kapat ve her birini iki cümleyle yüksek sesle söyle: problem ve onu çözen fikir.
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Bu projede hangi algoritmaları kullandın?">
+Bir klasik ve birkaç küçük algoritma. Klasik olan, yarım saatlik randevuları sıralamaya göre dağıtmak için maximum bipartite matching. Çevresinde: her telefonun saat farkını server'a göre tahmin etmek için Cristian's algorithm, iki koordinatörün aynı değeri yazabildiği yerde yeniden denemeli compare-and-swap, yeniden denemeler ve parola kilitlemeleri için exponential backoff, yuvarlanan yüzdelerin toplamı yine tutsun diye largest remainder method ve yalnızca değişen metin çevrilsin diye sütun başına hashing. Geri kalanın çoğu dikkatli aritmetik ve bunu söylerdim: ralli başlangıç saati bir çıkarma işlemidir, zor olan her telefonun saat konusunda anlaşmasını sağlamaktı.
+</QA>
+
+<QA q="Rally Sync zamanlaması bir algoritma mı?">
+Formül değil: başlangıç, vuruş eksi ralli süresi eksi yürüyüş süresine eşittir. Mühendislik onun çevresindedir. Her çekme server'ın saatini döndürür ve sayfa saat farkını gidiş dönüş süresinden tahmin eder, en kısa gidiş dönüşlü örneği tutar; bu Cristian's algorithm'dir. Geri sayım, düzeltilmiş saniye değiştiğinde ilerler ve sesler ses saatinde önceden planlanır. Yani bu, bir zamanlama (scheduling) probleminden çok bir saat senkronizasyonu problemidir.
+</QA>
+
+<QA q="Bir lock ile compare-and-swap arasında nasıl seçim yaparsın?">
+Yazanların ne sıklıkla çakıştığına ve işin ne kadar uzun olduğuna göre. İki koordinatörün aynı odaya dokunması nadirdir ve her yazma çok küçüktür, bu yüzden compare-and-swap kullanırım: yalnızca satır değişmediyse yaz, yoksa yeniden oku ve tekrar dene, en fazla beş tur. Atama birçok satıra dokunur ve günde tam olarak bir kez gerçekleşmelidir, bu yüzden orada transaction'ın içinde bir advisory lock alırım; ikinci çağıran bekler, günü işaretlenmiş bulur ve çıkar.
+</QA>

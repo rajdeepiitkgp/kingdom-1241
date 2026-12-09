@@ -1,0 +1,92 @@
+---
+title: Bu rehber nasıl okunur
+description: Rehber kimin için yazıldı, her bölüm nasıl kurulu ve ihtiyacına göre rehberi okumanın üç yolu.
+sidebar:
+  order: 1
+---
+
+import { Tabs, TabItem, Aside, Steps } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: 940d02c9a308 */}
+
+<OneMinute>
+Bu rehber, Kingdom 1241 web sitesini biraz programlama bilen ama bu proje hakkında hiçbir şey bilmeyen birine anlatır. Her bölüm aynı biçimdedir: bunun gibi bir özet, bir şema, açıklama, koda giden bağlantılar, küçük bir alıştırma ve mülakat soruları. Ana hatlar için özetleri, ayrıntı için bölümleri oku.
+</OneMinute>
+
+## Bu rehber kimin için
+
+Herhangi bir dilde "hello world" yazabiliyorsun. Server component, veritabanı migration'ı ya da cache tag nedir, henüz bilmiyor olabilirsin. Sorun değil: böyle her kelime, ilk kez önem kazandığı yerde açıklanır ve hepsi [sözlükte](/kingdom-1241/tr/start-here/glossary/) tek bir yerde durur.
+
+Amaç, **sitenin tamamını kendi cümlelerinle anlatabilmen**: ne yaptığını, parçaların birbirine nasıl oturduğunu, her tercihin neden yapıldığını ve bundan sonra neyi değiştireceğini. Bir mülakatçının CV'ndeki bir proje hakkında duymak istediği şey tam olarak budur.
+
+## Her bölümün biçimi
+
+```mermaid
+flowchart TB
+  A["⏱ Bir dakikada"] --> B["🖼 Bir şema"]
+  B --> C["📖 Açıklama"]
+  C --> D["🔎 Kodda nereye bakmalı"]
+  D --> E["💻 Kendin dene"]
+  E --> F["🎤 Mülakat soruları"]
+```
+
+- **Bir dakikada**: bölümün tek paragrafa sıkıştırılmış hali. Yalnızca on dakikan varsa on bölümün özetini oku.
+- **Bir şema**: resim önce gelir, çünkü hareket eden parçaların resmini hatırlamak, onları anlatan bir paragrafı hatırlamaktan kolaydır.
+- **Açıklama**: kısa kısımlar, sade kelimeler. Bir konu tek bölüme sığmayacak kadar büyükse (Postgres, React, HTTP), ihtiyacın olan kısmı ve okuman gereken kısmıyla birlikte iyi bir kaynağın bağlantısını alırsın.
+- **Kodda nereye bakmalı**: GitHub'da tam o dosyayı açan bağlantılar. Bu dosyalardan biri taşınırsa sitenin kendi test çalıştırmasındaki bir test başarısız olur, böylece bağlantılar doğru kalır.
+- **Kendin dene**: dizüstü bilgisayarında yapacağın küçük bir şey. Hiçbiri canlı siteyi değiştirmez.
+- **Mülakat soruları**: bir mülakatçının o bölüm hakkında sorabileceği sorular. Cevap katlanmış durur. Önce kendi cevabını sesli söyle, sonra aç ve karşılaştır.
+
+## Rehberi okumanın üç yolu
+
+<Tabs>
+  <TabItem label="Yarın mülakatım var">
+    <Steps>
+    1. [Bir dakikada proje](/kingdom-1241/tr/start-here/the-project/) bölümünü iki kez oku, bakmadan anlatabilene kadar.
+    2. [Yedi zor problem](/kingdom-1241/tr/big-picture/hard-problems/) bölümünü oku. Mülakatçıların aklında kalan hikâyeler bunlardır.
+    3. [Algoritmalar ve teknikler](/kingdom-1241/tr/big-picture/algorithms/) bölümüne göz at: koddaki adı olan her teknik tek sayfada.
+    4. Okuduğun bölümlerin mülakat sorularının üzerinden geç, sesli cevapla, sonra kontrol et.
+    </Steps>
+  </TabItem>
+  <TabItem label="Bir şeyi değiştirmek istiyorum">
+    <Steps>
+    1. [Parçalar ve birbirleriyle nasıl konuştukları](/kingdom-1241/tr/big-picture/the-pieces/) bölümünü oku, böylece hangi servisin işin içinde olduğunu bilirsin.
+    2. Değiştirdiğin özelliğin bölümünü [10. Kısımda](/kingdom-1241/tr/features/home-and-events/) oku.
+    3. Bir pull request açmadan önce [bir branch'ten production'a](/kingdom-1241/tr/shipping/branch-to-production/) bölümünü oku.
+    </Steps>
+  </TabItem>
+  <TabItem label="Hepsini istiyorum">
+    Sırayla oku. Her kısım bir öncekinin üzerine kurulur ve her sayfanın altındaki "Sonraki" düğmesi seni baştan sona götürür.
+  </TabItem>
+</Tabs>
+
+## Birkaç kural
+
+- **Saatler UTC'dir**, bir bölüm aksini söylemedikçe. Oyun UTC ile çalışır, sitenin sunucuları da öyle.
+- **Şemalar boyutunu korur.** Telefonda geniş bir şema kendi kutusunun içinde yana kayar.
+- **"Site sahibi" (owner)**, siteyi kuran ve anahtarlarını elinde tutan kişidir: yani sen. Bu aynı zamanda kodda bir roldür ve başka kimsede olmayan yetkileri vardır (rolleri [siteyi kimler kullanır](/kingdom-1241/tr/big-picture/who-uses-it/) bölümü açıklar).
+- **Dosya yolları** deponun en üstünden başlar, <CodeLink path="src/proxy.ts" /> gibi.
+- **Tarihler önemlidir.** Rehber, kodu okuduğun commit'teki haliyle anlatır. Kod değiştiğinde, onu açıklayan bölüm de kural gereği aynı pull request içinde değişir.
+
+<Aside type="danger" title="Herhangi bir şey denemeden önce tek kural">
+`scripts/` içindeki betikleri (`npm run translate`, `npm run backup` ya da `npm run prune` gibi) "ne yaptıklarını görmek" için dizüstü bilgisayarında asla çalıştırma. Bu betikler, production anahtarlarını tutan `.env.local` dosyasını okur, yani gerçek veritabanı üzerinde işlem yaparlar. Bu rehberdeki her "Kendin dene" güvenlidir; bunların dışındaki her şeyi önce oku.
+</Aside>
+
+<TryIt>
+1. Depoyu VS Code'da aç ve <CodeLink path="CLAUDE.md" /> dosyasını aç. Uzundur: yalnızca başlıkları oku. Bu dosya projenin kural kitabıdır; her değişikliğin (bir insan da yapsa, Claude da yapsa) uyması gereken talimatlar.
+2. Bu rehberde <kbd>Ctrl</kbd> + <kbd>K</kbd> tuşlarına bas (Mac'te <kbd>⌘</kbd> + <kbd>K</kbd>) ve "hydration" kelimesini ara. Arama bütün bölümlerde çalışır.
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Gurur duyduğun bir projeni anlat.">
+Üç parçayla sınırlı tut. **Ne:** bir mobil strateji oyununun tek bir krallığındaki oyuncular için canlı bir web sitesi; on dilde, parolayla kilitli savaş planları ve birçok oyuncunun saldırısını aynı saniyede vurduran bir araçla. **Nasıl:** Vercel üzerinde Next.js ve Supabase üzerinde bir Postgres veritabanı; ücretsiz planlara sığacak şekilde tasarlandı, yapay zekâ çevirisi yalnızca metin değiştiğinde çalışıyor. **Çalıştığının kanıtı:** her değişiklikte yaklaşık 950 birim testi ve üç cihazda 61 tarayıcı testi çalışıyor. Sonra dur ve neyi derinleştireceklerini onlar seçsin. Ayrıntılar [sonraki bölümde](/kingdom-1241/tr/start-here/the-project/).
+</QA>
+
+<QA q="Kendi yazmadığın bir kod tabanını, satır satır okumadan nasıl tanırsın?">
+Dışarıdan başla: kullanıcıları için ne yapıyor, hangi servislerle konuşuyor, istekler nereden giriyor. Sonra tek bir isteği baştan sona takip et (bu site için: bir sayfa açan ziyaretçi, [5. Kısım](/kingdom-1241/tr/one-request/the-proxy/)). Sonra projenin kendine koyduğu kuralları (burada CLAUDE.md) ve kodun ne yapması gerektiğini söyleyen testleri oku. Tek tek dosyaları ancak ondan sonra oku; testlerin işaret ettiklerinden başlayarak.
+</QA>

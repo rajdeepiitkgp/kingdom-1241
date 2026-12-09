@@ -1,9 +1,12 @@
 ---
 /** A small thing to do on your own machine. Never against the live site's data. */
 import { Icon } from "@astrojs/starlight/components";
+
+// The label follows the page's language (Turkish under /tr/, English everywhere else).
+const label = Astro.locals.starlightRoute?.lang === "tr" ? "Kendin dene" : "Try it yourself";
 ---
 
-<aside class="try-it" aria-label="Try it yourself">
-  <p class="try-it__label"><Icon name="laptop" size="1.1em" /> Try it yourself</p>
+<aside class="try-it" aria-label={label}>
+  <p class="try-it__label"><Icon name="laptop" size="1.1em" /> {label}</p>
   <div class="try-it__body"><slot /></div>
 </aside>

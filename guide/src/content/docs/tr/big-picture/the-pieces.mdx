@@ -1,0 +1,142 @@
+---
+title: Parçalar ve birbirleriyle nasıl konuştukları
+description: Tarayıcı ve sitenin kullandığı yedi dış servis, her birinin ne yaptığı ve yönetim formundan bütün dillere kadar adım adım izlenen tek bir düzenleme.
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: 24d96fa34906 */}
+
+<OneMinute>
+Vercel sitenin kodunu çalıştırır, sayfalarının kopyalarını tutar ve ziyaretçilerini sayar; Supabase verileri, konseyin oturum açmasını, görselleri ve Rally Sync'in canlı ping'lerini tutar. İkisi de Frankfurt'ta, yan yana durur. Anthropic'in Claude'u çevirir ve özetler. MightPulse ve kingshot.net oyun verisi sağlar. Discord konseyin oturumunu açar ve uyarıları alır. GitHub kodu barındırır ve zamanlanmış her işi çalıştırır. Tarayıcı siteyle konuşur; site de geri kalan her şeyle konuşur, böylece hiçbir gizli anahtar tarayıcıya ulaşmaz.
+</OneMinute>
+
+## Harita
+
+```mermaid
+flowchart TB
+  P["📱 Oyuncunun tarayıcısı"]
+  subgraph FRA["Frankfurt"]
+    direction TB
+    V["Vercel<br/>Next.js sunucusu + önbellek"]
+    S[("Supabase<br/>Postgres · Auth<br/>Storage · Realtime")]
+  end
+  G["GitHub<br/>kod · kontrol · zamanlama"]
+  subgraph OUT["Dış servisler"]
+    direction TB
+    A["Anthropic · çeviri, özet"]
+    MP["MightPulse · ittifaklar, Governor ID'ler"]
+    K["kingshot.net · hediye kodları"]
+    D["Discord · konsey oturumu, uyarılar"]
+    A ~~~ MP ~~~ K ~~~ D
+  end
+  P -->|"sayfalar, formlar"| V
+  P -.->|"ping, yalnızca Rally Sync"| S
+  V <-->|"SQL, webhook'lar"| S
+  V --> OUT
+  G -->|"deploy, işler"| V
+  G -->|migrations| S
+```
+
+## Her parça tek satırda
+
+| Parça | Bu site için ne yapar | Neden bu |
+| --- | --- | --- |
+| **Vercel** | Next.js uygulamasını derler, sayfaları CDN'inden sunar, sunucu kodunu (sayfalar, Server Action'lar, altı API rotası) Frankfurt'ta çalıştırır; ziyaretçileri ve sayfa görüntülemelerini (Web Analytics, istek ve gün başına bir hash, çerez yok) ve sayfaların ne kadar hızlı hissettirdiğini (Speed Insights) sayar. | Next.js'i yazanların ürünü; hobi projeleri için ücretsiz plan; her pull request için bir önizleme sitesi. |
+| **Supabase** | Bütün veriler için Postgres (37 tablo), konseyin Discord ile oturum açması için Auth, editör görselleri için Storage, Rally Sync'in ping'leri için Realtime. | Oturum açma ve depolama dahil gerçek bir Postgres veritabanı, ücretsiz planda. |
+| **Anthropic** | Claude Haiku her metni diğer dokuz dile çevirir ve istendiğinde savaş geri bildirimlerini özetler. Yerine Google'ın Gemini'si geçebilir. | Ayda yaklaşık bir dolara iyi çeviri kalitesi. |
+| **MightPulse** | Oyun istatistikleri: ittifakların gücü, liderleri ve üyeleri (günlük) ve bir Governor ID'nin var olup olmadığı (geri bildirim formu ve bakanlık kayıtları). | Krallığın sayılarını zaten topluyor ve anahtarlı bir API üzerinden sunuyor. |
+| **kingshot.net** | Bir hayran sitesinin çalışan hediye kodları listesi, saatte bir okunur. | Ücretsiz, anahtar yok, zaten bakımı yapılıyor. |
+| **Discord** | Konsey onunla oturum açar; uyarılar da (çok sayıda yanlış parola, geç bir bakanlık kaydı) konseyin bir kanalına gider. | Krallık zaten orada yaşıyor. |
+| **GitHub** | Kod, pull request'ler, her değişiklikteki kontroller ve zamanlamalar: saatlik hediye kodları, günlük ittifak eşitlemesi ve temizlikler, haftalık yedek. | Herkese açık bir depo için ücretsiz, işleri çalıştıran makineler dahil. |
+
+## Kim kiminle konuşur: üç kural
+
+1. **Tarayıcı yalnızca siteyle konuşur.** Sayfalar, formlar ve Rally Sync odasının durumu, hepsi Vercel'den gelir. Tek istisna: bir Rally Sync sayfası doğrudan Supabase'e bir Realtime bağlantısı açar ve bu bağlantı yalnızca "bir şey değişti" ping'lerini taşır, asla veri taşımaz. Sayfa sonra yeni durumu siteden ister.
+2. **Gizli anahtarlar sunucuda kalır.** Supabase gizli anahtarı, Anthropic anahtarı ve MightPulse anahtarı yalnızca Vercel'in ayarlarında (ve işler için GitHub'ınkilerde) bulunur. Kod herkese açıktır; anahtarları ortam değişkenlerinden okur.
+3. **Servisler arası çağrılar imzalıdır.** Veritabanı siteye "bu satır değişti" dediğinde ya da GitHub ondan ittifakları eşitlemesini istediğinde, istek ortak bir gizli anahtar taşır (`TRANSLATE_WEBHOOK_SECRET`). Onu taşımayan her şey reddedilir.
+
+## Tek bir düzenleme, baştan sona
+
+Bir moderatör İngilizce bir duyuru kaydettiğinde olanlar:
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor M as Moderatör
+  participant V as Site (Vercel)
+  participant DB as Veritabanı
+  participant AI as Claude
+  M->>V: Kaydet
+  V->>V: rolü kontrol et
+  V->>DB: İngilizceyi yaz
+  V->>V: önbelleği düşür
+  V-->>M: Kaydedildi
+  DB->>V: satır değişti
+  V-->>DB: 200 OK
+  V->>AI: çevir
+  AI-->>V: 9 dil
+  V->>DB: onları kaydet
+  V->>V: önbelleği düşür
+  Note over M,AI: Sonraki ziyaretçi, hangi dilde olursa: taze sayfa
+```
+
+Dikkat etmeye değer üç ayrıntı:
+
+- **4. ve 11. adımlar önbelleğe alınmış sayfayı atar.** Onlar olmasa oyuncular eski metni bir güne kadar görürdü. Bu önbelleği (cache) [7. Kısım](/kingdom-1241/tr/caching/what-is-cached/) anlatır.
+- **7. adım, çeviri çalışmadan önce yanıt verir.** Veritabanı bir yapay zekâyı beklememeli. Site işi yanıt verdikten sonra bitirir (Next.js'in `after()` fonksiyonu).
+- **Yapay zekâ çalışmıyorsa,** istek aralarındaki bekleme uzayarak dört defaya kadar denenir. Yine başarısız olursa İngilizce metin zaten yayındadır ve sonraki bir çalıştırma boşluğu doldurana kadar her dil ona düşer. Hiçbir şey bozulmaz.
+
+## Neden Frankfurt
+
+Tek bir sayfa ya da eylem çoğu zaman art arda birkaç veritabanı çağrısı yapar. Rally Sync'te bir Re-sync yaklaşık sekiz tane yapar. Kod Vercel'in varsayılan bölgesinde, ABD'nin doğu kıyısında çalışırken her çağrı veritabanına ulaşmak için Atlantik'i geçiyordu ve bir Re-sync, ralli liderlerine tanıdığı güvenlik payının yaklaşık iki saniyesini kaybediyordu. Kodu veritabanının yanına (`fra1`, Frankfurt) taşımak bunu çözdü. O günden beri kural şu: ikisi her zaman birlikte taşınır.
+
+<Aside type="tip" title="Bölge yanıtın neresinde?">
+Vercel'den gelen her yanıt `arn1::fra1::…` gibi bir `x-vercel-id` başlığı taşır. İlk kısım ziyaretçiye en yakın CDN konumudur (burada Stockholm), ikincisi kodun çalıştığı bölgedir.
+</Aside>
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="vercel.json" />: bölge, tek satır.
+- <CodeLink path="src/lib/supabase/" />: iki veritabanı istemcisi. `public.ts` yayınlanabilir anahtarı kullanır (yalnızca yayınlanmış içerik), `admin.ts` gizli anahtarı (yalnızca sunucu).
+- <CodeLink path="src/lib/translate/provider.ts" />: Anthropic, Gemini ya da "off" arasında seçim yapar ve yeniden dener.
+- <CodeLink path="supabase/webhooks.sql" />: bir içerik satırı değiştiğinde siteyi çağıran trigger'lar.
+- <CodeLink path="src/app/api/translate/route.ts" />: o trigger'ların öbür ucu.
+- <CodeLink path="src/lib/alerts.ts" />: Discord uyarısı, otuz satır kadar.
+- <CodeLink path="src/lib/rally-sync/realtime.ts" />: yalnızca ping'leri dinleyen küçük Realtime istemcisi.
+
+<TryIt>
+1. <CodeLink path="vercel.json" /> dosyasını aç. O tek satır, "neden Frankfurt" hikâyesinin tamamı.
+2. Canlı siteyi Chrome'da aç, geliştirici araçlarını aç (<kbd>F12</kbd>), **Network** sekmesine git, sayfayı yenile, ilk isteğe tıkla ve `x-vercel-id` yanıt başlığını bul. Sana hangi CDN konumu hizmet verdi?
+3. <CodeLink path="src/app/api/translate/route.ts" /> dosyasını aç ve `after(` geçen satırı bul. İçindeki her şey, veritabanı yanıtını çoktan aldıktan sonra çalışır.
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Bana mimarini anlat.">
+"Tarayıcı, Vercel'deki bir Next.js uygulamasıyla konuşur. Vercel önbelleğe alınmış sayfaları CDN'inden sunar ve sunucu kodunu Frankfurt'ta, bir Supabase Postgres veritabanının yanında çalıştırır; bu veritabanı konseyin Discord ile oturum açmasını, görsel depolamayı ve canlı aracın Realtime ping'lerini de üstlenir. Bir metin düzenlendiğinde bir veritabanı trigger'ı siteyi çağırır; site metni Claude ile çevirir ve önbelleği yeniler. Oyun verisi iki dış API'den gelir; saatlik hediye kodu kontrolü ve haftalık şifreli yedek gibi zamanlanmış işleri de GitHub Actions çalıştırır." Bunu söylerken bu bölümdeki haritayı çiz.
+</QA>
+
+<QA q="Tarayıcı neden veritabanını doğrudan okumuyor? Supabase buna izin veriyor.">
+Herkese açık içerik için, yayınlanabilir anahtar ve satır düzeyinde güvenlikle (row-level security) okuyabilirdi. Ama kilitli savaş planlarının herkese açık bir okuma kuralı hiç yok: yalnızca sunucuda, parola kontrolünden sonra, gizli anahtarla okunurlar. Her okumayı sunucuda tutmak ayrıca önbelleğe alma, loglama ve erişim kontrolü için tek bir yer demektir; tarayıcı da daha az kod indirir. Tek istisna Rally Sync'in Realtime bağlantısıdır; o da içeriksiz ping'ler taşır, verinin kendisi yine site üzerinden, odanın çerezinin arkasından gelir.
+</QA>
+
+<QA q="Dış servislerinden biri çalışmadığında ne olur?">
+Her biri yumuşak biçimde hata verir. Anthropic çalışmıyorsa: İngilizce metin yayındadır, diğer diller sonraki bir çalıştırmaya kadar İngilizceye düşer. MightPulse çalışmıyorsa: Ana Sayfa dünün ittifak sayılarını korur, site sahibi bunları elle düzeltebilir ve geri bildirim formu oyuncuları engellemek yerine adlarını yazmalarına izin verir. kingshot.net çalışmıyorsa: hediye kodları olduğu gibi kalır; iş ancak altı saat sonra hata bildirir. Supabase çalışmıyorsa: herkese açık sayfalar yine önbellekten gelir ve içerik yükleyicileri hata sayfası yerine pakete gömülü başlangıç içeriğine düşer; kilitli savaş sayfaları ise yer tutucu içeriği gerçekmiş gibi göstermek yerine plan olmadığını söyler.
+</QA>
+
+<QA q="Yönetim formu doğrudan çevirmek yerine neden veritabanı siteni çağırıyor?">
+Çünkü metin birden fazla yoldan değişebilir: yönetim formları, bir seed çalıştırması, yedekten geri yükleme ya da veritabanında elle yapılan bir düzeltme. Tablodaki bir trigger bunların hepsini yakalar, böylece çeviri asla unutulmaz. Kaydetmeyi de hızlı tutar: moderatör hemen "Saved" [Kaydedildi] yanıtını alır, çeviri ise arka planda yapılır.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="after()" description="Next.js belgeleri: bir rota önce nasıl yanıt verir, işini sonra nasıl bitirir (diyagramın 7. adımı)." href="https://nextjs.org/docs/app/api-reference/functions/after" />
+<LinkCard title="Row Level Security" description="Supabase belgeleri. “Bypassing Row Level Security” bölümünü oku: gizli anahtar neden asla bir tarayıcıya ulaşmamalı." href="https://supabase.com/docs/guides/database/postgres/row-level-security#bypassing-row-level-security" />
+<LinkCard title="Regions" description="Vercel belgeleri: bölge nedir ve bölge listesi şehirlerle nasıl eşleşir." href="https://vercel.com/docs/regions" />

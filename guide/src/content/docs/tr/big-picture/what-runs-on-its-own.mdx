@@ -1,0 +1,127 @@
+---
+title: Kendi kendine çalışanlar
+description: Saate göre çalışan işler, bir şey olduğu için çalışanlar, her birinin nerede çalıştığı ve biri çalışmadığında ne olduğu.
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: 72702b8ffff7 */}
+
+<OneMinute>
+Kimse bir düğmeye basmadan pek çok şey olur. Saate göre: veritabanı her beş dakikada boşta kalan Rally Sync odalarını kapatır; GitHub her saat hediye kodlarını kontrol eder; her gece eski build'ler, süresi dolmuş geri bildirimler ve kullanılmayan görseller silinir, ittifaklar eşitlenir ve canlı site kontrol edilir; her pazartesi bütün içerik şifrelenerek yedeklenir. Olaylara göre: bir metni kaydetmek çevirisini tetikler, bir pull request kontrolleri ve bir önizlemeyi tetikler, bir merge de siteyi ve veritabanı değişikliklerini yayına alır.
+</OneMinute>
+
+## Saate göre (UTC)
+
+```mermaid
+flowchart TB
+  subgraph allday["Gün boyu"]
+    direction TB
+    R["Her 5 dakikada · boştaki Rally Sync odaları kapatılır<br/><i>veritabanında</i>"]
+    G["Her saatin 23. dakikasında · hediye kodları kontrol edilir;<br/>süresi dolan kodlar ve duyurular Ana Sayfa'dan kalkar<br/><i>GitHub Actions</i>"]
+  end
+  subgraph night["Her gece"]
+    direction TB
+    a["03:17 · veritabanı kendi iş geçmişini kırpar"]
+    b["03:29 · eski Vercel build'leri silinir"]
+    c["04:17 · yalnızca pazartesi: şifreli yedek"]
+    d["05:41 · süresi dolan geri bildirim, kapalı odalar,<br/>eski kayıtlar, kullanılmayan görseller silinir"]
+    e["06:07 · ittifaklar MightPulse'tan eşitlenir"]
+    f["06:30 · canlı sitenin salt okunur kontrolü"]
+    a --> b --> c --> d --> e --> f
+  end
+  allday ~~~ night
+```
+
+| Ne zaman (UTC) | Ne | Nerede çalışır |
+| --- | --- | --- |
+| Her 5 dakikada | 30 dakikadır kimsenin bakmadığı ya da bir günden eski Rally Sync odalarını kapatmak | Veritabanının kendisi (pg_cron) |
+| Her saat :23'te | kingshot.net'in hediye kodlarını okuyup Ana Sayfa'yı güncellemek; süresi dolan kodları ve duyuruları Ana Sayfa'dan kaldırmak; bakma zamanı geldiğinde KvK sonuçlarına bakmak (günde bir kez, bir sonuç beklenirken saatte bir) | **Gift codes** workflow'u → site |
+| Her gün 03:17 | Veritabanının üç günden eski iş geçmişini silmek | Veritabanı (pg_cron) |
+| Her gün 03:29 ve her deploy'dan sonra | Eski Vercel build'lerini silmek; canlı olanı ve ondan önceki korunur | **Prune deployments** workflow'u → Vercel |
+| Pazartesi 04:17 | Her tablonun ve içerik görsellerinin şifreli yedeği, 90 gün saklanır | **Maintenance** workflow'u |
+| Her gün 05:41 | Saklama süresi geçmiş geri bildirimi, kapalı odaları, haftasından iki hafta sonra bakanlık kayıtlarını, hiçbir metnin kullanmadığı görselleri silmek | **Maintenance** workflow'u |
+| Her gün 06:07 | İttifakların adlarını, gücünü, liderlerini ve üyelerini MightPulse'tan eşitlemek | **Maintenance** workflow'u → site |
+| Her gün 06:30 | Canlı siteyi bir tarayıcıda açmak: her dilde Ana Sayfa, ana sayfalar, ittifaklar, bulunamadı sayfası | **E2E live** workflow'u |
+| Pazartesileri | Paket güncellemeleri önermek | Dependabot |
+
+<Aside type="note" title="Listede olmayanlar">
+Sayfa önbelleğinin bir işi yoktur. Önbelleğe alınmış bir sayfa bir güne kadar tutulur; ondan sonraki ilk ziyaret arka planda bir yeniden oluşturmayı tetikler. "Günde bir kez, istek gelince" yaklaşımının bir zamanlayıcıdan neden daha ucuz olduğunu [7. Kısım](/kingdom-1241/tr/caching/what-is-cached/) anlatır.
+
+Bakanlık randevularının da bir işi yoktur. Her buff gününün son başvuru anında hesaplanırlar, ama bunu bir saat başlatmaz: son başvuru anından sonraki ilk ziyaret, günün henüz yapılmadığını görür ve atamayı bir kez çalıştırır. Bunun burada bir zamanlamadan neden daha güvenli olduğunu [atama bölümü](/kingdom-1241/tr/features/ministry-assignment/) anlatır.
+</Aside>
+
+## Bir şey olduğu için
+
+```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 200}}}%%
+flowchart LR
+  E1["Metin İngilizce kaydedildi"] --> T["veritabanı trigger'ı → site<br/>9 dile çevirir"]
+  E2["Pull request açıldı ya da güncellendi"] --> C["kontroller: lint, tipler, birim testleri,<br/>build, 3 cihazda tarayıcı testleri<br/>+ site dosyaları değiştiyse bir önizleme sitesi"]
+  E3["main'e merge edildi"] --> D["site dosyaları değiştiyse Vercel siteyi yayına alır<br/>+ yeni migration'lar veritabanına uygulanır<br/>+ eski build'ler silinir"]
+  E4["Tek bir planda çok sayıda yanlış parola"] --> A["konseyin Discord'unda uyarı"]
+```
+
+## Saati neden GitHub işletiyor
+
+Vercel de zamanlanmış işler çalıştırabilir, ama ücretsiz (Hobby) planında en fazla günde bir kez, seçtiğin saatin içindeki herhangi bir anda. Hediye kodlarının saatlik kontrole ihtiyacı var. Yedeğin, şifreli dosyasını 90 gün saklayacak bir yere ihtiyacı var; bazı bakım görevlerinin de Supabase komut satırı aracına ihtiyacı var. GitHub Actions bunların hepsini herkese açık bir depoda ücretsiz yapar ve her çalıştırma geride bir log ile bir "Run workflow" düğmesi bırakır.
+
+Sitenin verisini değiştiren işler bunu doğrudan yapmaz: sitenin API rotalarından birine (örneğin `POST /api/gift-codes/sync`) ortak gizli anahtarla bir istek gönderirler. Site işi kendi koduyla, kendi loglamasıyla ve önbellek yenilemesiyle yapar; tıpkı "Check now" [Şimdi kontrol et] düğmesine basan bir moderatör için yapacağı gibi.
+
+Veritabanının kendi işleri (boşta kalan odaları kapatmak) Postgres'in içinde **pg_cron** ile çalışır; bu, SQL'i bir zamanlamaya göre çalıştıran bir eklentidir. Ağ yok, gizli anahtar yok, arada bozulabilecek bir şey yok.
+
+## Bir iş çalışmadığında
+
+Zamanlanmış işlerin çalışacağı garanti değildir ve kod da bunu varsayar:
+
+- **GitHub zamanlamaları yapabildiğinde çalıştırır.** Yük altında saatlik bir iş geç başlayabilir ya da bir saati atlayabilir. Bu yüzden hediye kodu çalıştırması "bir saat önce" diye varsaymak yerine önceki çalıştırmanın bittiği yere kadar (en fazla bir gün) geriye bakar, böylece hiçbir süre dolumu kaçmaz.
+- **GitHub**, 60 gün boyunca commit almayan herkese açık bir deponun **bütün zamanlamalarını duraklatır.** Dependabot'un haftalık pull request'leri genellikle bunu önler; merge edilen bir pull request onları yeniden başlatır.
+- **pg_cron kullanılamıyor olabilir.** Eklenti kurulamıyorsa boşta kalan odaları onun yerine günlük temizlik kapatır.
+- **Başarısız olan bir iş bunu söyler.** Başarısız olan bir iş GitHub'da kırmızıya döner ve GitHub site sahibine e-posta atar. Hediye kodu işi yalnızca sorun sitenin veritabanındaysa ya da kingshot.net'e altı saattir ulaşılamıyorsa başarısız olur; daha kısa kesintilerde bir sonraki saat yeniden denenir, o kadar.
+
+## Site sahibinin düğmeleri
+
+**Maintenance** workflow'unda elle çalıştırılan işler için bir menü de vardır (Actions → Maintenance → Run workflow); aralarında şunlar bulunur: `seed` ve `sync-ui` (başlangıç içeriğini ve arayüz metinlerini veritabanına getirir), `translate` (eksik çevirileri doldurur), `revalidate` (önbelleği yeniler), `backup`, `prune`, `webhooks` ve `config-push` (depoda tutulan veritabanı trigger'larını ve oturum açma ayarlarını uygular). Her birini SETUP.md açıklar.
+
+<Aside type="danger" title="Bunları dizüstü bilgisayarında değil, GitHub'da çalıştır">
+Bunların her birinin `scripts/` içinde bir `npm run` ikizi var ve onlar `.env.local` dosyandaki production anahtarlarını kullanır. Workflow'u kullan; loglanır ve aynı koddur.
+</Aside>
+
+## Kodda nereye bakmalı
+
+- <CodeLink path=".github/workflows/" />: bütün workflow'lar; her biri ne yaptığını söyleyen bir yorumla başlar.
+- <CodeLink path=".github/workflows/maintenance.yml" />: zamanlamalar ve menü; `TASK:` satırı, zamanlanmış bir çalıştırmanın görevini nasıl seçtiğini gösterir.
+- <CodeLink path=".github/workflows/gift-codes.yml" />: saatlik iş, baştan sona okunacak kadar kısa.
+- <CodeLink path="src/app/api/gift-codes/sync/route.ts" />: o işin siteden yapmasını istediği şey.
+- <CodeLink path="supabase/migrations/0012_rally_sync.sql" />: pg_cron işleri, dosyanın sonuna doğru.
+
+<TryIt>
+1. GitHub'da **Actions → Gift codes** sayfasını aç ve son on çalıştırmanın başlangıç saatlerine bak. "Her saat" gerçekte ne kadar düzenli?
+2. <CodeLink path=".github/workflows/maintenance.yml" /> dosyasını aç ve `TASK:` ile başlayan satırı bul. Pazartesi 04:17'de hangi görevin çalıştığını ve bunun neden `prune` olmadığını çöz.
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Serverless bir web sitesi için zamanlanmış işleri nasıl çalıştırıyorsun?">
+İşe göre iki yolla. Yalnızca veritabanına dokunan işler Postgres'in içinde pg_cron ile çalışır (boşta kalan Rally Sync odalarını her beş dakikada kapatmak). Sitenin koduna, bir dış API'ye ya da dosya depolamaya ihtiyaç duyan işler GitHub Actions'ta bir cron zamanlamasıyla çalışır: sitenin korumalı bir API rotasını ortak bir gizli anahtarla çağırırlar, böylece iş, bir moderatör düğmeye bastığındakiyle aynı koddan, aynı loglamadan ve aynı önbellek yenilemesinden geçer. Vercel'in kendi cron'u işe yaramazdı: ücretsiz planında bir iş en fazla günde bir kez çalışır.
+</QA>
+
+<QA q="Geç çalışan ya da hiç çalışmayan zamanlanmış işler için ne yapıyorsun?">
+Her işi, geç kalan ya da kaçan bir çalıştırma zararsız olacak şekilde tasarlıyorum. Saatlik hediye kodu işi "bir saat önce"ye değil, son çalıştırmanın bittiği yere kadar geriye bakar. Günlük temizlik, pg_cron'un kaçırdığı her şeyi de yakalar. İşler yalnızca bir insanın bakması gerektiğinde gürültüyle başarısız olur: GitHub çalıştırmayı kırmızıya çevirir ve site sahibine e-posta atar; canlı sitenin günlük, salt okunur tarayıcı kontrolü de bozuk bir deploy'u yakalar.
+</QA>
+
+<QA q="Yabancıların iş endpoint'lerini çağırmasını nasıl engelliyorsun?">
+İşlerin ve veritabanı trigger'larının çağırdığı her rota, `Authorization` başlığında bir gizli anahtar ister ve bu anahtar sunucuda karşılaştırılır; o olmadan yanıt 401'dir. Gizli anahtar Vercel'de (site için) ve GitHub'ın şifreli secret'larında (işler için) saklanır, herkese açık kodda ise asla bulunmaz.
+</QA>
+
+## Daha fazlası
+
+<LinkCard title="The schedule event" description="GitHub belgeleri, “schedule” bölümü: workflow'lar için cron sözdizimi ve çalıştırmaların neden gecikebildiği." href="https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule" />
+<LinkCard title="Supabase Cron" description="Supabase'in pg_cron rehberi: veritabanının içinde çalışan işler." href="https://supabase.com/docs/guides/cron" />
+<LinkCard title="Cron jobs: usage and pricing" description="Vercel belgeleri: ücretsiz planın günde bir kez sınırı." href="https://vercel.com/docs/cron-jobs/usage-and-pricing" />

@@ -1,10 +1,15 @@
 ---
 /** Starlight's footer (edit link, previous / next) plus the copyright line. */
 import Default from "@astrojs/starlight/components/Footer.astro";
+
+const line =
+  Astro.locals.starlightRoute?.lang === "tr"
+    ? "© 2026 Rajdeep Biswas. Tüm hakları saklıdır. Bu rehber, anlattığı kod gibi, açık kaynak değildir."
+    : "© 2026 Rajdeep Biswas. All rights reserved. The guide, like the code it explains, is not open source.";
 ---
 
 <Default />
-<p class="copyright">© 2026 Rajdeep Biswas. All rights reserved. The guide, like the code it explains, is not open source.</p>
+<p class="copyright">{line}</p>
 
 <style>
   .copyright {

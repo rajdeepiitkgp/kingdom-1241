@@ -1,0 +1,132 @@
+---
+title: Yedi zor problem
+description: Kodu en çok şekillendiren problemler, her birinin nasıl çözüldüğü ve ne öğrettiği. Mülakatçıların aklında kalan hikâyeler.
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from "@astrojs/starlight/components";
+import OneMinute from "../../../../components/OneMinute.astro";
+import TryIt from "../../../../components/TryIt.astro";
+import QA from "../../../../components/QA.astro";
+import CodeLink from "../../../../components/CodeLink.astro";
+
+{/* en: c10f54f60f37 */}
+
+<OneMinute>
+Kodun bugünkü şeklinin çoğunu yedi problem açıklar: ücretsiz planların içinde kalmak, büyük bir yapay zekâ faturası olmadan on dile çevirmek, her saat dilimindeki oyuncuya doğru saati göstermek, birçok oyuncunun rallisini aynı saniyede indirmek, herkese açık kodda sır tutmak, bir tarayıcıda bir özellik eksik diye sayfayı asla bozmamak ve günde 48 randevuyu adil paylaştırmak. Her bölüm kısa bir hikâye: problem, çözüm, ders. Bunları hikâye olarak öğren; anlatırken de öyle anlatacaksın.
+</OneMinute>
+
+```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 200}}}%%
+flowchart LR
+  P1["💸 Ücretsiz planlar"] --> S1["bir gün cache, değişince geçersiz<br/>eski build'leri sil · canlı bağlantı bütçesi"]
+  P2["🌐 On dil"] --> S2["kaydederken çevir, yalnızca değişeni<br/>varsayılan küçük model"]
+  P3["🕐 Saat dilimleri"] --> S3["server'da UTC<br/>yerel saat yalnızca tarayıcıda"]
+  P4["🎯 Aynı saniye"] --> S4["server saat farkı · tam saniyeler<br/>sesler önceden planlı"]
+  P5["🔒 Açık kod, gizli planlar"] --> S5["yalnızca server okur · imzalı cookie'ler<br/>şifreli yedekler"]
+  P6["📱 Her tarayıcı"] --> S6["özelliği algıla, olmayanı gizle<br/>bozuk bir ek, sayfayı asla bozmaz"]
+  P7["👑 48 randevu"] --> S7["puana göre sırala, sonra eşle<br/>oyuncuyu taşı, asla çıkarma"]
+```
+
+## 1. Ücretsiz planların içinde kalmak
+
+**Problem.** Barındırılan her hizmet bir şeyi sayar. Vercel **ISR yazmalarını** sayar: cache'teki bir sayfanın her yeniden oluşturuluşu, her dilde ayrı ayrı. Ücretsiz planı ayda 200.000 yazmaya izin verir. Sayfalar beş dakikada bir yenilenirken yalnızca ilk hafta, ayın %65'ini harcadı. Her build yaklaşık 150 MB ve ücretsiz depolama 10 GB. Supabase'in ücretsiz Realtime'ı 200 açık bağlantıya izin verir, Rally Sync ise her tarayıcı için bir bağlantı açar.
+
+**Çözüm.** Sayfalar bir gün cache'te tutulur ve *içerikleri değiştiği anda* atılır (her kayıt kendi cache etiketini geçersiz kılar), yani günlük yenileme yalnızca bir güvenlik ağıdır. Bir workflow her deploy'dan sonra eski build'leri siler. Rally Sync'in oda limitleri site sahibinin ayarıdır, ama ayar formu toplamı 180 tarayıcıyı aşabilecek her kombinasyonu reddeder, veritabanının kendisi de 181. tarayıcıyı reddeder.
+
+**Ders.** Bir varsayılana güvenmeden önce ölç. "Beş dakikada bir yenile" kulağa zararsız geliyordu, ta ki faturanın sayacı aksini söyleyene kadar.
+
+## 2. Büyük bir yapay zekâ faturası olmadan on dil
+
+**Problem.** Her metin on dilde var olmalı ve moderatörler metinleri sık sık düzenliyor. Ekim 2026'da yapay zekâ faturası birkaç günde yaklaşık 50 dolara ulaştı: değişen her satırı en büyük model çeviriyordu ve toplu güncellemeler yüzlerce satır gönderiyordu.
+
+**Çözüm.** Çeviri yalnızca İngilizce metin kaydedildiğinde çalışır, bir sayfa görüntülendiğinde asla. Her satır, her sütunun İngilizce metninin bir parmak izini (hash) saklar, böylece yalnızca değişen sütun gönderilir. Artık her yapay zekâ işi varsayılan olarak küçük ve hızlı modeli (Claude Haiku) kullanır; daha büyüğü bir ayardır, varsayılan değil. Bir sözlük oyunun terimlerini sabitler, Claude Code'da yapılan aylık bir inceleme de makinenin yanlış yaptıklarını düzeltir.
+
+**Ders.** Maliyet bir tasarım girdisidir. En ucuz istek, hiç göndermediğin istektir; ikinci en ucuzu da işi görebilen en küçük modele gider.
+
+## 3. Her saat diliminde doğru saat
+
+**Problem.** Oyuncular birçok saat diliminde yaşıyor. Vercel sayfaları UTC'de render eder; tarayıcı ise oyuncunun saat diliminde yaşar. Server "Cumartesi" yazarsa ve günün çoktan Pazar olduğu Seul'deki bir tarayıcı "Pazar" yazarsa, React iki farklı sayfa bulur ve #418 numaralı hydration hatasıyla çöker. Daha kötüsü, bu yalnızca production'da ortaya çıkar.
+
+**Çözüm.** Server'ın HTML'indeki her şey UTC'de biçimlendirilir. Yerel saatler, geri sayımlar ve "yarın" ancak sayfa tarayıcıda çalışmaya başladıktan sonra görünür (küçük bir hook olan `useNow()`, o ana kadar hiçbir şey döndürmez). Tarayıcı testleri birbirinden çok uzak üç saat diliminde çalışır, böylece bir uyuşmazlık oyunculara ulaşmadan bir testi düşürür.
+
+**Ders.** "Benim makinemde çalışıyor" denen kod, makinenin nerede olduğuna bağlı olabilir. Bilerek başka bir yerden test et.
+
+## 4. Herkesin telefonunda aynı saniye
+
+**Problem.** Rally Sync her ralli liderine ne zaman başlayacağını söyler, böylece bütün ralliler aynı anda iner. Telefon saatleri saniyelerce kayar, ağlar gecikme ekler ve oyunun kendi saati vardır.
+
+**Çözüm.** Bir odanın her yenilenişi server'ın saatini de döndürür ve sayfa kendi farkını buna göre hesaplar. Geri sayımlar düzeltilmiş tam saniyelerde ilerler. Uyarı sesleri tarayıcının ses saatinde önceden planlanır, böylece meşgul bir telefon onları geç çalmaz. Bir lider, cihazının gösterdiğini oyun saatine uydurmak için hafifçe kaydırabilir (her iki yöne en fazla bir dakika). Canlı güncellemeler Realtime üzerinden içeriksiz ping'ler olarak gelir; sayfa durumu bunun ardından kendisi çeker, yani tek bir doğruluk kaynağı vardır. Server kodu da Frankfurt'ta, veritabanının yanında durur; böylece bir Re-sync, Atlantik'i geçerken saniyeler kaybetmez.
+
+**Ders.** Dağıtık zamanlama, her saati doğru yapmakla değil, tek bir saat üzerinde anlaşmakla ilgilidir.
+
+## 5. Herkese açık kodda gizli planlar
+
+**Problem.** Kod GitHub'da herkese açık, ama savaş planı düşman bir krallığa ulaşmamalı, site sahibinin kimliği de oyunculara ulaşmamalı.
+
+**Çözüm.** Kodda hiçbir sır yok: anahtarlar Vercel ve GitHub ayarlarında durur. Savaş planı tablolarının herkese açık bir okuma kuralı hiç yoktur; server onları gizli anahtarıyla, ancak imzalı bir cookie'yi kontrol ettikten sonra okur ve parolanın kendisi hiçbir sayfa bileşenine ulaşmaz. Yanlış tahminler adres başına sınırlanır (throttle) ve konseye uyarı gönderir. Haftalık yedek, saklanmadan önce şifrelenir (AES-256-GCM). Savaş metinlerinin çeviri düzeltmeleri repository'nin dışında tutulur. Ve sitedeki hiçbir şey repository'ye bağlantı vermez ya da sahibinin adını anmaz.
+
+**Ders.** "Açık kod" ile "özel veri" bir arada var olabilir; yeter ki sınır, kimsenin bakmayacağını umarak değil, veritabanında ve server'da uygulansın.
+
+## 6. Ya her tarayıcıda, ya da gizli
+
+**Problem.** Oyuncular ellerinde hangi telefon varsa onu kullanır. Ekim 2026'da rehberli turlar Android'de çöküp hata sayfasına düştü: Android seslerini `en_US` diye etiketler, sesli okuma kodu bu etiketi tarayıcının dil API'si olan ve yalnızca `en-US` kabul eden `Intl`'e verdi ve fırlayan exception bütün sayfayı düşürdü.
+
+**Çözüm.** Bir kural: düz HTML'in ötesindeki her şey (konuşma, ekranı açık tutma, sesler, pano, daha yeni tarih özellikleri) kullanılmadan önce algılanır ve korumaya alınır. Bir tarayıcı bunu yapamıyorsa düğmesi görünmez; başarısız olursa özellik sessizleşir ve sayfa yerinde kalır. Tur kendi error boundary'siyle sarılıdır; bu sınır sayfayı değil, turu kapatır. Tarayıcı testleri her değişiklikte telefon boyutunda bir Chrome'u ve Safari'nin motorunu (iPhone'lardaki gibi WebKit) çalıştırır.
+
+**Ders.** Ek bir özellik, ana özelliği asla bozamamalıdır. Onu yalıt ve başarısızlığın neye benzeyeceğine önceden karar ver.
+
+## 7. Adil paylaştırılan kırk sekiz randevu
+
+**Problem.** Bir KvK hazırlık haftasında kralın her buff gününün, her biri tek oyuncuya ait 48 yarım saatlik randevusu vardır. Oyuncular ne getireceklerini ve çevrimiçi olabilecekleri saatleri yazarak kaydolur. Konseyin kuralları: mümkün olduğunca çok randevuyu doldur, bir oyuncuya yalnızca kendi seçtiği bir saati ver, oyuncu ve gün başına tek randevu, ve iki oyuncu birden giremiyorsa yüksek puan kazanır. Akla ilk gelen yol, yani "sıralamada aşağı in ve her oyuncuya ilk boş saatini ver", yer israf eder: en üstteki oyuncu, başka üç saat daha seçmiş olmasına rağmen, ikincinin gelebileceği tek saati alır.
+
+**Çözüm.** Bu, kılık değiştirmiş bir ders kitabı problemidir: **maximum bipartite matching** (maksimum iki parçalı eşleme); bir yanda oyuncular, öbür yanda yarım saatler, bir oyuncunun seçtiği her saate de bir çizgi. Kod sıralı listede aşağı iner ve bir oyuncunun bütün saatleri doluysa, o saatleri tutanlara sırayla kendi saatlerinden bir başkasına geçip geçemeyeceklerini sorar; zincir boyunca böyle devam eder (bir **augmenting path**, artırıcı yol). Yerleştirilmiş bir oyuncu yalnızca taşınır, asla çıkarılmaz; böylece kimse yerini daha düşük bir puana kaptırmaz ve başka hiçbir yerleştirme daha fazla randevu dolduramaz. Aralık 2026'dan beri oyuncular saatlerine sırayla dokunarak onları tercih sırasına da koyuyor ve ikinci bir geçiş, yerleştirilmiş her oyuncuya herkesi yerinde bırakan en çok istediği saati veriyor: bir tercih, daha alttaki birine kendi favorisine mal olabilir, ama yerine asla. Bir moderatörün elle yerleştirdiği ya da son tarihten sonra boş bir saat alan oyuncular oldukları yerde kalır ve çalıştırma, planı onların etrafında yapar. Fonksiyonun tamamı yaklaşık yirmi satırdır, saftır (pure) ve kâğıt üzerinde takip edebileceğin küçük örneklerle test edilir. [Atama bölümü](/kingdom-1241/tr/features/ministry-assignment/) bunlardan birini adım adım anlatır.
+
+**Ders.** Bir algoritma icat etmeden önce, problemin zaten bir adı olup olmadığını sor. Ona ad koymak, doğru yöntemi ve adil olduğunun kanıtını verdi.
+
+<Aside type="tip" title="Bu hikâyeleri anlatmak">
+Her seferinde aynı dört adımı kullan: durum, problem (varsa bir sayıyla), ne yaptığın, ne öğrendiğin. Her biri iki dakika. Mülakatçılar içinde sayı olan hikâyeyi hatırlar: bir haftada %65, birkaç günde yaklaşık 50 dolar, Android'de bir çökme, günde 48 randevu.
+</Aside>
+
+## Kodda nereye bakmalı
+
+- <CodeLink path="next.config.ts" />: bir günlük cache profili (`cacheLife`).
+- <CodeLink path="src/lib/translate/hash.ts" />: neyin çevrileceğine karar veren parmak izleri.
+- <CodeLink path="src/components/time/useNow.ts" />: yerel saatleri server'ın HTML'inden uzak tutan hook.
+- <CodeLink path="src/lib/rally-sync/clock.ts" />: server saat farkı.
+- <CodeLink path="src/lib/rally-sync/capacity.ts" />: oda limitleri ve 180 tarayıcılık bütçe.
+- <CodeLink path="src/lib/kvk/access.ts" />: savaş sayfalarının imzalı cookie'leri.
+- <CodeLink path="src/components/tour/" />: turlar ve error boundary'leri.
+- <CodeLink path="src/lib/ministry/assign.ts" />: eşleme, `assignSlots` içinde.
+
+<TryIt>
+<CodeLink path="playwright.config.ts" /> dosyasını aç ve üç test cihazını bul. Her biri hangi saat diliminde çalışıyor ve neden birbirlerinden bu kadar uzaklar? Sonra <CodeLink path="src/components/time/useNow.ts" /> dosyasını aç ve sayfa tarayıcıda çalışmaya başlamadan önce ne döndürdüğünü bul.
+</TryIt>
+
+## Mülakat soruları
+
+<QA q="Maliyetleri düşürmek zorunda kaldığın bir zamanı anlat.">
+İkisinden birini seç. **Cache:** sayfalar on dilde beş dakikada bir yenileniyordu ve bir hafta sonra ayın sayfa yazma hakkının %65'ini harcamıştık. Cache süresini bir güne çıkardım ve her içerik değişikliğinin kendi cache etiketini geçersiz kılmasını sağladım; böylece sayfalar bir şey değiştiği anda yine güncel, zamanlayıcı ise yalnızca bir güvenlik ağı. **Yapay zekâ:** çeviri faturası birkaç günde yaklaşık 50 dolara ulaştı, çünkü her satır en büyük modele gidiyordu; her yapay zekâ işini varsayılan olarak küçük modele geçirdim, yalnızca İngilizcesi değişen sütunları çevirdim ve fatura sentlere düştü.
+</QA>
+
+<QA q="Düzelttiğin en zor bug neydi?">
+Saat dilimi kaynaklı hydration hatası iyi bir örnek, çünkü yalnızca production'da oluyordu: server tarihleri UTC'de, tarayıcılar kendi saat dilimlerinde render ediyordu ve gece yarısı civarında gün konusunda anlaşamıyorlardı, React de #418 hatasını fırlatıyordu. Çözüm bir kuraldı (server'da UTC, yerel saat yalnızca hydration'dan sonra), bir de geri gelemesin diye birbirinden çok uzak üç saat diliminde çalışan tarayıcı testleri. Android'deki tur çökmesi iyi bir ikinci örnek: tek bir tarayıcının ses etiketi sayfayı çökertti ve bu, isteğe bağlı her tarayıcı özelliği için "algıla, koru, gizle" kuralını getirdi.
+</QA>
+
+<QA q="Kod herkese açıkken sırları nasıl güvende tutuyorsun?">
+Repository'de gizli hiçbir şey yok: anahtarlar Vercel ve GitHub'daki ortam değişkenleridir. Hassas tabloların herkese açık bir okuma politikası yoktur, yani tarayıcı anahtarı bile onları okuyamaz; server onları imzalı bir cookie'yi kontrol ettikten sonra okur. Yedekler saklanmadan önce şifrelenir. Ve site asla repository'ye ya da sahibine geri bağlantı vermez.
+</QA>
+
+<QA q="Gerçek bir projede kullandığın bir algoritmayı anlat.">
+Randevuların dağıtılması. Her buff gününün 48 yarım saatlik randevusu var, oyuncular gelebilecekleri saatleri seçiyor ve bir puan onları sıralıyor. Her oyuncuya ilk boş saatini vermek yer israf ediyor, bu yüzden bunu bipartite matching olarak ele aldım: sıralamada aşağı in ve bir oyuncunun bütün saatleri doluysa, o saati tutan birini kendisinin de seçtiği başka bir saate taşımayı dene (bir augmenting path). Yerleştirilmiş bir oyuncu yalnızca taşınır, asla çıkarılmaz; böylece yüksek puan düşük puana asla kaybetmez ve sonuç, herhangi bir yerleştirmenin doldurabileceği kadar çok randevuyu doldurur. Günde yalnızca 48 slot olduğu için iş, bir sayfa ziyareti sırasında, iş kuyruğu olmadan çalışacak kadar küçük.
+</QA>
+
+<QA q="Bir dahaki sefere neyi farklı yapardın?">
+Ücretsiz plan sayaçlarını ilk sürprizden sonra değil, ilk günden ölçerdim: hem cache yenilemesi hem de yapay zekâ modeli seçimi, faturaların düzelttiği makul tahminlerdi. Tarayıcı testlerini de daha erken yazardım: üç cihazdaki tam test paketi ilk haftanın sonunda geldi ve bulduğu bug'ların bir kısmını ikinci gün yakalamak daha ucuz olurdu.
+</QA>
+
+## Daha fazlasını oku
+
+<LinkCard title="Incremental Static Regeneration" description="Vercel dokümanları: cache'teki sayfalar nasıl yeniden oluşturulur ve neler yazma sayılır." href="https://vercel.com/docs/incremental-static-regeneration" />
+<LinkCard title="hydrateRoot" description="React dokümanları. “Handling different client and server content” bölümünü oku: saat dilimi problemi, React'in tarafından." href="https://react.dev/reference/react-dom/client/hydrateRoot#handling-different-client-and-server-content" />
