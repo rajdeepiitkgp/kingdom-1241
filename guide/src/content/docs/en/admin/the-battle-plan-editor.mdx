@@ -97,7 +97,7 @@ export function passwordClash(password: string, others: OtherPasswords): string 
 }
 ```
 
-`savePlan` checks the plan's password against the leader and checklist briefs; `savePageBrief` (one function for both briefs) checks a brief's password against the other two pages. A password is 4 to 64 characters. The **Suggest** button fills in six random digits from the browser's cryptographic random source.
+`savePlan` checks the plan's password against the leader and checklist briefs; `savePageBrief` (one function for both briefs) checks a brief's password against the other two pages. A password is 6 to 64 characters, the shortest being the six-digit code players are used to, and never one of the setup's placeholder passwords (`PLACEHOLDER_PASSWORDS`: `1241`, `1241-leaders`, `1241-commander`), which anyone can read in the public repository's seed. The **Suggest** button fills in six random digits from the browser's cryptographic random source.
 
 <Aside type="note" title="Why these passwords are stored readable">
 Unlike a user's login password, these are shared secrets that moderators must be able to read and pass on in the game chat, so the editor shows them. They live in tables the public key can't read at all. How a visitor's cookie proves they knew the password is in [Locked pages](/kingdom-1241/en/data-and-security/locked-pages/).

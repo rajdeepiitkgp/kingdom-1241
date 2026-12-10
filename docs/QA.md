@@ -149,6 +149,7 @@ Found by the browser suite and not fixed yet. Each has a decision pending; the t
 | KVK-13 | The feedback form's retention can't be shortened so far that the answers kept until now would be deleted at the next clean-up, and the AI summary is stored only while every answer it read is still there. | Unit: tests/lib/retro/retention.test.ts |
 | KVK-14 | The Governor ID field of the feedback, ministry and joiner forms takes digits with spaces, dots, hyphens and underscores (one pattern, compiled the way browsers do), as the server does. | Unit: tests/lib/retro/governor-pattern.test.ts |
 | KVK-15 | A copied battle plan never opens with the old battle's passwords: its three pages (battle plan, rally leaders, checklist) get new six-digit passwords, all different. | Unit: tests/lib/random-code.test.ts |
+| KVK-16 | A locked battle page's password (plan, rally leaders, checklist) is at least six characters, so a six-digit code from Suggest fits, and is never one of the setup's placeholder passwords (`1241`, `1241-leaders`, `1241-commander`), which the public repository shows; every password the seed writes without a configured one is on that list. | Unit: tests/lib/admin/kvk-forms.test.ts |
 
 ### KvK status
 
