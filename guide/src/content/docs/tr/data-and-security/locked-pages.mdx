@@ -11,7 +11,7 @@ import TryIt from "../../../../components/TryIt.astro";
 import QA from "../../../../components/QA.astro";
 import CodeLink from "../../../../components/CodeLink.astro";
 
-{/* en: 2e36d2e8c8dc */}
+{/* en: f9c19b4f1cf5 */}
 
 <OneMinute>
 Savaş planı, ralli liderlerinin planı ve komutanın kontrol listesi her biri kendi ortak şifresiyle açılır. Doğru şifre, bir HMAC tutan bir cookie bırakır: planın id'sinin ve şifresinin, yalnızca server'da olan bir gizli anahtarla yapılmış parmak izi. Server bu parmak izini her ziyarette yeniden hesaplar, bu yüzden şifreyi değiştirmek her cihazı bir anda kapatır. Tahmin etme adres başına sınırlanır (15 dakikada beş yanlış deneme o adresi bir saat kilitler, bu süre bir güne kadar ikiye katlanır) ve tek bir sayfada bir saatte 30 yanlış deneme, kimseyi kilitlemeden konseyi uyarır. Plan okunamadığında sayfa "plan yok" der ve asla başlangıç içeriğine geri düşmez.
@@ -75,6 +75,8 @@ Geri bildirim formu, hazırlık sayfasındaki konseyin buff günleri, bakanlık 
 | --- | --- | --- |
 | Adres ve sayfa başına | Tek bir internet adresinden gelen yanlış denemeler | 15 dakika içindeki 5. yanlış deneme **o adresi** 1 saat kilitler. Her yeni kilit ikiye katlanır: 2 sa, 4 sa, 24 saate kadar |
 | Sayfa başına | Herkesten gelen yanlış denemeler | Bir saatte 30: değişiklik günlüğüne bir kayıt ve konseyin Discord'una bir uyarı. **Kimse kilitlenmez** |
+
+Neyin tek bir adres sayılacağına `addressKey` karar verir: bir IPv4 adresi tamamıyla, bir IPv6 adresi ilk yarısıyla, yani /64 ağıyla. Bir sağlayıcı her ev hattına, telefona ve kiralık sunucuya en az bir /64 verir ve sahibi onun 2^64 adresinin herhangi birini kullanabilir. Tamamıyla sayılsaydı bir tahminci her dört denemeden sonra yeni bir adres alır ve kilitlemeyle hiç karşılaşmazdı; /64 ile sayılınca bütün ağ tek bir adrestir.
 
 Çözümlü bir örnek. Bir adres 20:00, 20:01, 20:02 ve 20:03'te yanlış tahmin eder: form "yanlış" der ve iki ya da daha az deneme kaldığında uyarır. 20:04'teki beşinci deneme "1 saat sonra tekrar dene" cevabını alır. 21:05'te beş kez daha yanlış tahmin eder: artık iki saat. Kilit sayısı sessiz dönemlerden sağ çıkar; ikiye katlanma budur. Doğru bir şifre adresin sayacını sıfırlar.
 

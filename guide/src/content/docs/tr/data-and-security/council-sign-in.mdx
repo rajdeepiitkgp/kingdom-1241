@@ -11,7 +11,7 @@ import TryIt from "../../../../components/TryIt.astro";
 import QA from "../../../../components/QA.astro";
 import CodeLink from "../../../../components/CodeLink.astro";
 
-{/* en: 9c16c5ea459a */}
+{/* en: dc04df88c3a5 */}
 
 <OneMinute>
 Yalnızca konseyin hesapları var. Discord ile giriş yaparlar: site ziyaretçiyi Supabase Auth'a devreder, o da Discord ile konuşur ve onu tek kullanımlık bir kodla geri gönderir; site bu kodu bir oturumla değiştirir. Oturum, hiçbir script'in okuyamadığı HttpOnly cookie'lerde durur. Kişinin kim olduğu Discord'un onayladığı kimlikten gelir, asla bir kullanıcının düzenleyebildiği alanlardan değil. Ne yapabileceği `profiles.role`'den gelir; istisnası, hosting ayarlarında adı geçen ve hiçbir yerde saklanmayan site sahibidir. Erişim dört yerde kontrol edilir: proxy, sayfa, veri loader'ı ve action. Next.js'te tek başına bir layout bir sayfayı koruyamaz, çünkü sayfalar ve layout'lar paralel render edilir.
@@ -65,7 +65,7 @@ Kullanıcı adı `user_metadata`'dan gelseydi, giriş yapmış herhangi bir üye
 Roller tablosu ve kimin neyi yapabileceği [Siteyi kimler kullanıyor](/kingdom-1241/tr/big-picture/who-uses-it/) bölümünde. Arkasındaki mekanizma:
 
 - **İlk giriş, `member` rolüyle bir `profiles` satırı oluşturur**; bu rol hiçbir şeyi açmaz.
-- **Ön yetkilendirmeler** (`role_grants`), önceden bir Discord kullanıcı adı ve bir rol belirler. `syncProfile` girişte bunlara bakar. Bir yetki yalnızca bir rolü yükseltebilir (`storedRole`), elle ayarlanmış bir rolü asla düşüremez; değiştirdiği bir rol değişiklik günlüğüne `role.granted` olarak yazılır.
+- **Ön yetkilendirmeler** (`role_grants`), önceden bir Discord kullanıcı adı ve bir rol belirler. `syncProfile` girişte bunlara bakar. Bir yetki yalnızca bir rolü yükseltebilir (`storedRole`), elle ayarlanmış bir rolü asla düşüremez; değiştirdiği bir rol değişiklik günlüğüne `role.granted` olarak yazılır. O kullanıcı adıyla oturum açan ilk hesap yetkiyi **sahiplenir**: Discord kullanıcı id'si yetkinin üzerine yazılır (`claimed_discord_id`, migration 0041) ve o andan itibaren yetki yalnızca o hesap için geçerlidir (`grantApplies`). Sebep, sahipteki ile aynı: bir kullanıcı adı bırakılabilir ve başkası tarafından alınabilir; o kişi de yoksa ilk oturum açılışında rolü alırdı. Aralık 2026 incelemesi bunu yerel test ortamında gösterdi: bırakılmış bir kullanıcı adını alan bir yabancı moderatör olarak giriş yaptı.
 - **Site sahibi yapılandırılır, saklanmaz.** Hosting ayarlarındaki `SITE_OWNER`, tek bir Discord kullanıcı id'si tutar. Bir kullanıcı adı yeniden adlandırılıp başkası tarafından tekrar kaydedilebilir; bir id edilemez. Bu yüzden değer tam olarak tek bir id değilse production build başarısız olur. Site sahibinin `profiles` içindeki satırı asla "admin" demez: yükseltme her istekte hesaplanır (`isOwner`), böylece hiçbir veritabanı yazması ikinci bir site sahibi yaratamaz.
 - **Rol kuralları saf fonksiyonlardır** (`roleChangeProblem`, `removeAccountProblem`, `grantProblem`): kimse kendi rolünü değiştiremez ve yöneticileri yalnızca site sahibi atar ya da kaldırır.
 

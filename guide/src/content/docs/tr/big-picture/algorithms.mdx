@@ -11,7 +11,7 @@ import TryIt from "../../../../components/TryIt.astro";
 import QA from "../../../../components/QA.astro";
 import CodeLink from "../../../../components/CodeLink.astro";
 
-{/* en: f254cdf79c4b */}
+{/* en: 2a9dac9523b3 */}
 
 <OneMinute>
 Kodun bir parçası gerçekten derinliği olan bir ders kitabı algoritmasıdır: bakanlık randevuları, yani maximum bipartite matching (maksimum iki parçalı eşleme). Çevresinde bir düzine kadar daha küçük, adı olan teknik durur: Rally Sync'te saat senkronizasyonu ve rejection sampling, iki kişinin aynı anda yazabileceği her yerde compare-and-swap, yeniden denemeler ve kilitlemeler için exponential backoff, bir hesaplayıcıda largest remainder method, değişikliği fark etmek için hashing, bir testte breadth-first search. Geri kalanın çoğu, Rally Sync'in başlangıç saatleri de dahil, dikkatli aritmetiktir ve bunu söylemekte bir sakınca yok. Bu sayfa hepsini ders kitabındaki adlarıyla listeler; böylece projeyi, bir mülakatçının üniversitede öğrendikleriyle ilişkilendirebilirsin.
@@ -92,10 +92,11 @@ flowchart TB
 | Ders kitabındaki adı | Nerede | Tek cümleyle | Bölüm |
 | --- | --- | --- | --- |
 | **Exponential backoff** (üstel geri çekilme) | Çeviri yeniden denemeleri; yanlış şifre kilitlemeleri | Her yeniden deneme iki kat uzun bekler (2, 4, 8 saniye); her kilitleme iki kat uzun sürer (bir saat, bir güne kadar ikiye katlanarak). | [Çeviri pipeline'ı](/kingdom-1241/tr/languages/the-translation-pipeline/), [kilitli sayfalar](/kingdom-1241/tr/data-and-security/locked-pages/) |
-| **Rate limiting by window** (pencereyle hız sınırlama) | Kilit açmalar, kayıtlar, sohbet, sorgulamalar | Denemeleri adres ya da tarayıcı başına, ilk denemeyle başlayan bir pencerede say ve bir bütçenin ötesini reddet. | [Kilitli sayfalar](/kingdom-1241/tr/data-and-security/locked-pages/) |
+| **Rate limiting by window** (pencereyle hız sınırlama) | Kilit açmalar, kayıtlar, sohbet, sorgulamalar | Denemeleri adres ya da tarayıcı başına, ilk denemeyle başlayan bir pencerede say ve bir bütçenin ötesini reddet. Bir IPv6 adresi /64 ağıyla sayılır (`addressKey`), yani bir müşterinin aldığı blokla; yoksa bir tahminci her birkaç denemede yeni bir adres alırdı. | [Kilitli sayfalar](/kingdom-1241/tr/data-and-security/locked-pages/) |
 | **Fail open or fail closed, chosen per case** (duruma göre seçilen açık ya da kapalı başarısızlık) | Governor kontrolü, feed'ler, kilitli sayfalar | Çalışmayan bir yardımcı oyuncuları engellememelidir (fail open); veri sorunu olan gizli bir sayfa hiçbir şey göstermez (fail closed). | [Bir şey bozulduğunda](/kingdom-1241/tr/shipping/when-something-breaks/) |
 | **The answer as the switch** (anahtar olarak cevap) | KvK status sayfasındaki hazırlık puanları | Ücretli bir API'nin "planında yok" cevabı sıradan bir cevap olarak okunur: blok çizilmez ve plan geri geldiğinde kendiliğinden geri gelir. | [KvK status](/kingdom-1241/tr/features/kvk-status/) |
 | **A shared cache in front of a live number** (canlı bir sayının önünde paylaşılan cache) | Canlı hazırlık puanları | CDN'de beş dakikalığına tek kopya; böylece yüz açık sayfa kaynağa tek bir çağrıya mal olur. | [KvK status](/kingdom-1241/tr/features/kvk-status/) |
+| **Single flight** (tek uçuş; istek birleştirme) | Canlı hazırlık puanları (`liveMemo`) | Fonksiyon aynı süre boyunca kendi kopyasını tutar ve aynı anda tek bir okumaya izin verir; bir istek dalgası o okumayı bekler. CDN her adres için bir kopya tutar, bu yüzden uydurma sorgu dizgileri yoksa hepsi kaynağa ulaşırdı. | [KvK status](/kingdom-1241/tr/features/kvk-status/) |
 
 ## Hash'ler, imzalar ve rastgelelik
 
@@ -106,6 +107,7 @@ flowchart TB
 | **A slow password hash** (yavaş bir şifre hash'i; scrypt) | Oda şifreleri, yedeğin anahtarı | Bilerek pahalıdır, böylece çevrimdışı tahmin etmek yavaş olur. | [Rally Sync odaları](/kingdom-1241/tr/features/rally-sync-rooms/), [yedekler](/kingdom-1241/tr/data-and-security/backups/) |
 | **Rejection sampling** (reddetme örneklemesi) | Oda kodları, önerilen şifreler | Bazı karakterleri kayıracak rastgele baytlar atılır ve yeniden çekilir; böylece her kod eşit olasılıklıdır. | [Rally Sync odaları](/kingdom-1241/tr/features/rally-sync-rooms/) |
 | **Authenticated encryption** (kimlik doğrulamalı şifreleme; AES-256-GCM) | Haftalık yedek | Şifreler ve ayrıca kurcalamayı fark eder. | [Yedekler](/kingdom-1241/tr/data-and-security/backups/) |
+| **Linear-time patterns** (doğrusal zamanlı desenler; felaket geri izleme yok) | Özetin sonuç çipleri (`recapChips`) | Karakter takas edebilen iki açık dizisi olan bir desen (`\s*([^<]*?)\s*`), eşleşme başarısız olunca her bölmeyi dener ve uzunluğun küpü kadar sürer; sonradan kırpılan tek bir dizi her karakteri bir kez okur. | [KvK status](/kingdom-1241/tr/features/kvk-status/) |
 
 ## Testlerde
 

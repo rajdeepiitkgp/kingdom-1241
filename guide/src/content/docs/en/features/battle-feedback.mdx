@@ -55,7 +55,7 @@ What the council sets per battle is a small JSON value on the retrospective row:
 | `unknown` | A clear 404 (the action also counts a player of another kingdom as unknown) | Blocks the submission |
 | `unavailable` | No key, a timeout, a rate limit, an error, an unexpected shape, "still fetching" | Says nothing; the player types name and alliance |
 
-Only a definite "no" blocks. Each stored answer carries a `verified` flag, so the council can see which names were checked.
+Only a definite "no" blocks. Each stored answer carries a `verified` flag, so the council can see which names were checked. A typed name goes through `typedPlayerName` first, in this form, the ministry's and the joiner survey's: line breaks and tabs become a space and invisible format characters (zero-width, right-to-left overrides) go, since a name with a line break in it landed as a line of its own in the moderators' *Copy for game chat* and read like another appointment.
 
 ### The signed token
 

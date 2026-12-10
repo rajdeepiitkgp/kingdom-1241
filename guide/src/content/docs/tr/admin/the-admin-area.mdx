@@ -11,7 +11,7 @@ import TryIt from "../../../../components/TryIt.astro";
 import QA from "../../../../components/QA.astro";
 import CodeLink from "../../../../components/CodeLink.astro";
 
-{/* en: 770467e6e445 */}
+{/* en: ac168fec59e3 */}
 
 <OneMinute>
 `/admin` altındaki her şey konseyin aracıdır: yalnızca İngilizce, Discord ile oturum açılır. Tek bir saf (pure) fonksiyon sayfalarını gruplar halinde listeler ve bir rolün açamayacağı sayfaları dışarıda bırakır. Erişim üç kez kontrol edilir: proxy oturum açmamış ziyaretçileri giriş sayfasına gönderir, her sayfa bir şey okumadan önce `requireEditor` çağırır ve her loader ile her Server Action rolü yeniden kontrol eder. Okumalar önbelleğe alınmayan küçük loader'lardır; yazmalar, birkaç ortak yardımcının kurduğu tek bir biçimle, `ActionState` ile cevap veren Server Action'lardır. Her yazma audit log'da bir satır bırakır.
@@ -120,9 +120,9 @@ Kurallar `roles.ts` içindeki üç küçük saf fonksiyondur; her biri bir cüml
 - `removeAccountProblem`: bir hesabı silmek için aynı üç sınır.
 - `grantProblem`: bir yöneticiyi yalnızca site sahibi önceden yetkilendirir.
 
-Daha önce oturum açmış biri için verilen ön yetkilendirme hesabını hemen yükseltir ve bu yükseltme, oturum açılırken uygulanan bir yetki için yazılan gibi kendi audit kaydını alır (`role.granted`).
+Daha önce oturum açmış biri için verilen ön yetkilendirme hesabını hemen yükseltir ve bu yükseltme, oturum açılırken uygulanan bir yetki için yazılan gibi kendi audit kaydını alır (`role.granted`). Kullanıcı adıyla bunu yalnızca o kullanıcı adı tam olarak bir hesapta kayıtlıysa yapar ve yetkiyi, bir oturum açılışının yapacağı gibi, o hesaba bağlar.
 
-Mülakatta anlatmaya değer bir ayrıntı: ön yetkilendirme her oturum açılışında yeniden uygulanır. Bu yüzden `setRole` birinin rolünü düşürdüğünde eşleşen ön yetkilendirmeleri de siler; yoksa rol düşürme bir sonraki oturum açılışında kendini geri alırdı.
+Mülakatta anlatmaya değer bir ayrıntı: ön yetkilendirme her oturum açılışında yeniden uygulanır. Bu yüzden `setRole` birinin rolünü düşürdüğünde eşleşen ön yetkilendirmeleri de siler; yoksa rol düşürme bir sonraki oturum açılışında kendini geri alırdı. Yetki sahiplenildikten sonra eşleşme, hesabın Discord id'si demektir (bkz. [Konsey girişi](/kingdom-1241/tr/data-and-security/council-sign-in/)); böylece adını değiştirmiş biri iptalden kaçıp sonra eski adına geri dönemez.
 
 ## Audit log
 
