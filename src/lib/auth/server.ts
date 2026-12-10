@@ -11,7 +11,7 @@ import { isSupabaseAdminConfigured, supabaseAnonKey, supabaseUrl } from "@/lib/s
 import { identityFromUser, type Identity } from "./identity";
 import { isOwnerIdentity } from "./owner";
 import { adminPath, loginPath } from "./paths";
-import { hasRole, higherRole, parseRole, type Role, storedRole } from "./roles";
+import { grantApplies, grantsToClaim, hasRole, higherRole, parseRole, type Role, storedRole } from "./roles";
 
 /**
  * Server-side session handling for the admin area.
@@ -69,21 +69,64 @@ interface ProfileRow {
   alliance_tag: string | null;
 }
 
-/** Highest role a person is entitled to through a pre-authorisation (role_grants). */
-async function grantedRole(admin: SupabaseClient, identity: Identity): Promise<Role | null> {
-  const lookups: Array<Promise<Role[]>> = [];
-  const fetchRoles = async (column: "discord_username" | "email", value: string): Promise<Role[]> => {
-    const { data, error } = await admin.from("role_grants").select("role").eq(column, value);
+interface GrantRow {
+  id: string;
+  role: Role;
+  discordUsername: string | null;
+  email: string | null;
+  claimedDiscordId: string | null;
+}
+
+const GRANT_COLUMNS = "id, role, discord_username, email";
+
+/**
+ * The pre-authorisations that may apply to this account: by its Discord
+ * username, its e-mail and (migration 0041) the Discord id that claimed one.
+ * `claims` is false while the column is missing (a deploy ahead of its
+ * migration): grants then match as before and none is claimed.
+ */
+async function grantRows(admin: SupabaseClient, identity: Identity): Promise<{ rows: GrantRow[]; claims: boolean }> {
+  let claims = true;
+  const fetchRows = async (column: "discord_username" | "email" | "claimed_discord_id", value: string): Promise<Array<Record<string, unknown>>> => {
+    if (claims) {
+      const { data, error } = await admin.from("role_grants").select(`${GRANT_COLUMNS}, claimed_discord_id`).eq(column, value);
+      if (!error) return data ?? [];
+      claims = false;
+    }
+    if (column === "claimed_discord_id") return [];
+    const { data, error } = await admin.from("role_grants").select(GRANT_COLUMNS).eq(column, value);
     if (error) {
       log.error("Could not read role grants", { column, error: error.message });
       return [];
     }
-    return (data ?? []).map((row) => parseRole(row.role));
+    return data ?? [];
   };
-  if (identity.discordUsername) lookups.push(fetchRoles("discord_username", identity.discordUsername));
-  if (identity.email) lookups.push(fetchRoles("email", identity.email));
-  const roles = (await Promise.all(lookups)).flat();
-  return roles.reduce<Role | null>((best, role) => (best ? higherRole(best, role) : role), null);
+  const lookups: Array<Promise<Array<Record<string, unknown>>>> = [];
+  if (identity.discordId) lookups.push(fetchRows("claimed_discord_id", identity.discordId));
+  if (identity.discordUsername) lookups.push(fetchRows("discord_username", identity.discordUsername));
+  if (identity.email) lookups.push(fetchRows("email", identity.email));
+  const byId = new Map<string, GrantRow>();
+  for (const row of (await Promise.all(lookups)).flat()) {
+    const text = (value: unknown) => (typeof value === "string" && value ? value : null);
+    byId.set(String(row.id), { id: String(row.id), role: parseRole(row.role), discordUsername: text(row.discord_username), email: text(row.email), claimedDiscordId: text(row.claimed_discord_id) });
+  }
+  return { rows: [...byId.values()], claims };
+}
+
+/** Highest role a person is entitled to through a pre-authorisation (role_grants, `grantApplies`), and the grants this sign-in claims. */
+async function grantedRole(admin: SupabaseClient, identity: Identity): Promise<{ role: Role | null; claim: string[] }> {
+  const { rows, claims } = await grantRows(admin, identity);
+  const applying = rows.filter((grant) => grantApplies(grant, identity));
+  const role = applying.reduce<Role | null>((best, grant) => (best ? higherRole(best, grant.role) : grant.role), null);
+  return { role, claim: claims ? grantsToClaim(applying, identity).map((grant) => grant.id) : [] };
+}
+
+/** Ties Discord-username grants to the account that used them (only where still unclaimed, so a second sign-in at the same moment changes nothing). */
+async function claimGrants(admin: SupabaseClient, ids: readonly string[], discordId: string | null, userId: string): Promise<void> {
+  if (ids.length === 0 || !discordId) return;
+  const { error } = await admin.from("role_grants").update({ claimed_discord_id: discordId }).in("id", [...ids]).is("claimed_discord_id", null);
+  if (error) log.error("Could not tie pre-authorisations to the account", { userId, error: error.message });
+  else log.info("Pre-authorisations tied to the account", { userId, count: ids.length });
 }
 
 /**
@@ -108,7 +151,7 @@ export async function syncProfile(user: User, options: { signedIn?: boolean } = 
   }
 
   // The owner's elevation is configured, never stored (storedRole).
-  const granted = await grantedRole(admin, identity);
+  const { role: granted, claim } = await grantedRole(admin, identity);
   const stored = storedRole(existing?.role, granted, owner);
   const role: Role = owner ? "admin" : stored;
 
@@ -126,6 +169,7 @@ export async function syncProfile(user: User, options: { signedIn?: boolean } = 
     { onConflict: "id" },
   );
   if (error) log.error("Could not save profile", { userId: user.id, error: error.message });
+  else await claimGrants(admin, claim, identity.discordId, user.id);
   const before = existing ? parseRole(existing.role) : null;
   if (before !== stored) log.info("Profile role set", { userId: user.id, role: stored });
   // A pre-authorisation that changes a role is an event for the audit log, like a role set by hand on the users page

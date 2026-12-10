@@ -15,6 +15,7 @@ export interface AdminProfile {
   /** Self-declared in-game name (unverified: check the Discord handle next to it). */
   gameName: string | null;
   allianceTag: string | null;
+  discordId: string | null;
   discordUsername: string | null;
   email: string | null;
   avatarUrl: string | null;
@@ -47,13 +48,15 @@ export async function listProfiles(): Promise<AdminProfile[]> {
     .map((row) => {
       const discordUsername = typeof row.discord_username === "string" ? row.discord_username : null;
       const email = typeof row.email === "string" ? row.email : null;
-      const isOwner = isOwnerIdentity({ discordId: typeof row.discord_id === "string" ? row.discord_id : null, discordUsername, email });
+      const discordId = typeof row.discord_id === "string" && row.discord_id ? row.discord_id : null;
+      const isOwner = isOwnerIdentity({ discordId, discordUsername, email });
       return {
         id: String(row.id),
         role: isOwner ? ("admin" as const) : parseRole(row.role),
         displayName: String(row.display_name ?? ""),
         gameName: typeof row.game_name === "string" && row.game_name ? row.game_name : null,
         allianceTag: typeof row.alliance_tag === "string" && row.alliance_tag ? row.alliance_tag : null,
+        discordId,
         discordUsername,
         email,
         avatarUrl: typeof row.avatar_url === "string" ? row.avatar_url : null,
@@ -75,16 +78,24 @@ export interface Grant {
   role: Role;
   discordUsername: string | null;
   email: string | null;
+  /** The Discord account the grant is tied to since it was used (migration 0041); null while unused. */
+  claimedDiscordId: string | null;
   note: string;
   createdAt: string;
 }
 
+/** Every pre-authorisation, with the account it is tied to where the column exists (a deploy may run ahead of 0041). Service role; no access check. */
+export async function readGrants(admin: ReturnType<typeof createAdminClient>) {
+  const columns = "id, role, discord_username, email, note, created_at";
+  const withClaims = await admin.from("role_grants").select(`${columns}, claimed_discord_id`).order("created_at", { ascending: false });
+  if (!withClaims.error) return withClaims as { data: Array<Record<string, unknown>> | null; error: null };
+  const plain = await admin.from("role_grants").select(columns).order("created_at", { ascending: false });
+  return plain as { data: Array<Record<string, unknown>> | null; error: typeof plain.error };
+}
+
 export async function listGrants(): Promise<Grant[]> {
   if (!(await allowed("grants"))) return [];
-  const { data, error } = await createAdminClient()
-    .from("role_grants")
-    .select("id, role, discord_username, email, note, created_at")
-    .order("created_at", { ascending: false });
+  const { data, error } = await readGrants(createAdminClient());
   if (error) {
     log.error("Could not list role grants", { error: error.message });
     return [];
@@ -94,6 +105,7 @@ export async function listGrants(): Promise<Grant[]> {
     role: parseRole(row.role),
     discordUsername: typeof row.discord_username === "string" ? row.discord_username : null,
     email: typeof row.email === "string" ? row.email : null,
+    claimedDiscordId: typeof row.claimed_discord_id === "string" && row.claimed_discord_id ? row.claimed_discord_id : null,
     note: String(row.note ?? ""),
     createdAt: String(row.created_at ?? ""),
   }));

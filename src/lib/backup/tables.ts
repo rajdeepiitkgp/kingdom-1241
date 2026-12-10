@@ -160,13 +160,20 @@ export interface GrantRow {
   discord_username: string | null;
   email: string | null;
   note: string;
+  /** The Discord account the grant belongs to (migration 0041), so a username somebody else holds now gets no role. Left out when unknown. */
+  claimed_discord_id?: string;
+}
+
+/** The Discord id to tie a restored username grant to, as a property to spread (none for an e-mail grant or an unknown id). */
+function claimedBy(handle: string | null, id: unknown): { claimed_discord_id?: string } {
+  return handle && typeof id === "string" && id.trim() ? { claimed_discord_id: id.trim() } : {};
 }
 
 function lower(value: unknown): string | null {
   return typeof value === "string" && value.trim() !== "" ? value.trim().toLowerCase() : null;
 }
 
-/** Pre-authorisations that give the backed-up admins and moderators their role back on their next sign-in. */
+/** Pre-authorisations that give the backed-up admins and moderators their role back on their next sign-in, tied to their Discord account. */
 export function grantsFromProfiles(profiles: readonly Row[]): GrantRow[] {
   const out: GrantRow[] = [];
   for (const p of profiles) {
@@ -174,7 +181,7 @@ export function grantsFromProfiles(profiles: readonly Row[]): GrantRow[] {
     const discord_username = lower(p.discord_username);
     const email = discord_username ? null : lower(p.email);
     if (!discord_username && !email) continue;
-    out.push({ role: p.role, discord_username, email, note: "restored from backup" });
+    out.push({ role: p.role, discord_username, email, note: "restored from backup", ...claimedBy(discord_username, p.discord_id) });
   }
   return out;
 }
@@ -206,7 +213,7 @@ export function grantsFromBackup(rows: readonly Row[]): GrantRow[] {
     const discord_username = lower(r.discord_username);
     const email = lower(r.email);
     if (!discord_username && !email) continue;
-    out.push({ role: r.role, discord_username, email, note: typeof r.note === "string" ? r.note : "" });
+    out.push({ role: r.role, discord_username, email, note: typeof r.note === "string" ? r.note : "", ...claimedBy(discord_username, r.claimed_discord_id) });
   }
   return out;
 }

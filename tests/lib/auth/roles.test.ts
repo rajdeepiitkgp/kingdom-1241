@@ -66,6 +66,35 @@ describe("grantsFor", () => {
     expect(grantsFor(grants, { discordUsername: "cleo", email: "cleo@x.y" }).map((g) => g.id)).toEqual(["1", "2"]);
     expect(grantsFor(grants, { discordUsername: null, email: null })).toEqual([]);
   });
+
+  it("matches a used Discord grant by the account that used it, never by the name somebody else holds now", async () => {
+    const { grantsFor, grantApplies } = await import("@/lib/auth/roles");
+    const used = { id: "1", discordUsername: "bob", email: null, claimedDiscordId: "111" };
+    // The person renamed: the grant still applies to their account.
+    expect(grantApplies(used, { discordId: "111", discordUsername: "bob2", email: null })).toBe(true);
+    // Somebody registered the free name: nothing.
+    expect(grantApplies(used, { discordId: "222", discordUsername: "bob", email: null })).toBe(false);
+    expect(grantApplies(used, { discordUsername: "bob", email: null })).toBe(false);
+    // An unused grant still waits for its name; an e-mail grant for its address.
+    expect(grantApplies({ discordUsername: "cleo", email: null, claimedDiscordId: null }, { discordId: "9", discordUsername: "cleo", email: null })).toBe(true);
+    expect(grantApplies({ discordUsername: null, email: "a@b.c", claimedDiscordId: "9" }, { discordId: "8", discordUsername: null, email: "a@b.c" })).toBe(true);
+    // Revoking on a demotion finds the grant by the account even after a rename.
+    expect(grantsFor([used], { discordId: "111", discordUsername: "bob2", email: null }).map((g) => g.id)).toEqual(["1"]);
+  });
+});
+
+describe("grantsToClaim", () => {
+  it("claims the unused Discord grants of the name a Discord account signed in with", async () => {
+    const { grantsToClaim } = await import("@/lib/auth/roles");
+    const grants = [
+      { id: "1", discordUsername: "bob", email: null, claimedDiscordId: null },
+      { id: "2", discordUsername: "bob", email: null, claimedDiscordId: "111" },
+      { id: "3", discordUsername: null, email: "bob@x.y", claimedDiscordId: null },
+      { id: "4", discordUsername: "other", email: null, claimedDiscordId: null },
+    ];
+    expect(grantsToClaim(grants, { discordId: "111", discordUsername: "bob", email: "bob@x.y" }).map((g) => g.id)).toEqual(["1"]);
+    expect(grantsToClaim(grants, { discordId: null, discordUsername: "bob", email: null })).toEqual([]);
+  });
 });
 
 describe("storedRole (what a sign-in writes to the profile)", () => {
