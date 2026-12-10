@@ -11,7 +11,7 @@ import TryIt from "../../../../components/TryIt.astro";
 import QA from "../../../../components/QA.astro";
 import CodeLink from "../../../../components/CodeLink.astro";
 
-{/* en: 5f18b4651edd */}
+{/* en: 4e723308360f */}
 
 <OneMinute>
 Bir moderatör oda açar; herkes onu 6 karakterlik koduyla ve şifresiyle ya da bir davet bağlantısıyla açar. Şifre yalnızca bir scrypt hash'i olarak saklanır. Davet anahtarı, odanın ve o hash'in bir HMAC'idir; yani yeni bir şifre bütün eski bağlantıları öldürür. İçeri giren her tarayıcı, kendi imzalı cookie'si olan bir "instance" olur; böylece koordinatör bir tarayıcıyı diğerlerine dokunmadan çıkarabilir. Koordinatör ve her lider, tarayıcısında rastgele bir token tutar; veritabanında yalnızca onun sha256'sı vardır. Ve süren bir rallinin altında hiçbir şey değişmez: geri sayımın ortasında katılan, geri dönen ya da yürüyüşünü düzenleyen bir lider bir sonrakini bekler, Re-sync de ikinci bir dokunuş ister.
@@ -63,7 +63,7 @@ export function inviteKey(roomId: string, passwordHash: string, secret = kvkSess
 **Token'lar** rastgeledir, yani tahmin edilecek bir şey ve yavaş bir hash için bir neden yoktur: sha256 yeterlidir. Token'ı elinde tutmak iznin *kendisidir* (bir "capability"): koordinatör bağlantısına sahip olan, koordinatördür. Bir veritabanı sızıntısı yalnızca hash'leri gösterir.
 
 <Aside type="note" title="Bu neye karşı korur">
-`access.ts` içindeki yorum bunu açıkça söyler: savaş planı kilitleri gibi bu da diğer krallıkları dışarıda tutar; hesap güvenliği değildir. Yanlış şifreler ve yanlış kodlar, [kilitli sayfalardaki](/kingdom-1241/tr/data-and-security/locked-pages/) gibi adres başına aynı şekilde kısılır ve her deneme kontrol edilmeden *önce* sayılır; böylece paralel istekler kilitlemenin önüne geçemez.
+`access.ts` içindeki yorum bunu açıkça söyler: savaş planı kilitleri gibi bu da diğer krallıkları dışarıda tutar; hesap güvenliği değildir. Yanlış şifreler ve yanlış kodlar, [kilitli sayfalardaki](/kingdom-1241/tr/data-and-security/locked-pages/) gibi adres başına aynı şekilde kısılır ve her deneme kontrol edilmeden *önce* sayılır; böylece paralel istekler kilitlemenin önüne geçemez. Bir odanın yanlış şifreleri ve davet anahtarları ayrıca bütün adreslerden birlikte sayılır (`countRoomGuess`): bir saat içinde sahibin eşiği aşılınca bir `rally_sync.bruteforce` kaydı ve konseyin Discord'unda bir satır; kimse kilitlenmez.
 </Aside>
 
 ## Her tarayıcı bir instance'tır

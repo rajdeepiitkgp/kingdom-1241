@@ -69,9 +69,11 @@ export function recapCards(html: string): string[] {
  * would not pass the sanitiser; this runs on sanitised HTML, at render.
  */
 export function recapChips(html: string): string {
-  return html.replace(/<td([^>]*)>\s*(✅|❌)\s*([^<]*?)\s*<\/td>/gu, (_cell, attributes: string, mark: string, word: string) =>
-    word ? `<td${attributes}><span class="recap-chip ${mark === "✅" ? "recap-won" : "recap-lost"}">${word}</span></td>` : `<td${attributes}>${mark}</td>`,
-  );
+  // One open run after the mark, trimmed in the callback: `\s*([^<]*?)\s*` took cubic time on a cell of spaces before a tag.
+  return html.replace(/<td([^>]*)>\s*(✅|❌)([^<]*)<\/td>/gu, (_cell, attributes: string, mark: string, text: string) => {
+    const word = text.trim();
+    return word ? `<td${attributes}><span class="recap-chip ${mark === "✅" ? "recap-won" : "recap-lost"}">${word}</span></td>` : `<td${attributes}>${mark}</td>`;
+  });
 }
 
 /** The recaps the picker offers: the newest few, as on the status page of other kingdoms' sites. Older ones stay stored and keep their KvK's page. */

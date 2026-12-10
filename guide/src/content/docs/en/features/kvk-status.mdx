@@ -111,6 +111,7 @@ During the prep week the points move all day. Rebuilding a cached page every few
 2. While the newest KvK's prep phase is undecided, the block (a Client Component) asks `GET /api/kvk/scores` every five minutes (`LIVE_REFRESH_MS`).
 3. That route answers with `cache-control: public, s-maxage=300`. The data is the same for everyone, so Vercel's CDN keeps one copy for five minutes: a hundred open pages cost MightPulse one call, and the site no function run for ninety-nine of them.
 4. "No points" is cached for an hour, so a key without the plan costs one refused call an hour at most.
+5. The CDN keeps one copy per address, and an address with a query string (`?x=1`, `?x=2`, …) is another copy. So the route answers any query string with 404, and the function keeps its own copy for the same time, with one read in flight (`liveMemo`). Without that, made-up addresses reached MightPulse with the site's key on every request, and a key over its budget switches the forms' Governor checks off, since they fail open.
 
 The route never answers with an error. If it can't read the points, the page keeps the ones it was drawn with.
 
@@ -145,7 +146,7 @@ Everything above is read from other sites. The recap is not: after a season the 
 Four details are its own:
 
 - **Cards come from headings.** The writer never builds a layout. `recapCards` cuts the sanitised HTML in front of every `<h2>`, and each piece becomes a card; what stands before the first heading is a card too. The cut happens after sanitising, where a heading can no longer sit inside another element, so every piece is whole HTML. A test checks nothing is lost in the cut.
-- **Chips come from marks.** A table cell that begins with ✅ or ❌ ("✅ Won") is drawn as a green or red chip (`recapChips`). The word is translated and a CSS class would not pass the sanitiser, so the mark is the one thing that survives both; the chip is added at render, on already sanitised HTML.
+- **Chips come from marks.** A table cell that begins with ✅ or ❌ ("✅ Won") is drawn as a green or red chip (`recapChips`). The word is translated and a CSS class would not pass the sanitiser, so the mark is the one thing that survives both; the chip is added at render, on already sanitised HTML. Its pattern reads the cell's text in one run and trims it afterwards: the first version had a run of spaces on each side of a lazy word (`\s*([^<]*?)\s*`), which tries every way of splitting a run of spaces when the cell ends in a tag, and a cell of 2,000 spaces took three seconds on every render (a recap may hold 20,000 characters).
 - **The last four are links, not a dropdown.** `getKvkRecapNumbers` returns the numbers of the newest four published recaps, and the line on top of the tab links each to its own KvK's page. A dropdown that swapped the text in place would put four recaps into every page; a link puts in one.
 - **The overview shows the newest published recap, a KvK's page its own.** During a prep week the newest KvK has no recap yet, and the tab would vanish for a month if the overview asked for "the newest KvK's recap". `getKvkRecap(null, locale)` asks for the newest recap instead.
 

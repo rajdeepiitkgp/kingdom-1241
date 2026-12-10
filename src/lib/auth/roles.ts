@@ -70,16 +70,47 @@ export function roleChangeProblem(change: {
   return null;
 }
 
-/** Pre-authorisations that apply to an account (same Discord handle or e-mail): they re-apply on every sign-in. */
-export function grantsFor<T extends { discordUsername: string | null; email: string | null }>(
-  grants: readonly T[],
-  identity: { discordUsername: string | null; email: string | null },
-): T[] {
-  return grants.filter(
-    (grant) =>
-      (grant.discordUsername !== null && grant.discordUsername === identity.discordUsername) ||
-      (grant.email !== null && grant.email === identity.email),
-  );
+/** A pre-authorisation as the matching rules see it. */
+export interface GrantMatch {
+  discordUsername: string | null;
+  email: string | null;
+  /** The Discord account that first signed in with the grant's username (migration 0041); null while unused. */
+  claimedDiscordId?: string | null;
+}
+
+/** An account as the matching rules see it. */
+export interface GrantIdentity {
+  discordId?: string | null;
+  discordUsername: string | null;
+  email: string | null;
+}
+
+/**
+ * Does a pre-authorisation apply to this account? By e-mail; by Discord
+ * username while no account has used the grant; once one has, by that
+ * account's Discord id only, so a username given up and registered by
+ * somebody else never carries the role to them.
+ */
+export function grantApplies(grant: GrantMatch, identity: GrantIdentity): boolean {
+  if (grant.email !== null && grant.email === identity.email) return true;
+  if (grant.discordUsername === null) return false;
+  if (grant.claimedDiscordId) return Boolean(identity.discordId) && grant.claimedDiscordId === identity.discordId;
+  return grant.discordUsername === identity.discordUsername;
+}
+
+/**
+ * The Discord-username grants this sign-in claims: the ones that apply to it
+ * and that no account has used yet. E-mail grants need no claim (an e-mail
+ * address is the account's own), nor does an account without a Discord id.
+ */
+export function grantsToClaim<T extends GrantMatch>(grants: readonly T[], identity: GrantIdentity): T[] {
+  if (!identity.discordId) return [];
+  return grants.filter((grant) => grant.discordUsername !== null && !grant.claimedDiscordId && grant.discordUsername === identity.discordUsername);
+}
+
+/** Pre-authorisations that apply to an account (`grantApplies`): they re-apply on every sign-in. */
+export function grantsFor<T extends GrantMatch>(grants: readonly T[], identity: GrantIdentity): T[] {
+  return grants.filter((grant) => grantApplies(grant, identity));
 }
 
 /** Why removing an account (sign-in and profile) is not allowed, or null when it is. */

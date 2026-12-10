@@ -4,7 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseAdminConfigured } from "@/lib/supabase/env";
 import { DAY } from "@/lib/time";
 import { type KvkArea, kvkSessionSecret } from "./access";
-import { addressScopePrefix, ADDRESS_POLICY, chargeTry, laterStamp, type LockoutPolicy, type ThrottleState } from "./throttle";
+import { addressKey, addressScopePrefix, ADDRESS_POLICY, chargeTry, laterStamp, type LockoutPolicy, type ThrottleState } from "./throttle";
 
 /**
  * Storage for the unlock throttle (table kvk_unlock_throttle; server only).
@@ -18,10 +18,14 @@ import { addressScopePrefix, ADDRESS_POLICY, chargeTry, laterStamp, type Lockout
 
 const log = createLogger("kvk");
 
-/** The visitor's address as Vercel reports it, hashed with the server secret so no address is stored in clear. */
+/**
+ * The visitor's address as Vercel reports it (Vercel overwrites any
+ * `x-forwarded-for` a client sends), counted by `addressKey` (an IPv6 address
+ * by its /64) and hashed with the server secret so no address is stored in clear.
+ */
 export function addressHash(headers: { get(name: string): string | null }): string {
   const forwarded = headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  const address = forwarded || headers.get("x-real-ip")?.trim() || "unknown";
+  const address = addressKey(forwarded || headers.get("x-real-ip")?.trim() || "unknown");
   return createHash("sha256").update(`${kvkSessionSecret()}\u0000${address}`).digest("hex").slice(0, 32);
 }
 

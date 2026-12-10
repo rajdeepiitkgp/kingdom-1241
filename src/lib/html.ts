@@ -18,9 +18,19 @@ function allowedImage(src: string | undefined): boolean {
   if (!src) return false;
   // Our own path. `//host/…` and `/\host/…` both resolve to another host in a browser, and a browser drops tabs and line
   // breaks from an address before it reads it (`/<tab>/host/…` is `//host/…`), so a path holds no backslash, space or
-  // control character at all.
-  if (/^\/(?!\/)[^\\\u0000-\u0020\u007F]*$/.test(src)) return true;
+  // control character at all. And it is an image file (the site's icons): an image is fetched with the reader's
+  // cookies, so a path to a page or a route (`/en/admin/joiners/export`) would run it for every moderator who reads.
+  if (/^\/(?!\/)[^\\?#\u0000-\u0020\u007F]*\.(?:webp|png|jpe?g|gif|avif)$/i.test(src)) return true;
   return imagePathFromUrl(src, supabaseUrl()) !== null;
+}
+
+/**
+ * A link a browser would read as another host although it looks like one of
+ * the site's own paths (`//host`, `/\host`, with tabs or line breaks between,
+ * which a browser drops): it loses its address, like a `javascript:` one.
+ */
+function hiddenForeignLink(href: string | undefined): boolean {
+  return Boolean(href && /^[\u0000-\u0020]*[/\\][\u0000-\u0020]*[/\\]/.test(href));
 }
 
 const ALLOWED_TAGS = [
@@ -56,12 +66,13 @@ export function sanitizeRichText(html: string): string {
       h1: "h2",
       h5: "h4",
       h6: "h4",
-      a: (tagName, attribs) => ({
+      a: (tagName, { href, ...attribs }) => ({
         tagName,
         attribs: {
           ...attribs,
+          ...(href && !hiddenForeignLink(href) ? { href } : {}),
           rel: "noopener noreferrer",
-          ...(attribs.href?.startsWith("http") ? { target: "_blank" } : {}),
+          ...(href?.startsWith("http") ? { target: "_blank" } : {}),
         },
       }),
       // Our images carry their size in the name: the page reserves their space before they load.

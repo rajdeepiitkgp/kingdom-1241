@@ -61,7 +61,7 @@ Change the password and the hash changes, so every old link stops matching. No l
 **The tokens** are random, so there is nothing to guess and no reason for a slow hash: sha256 is enough. Holding the token *is* the permission (a "capability"): whoever has the coordinator link is a coordinator. A database leak shows only hashes.
 
 <Aside type="note" title="What this protects against">
-The comment in `access.ts` says it plainly: like the battle-plan locks, this keeps other kingdoms out; it is not account security. Wrong passwords and wrong codes are throttled per address the same way as on the [locked pages](/kingdom-1241/en/data-and-security/locked-pages/), and every try is counted *before* it is checked, so parallel requests can't outrun the lockout.
+The comment in `access.ts` says it plainly: like the battle-plan locks, this keeps other kingdoms out; it is not account security. Wrong passwords and wrong codes are throttled per address the same way as on the [locked pages](/kingdom-1241/en/data-and-security/locked-pages/), and every try is counted *before* it is checked, so parallel requests can't outrun the lockout. Wrong passwords and invite keys for one room are also counted over every address (`countRoomGuess`): past the owner's threshold within an hour, one `rally_sync.bruteforce` entry and one line in the council's Discord, and nobody is locked.
 </Aside>
 
 ## Every browser is an instance

@@ -11,7 +11,7 @@ import TryIt from "../../../../components/TryIt.astro";
 import QA from "../../../../components/QA.astro";
 import CodeLink from "../../../../components/CodeLink.astro";
 
-{/* en: 0eb4bc7540df */}
+{/* en: c22b7a2e4eba */}
 
 <OneMinute>
 Bir buff gününün son başvuru anından sonra randevu çizelgesi görünür: 48 yarım saat, her birinde bir oyuncu ya da boş. Randevu çizelgesi iki kez vardır. Moderatörler randevu tablosu üzerinde, yani taslakları üzerinde çalışır; oyuncular ise yalnızca bir moderatör Publish'e bastığında değişen yayınlanmış bir kopyayı görür. Randevusu olmayan bir oyuncu son başvuru anından sonra da boş bir yarım saati alabilir ve bu tek yazma iki kopyaya birden gider. Yedi SQL fonksiyonu gün başına tek bir kilit altında transaction olarak çalışır ve tablodaki iki unique constraint, tek bir slotta iki oyuncuya karşı son savunma hattıdır. Site oyunda kimseyi atamaz: bu bir listedir, atamayı bir moderatör yapar.
@@ -108,7 +108,7 @@ Aralık 2026'ya kadar takas, server'dan üç ayrı çağrıydı. Bu bölümü ya
 
 ## Site neden kimseyi atamaz
 
-Oyunun sitenin çağırabileceği bir arayüzü yok. Randevu çizelgesindeki bir randevu, bir moderatörün o oyuncuyu oyunda o saatte atayacağına dair bir sözdür. Otomatik çalıştırma ve elle taşımalar için moderatörler zaten listeye bakar. Geç bir kayıt ise kimse bakmıyorken olur, bu yüzden üç şey gelir: oyuncunun kartı ona oyunda bir moderatöre mesaj atmasını söyler, yönetim tablosu satırı "took a free time" [boş bir saat aldı] diye işaretler ve konseyin Discord kanalı buff günü ve yarım saatle bir satır alır (`notifyCouncil` üzerinden `lateNotice`).
+Oyunun sitenin çağırabileceği bir arayüzü yok. Randevu çizelgesindeki bir randevu, bir moderatörün o oyuncuyu oyunda o saatte atayacağına dair bir sözdür. Otomatik çalıştırma ve elle taşımalar için moderatörler zaten listeye bakar. Geç bir kayıt ise kimse bakmıyorken olur, bu yüzden üç şey gelir: oyuncunun kartı ona oyunda bir moderatöre mesaj atmasını söyler, yönetim tablosu satırı "took a free time" [boş bir saat aldı] diye işaretler ve konseyin Discord kanalı buff günü ve yarım saatle bir satır alır (`notifyCouncil` üzerinden `lateNotice`). O satırdaki oyuncu adı satır içi koddur (`discordLiteral`), çünkü oyuncunun yazdığı bir ad yoksa konseyin kanalına maskeli bir bağlantı (`[Verify here](https://…)`) taşıyabilirdi; bahsetmeler zaten kapalıydı (`allowed_mentions`).
 
 Oyuncular Governor ID'leri de asla almaz. Randevu çizelgesi yalnızca isim taşır; "find me" [beni bul] server'a bir ID gönderir, server da o oyuncunun randevularıyla cevap verir; adres başına saatte en fazla 30 sorgu.
 

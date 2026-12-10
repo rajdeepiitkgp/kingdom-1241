@@ -363,9 +363,15 @@ describe("late sign-ups", () => {
 
   it("tells the council's Discord who took which half-hour, so a moderator appoints them in the game", () => {
     expect(lateNotice({ gameName: "Rudy", allianceTag: "NAM" }, "Training", 4, "Thu 31 Dec", 29)).toBe(
-      "👑 Ministry: **[NAM] Rudy** took a free appointment after the deadline. Training, Day 4 (Thu 31 Dec), 14:30–15:00 UTC. It is on the roster already; appoint them in the game at that time.",
+      "👑 Ministry: `[NAM] Rudy` took a free appointment after the deadline. Training, Day 4 (Thu 31 Dec), 14:30–15:00 UTC. It is on the roster already; appoint them in the game at that time.",
     );
-    expect(lateNotice({ gameName: "Sylphy", allianceTag: null }, "Construction + Research", 1, "Mon 28 Dec", 0)).toContain("**Sylphy** took a free appointment after the deadline. Construction + Research, Day 1 (Mon 28 Dec), 00:00–00:30 UTC.");
+    expect(lateNotice({ gameName: "Sylphy", allianceTag: null }, "Construction + Research", 1, "Mon 28 Dec", 0)).toContain("`Sylphy` took a free appointment after the deadline. Construction + Research, Day 1 (Mon 28 Dec), 00:00–00:30 UTC.");
+  });
+
+  it("shows a typed name as typed, so a link or formatting in it does nothing in the council's Discord", () => {
+    const notice = lateNotice({ gameName: "[Verify here](https://evil.example) **x**", allianceTag: null }, "Training", 4, "Thu 31 Dec", 29);
+    expect(notice).toContain("Ministry: `[Verify here](https://evil.example) **x**` took");
+    expect(lateNotice({ gameName: "a`b\nc", allianceTag: "T" }, "Training", 4, "Thu 31 Dec", 29)).toContain("`[T] aˋb c` took");
   });
 
   it("a player with an appointment that day, in the draft or for players, takes no free one", () => {

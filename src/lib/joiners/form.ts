@@ -4,6 +4,7 @@ import { isLocaleCode } from "@/lib/i18n/languages";
 import { GAME_NAME_MAX } from "@/lib/retro/config";
 import { isGovernorId, NO_ALLIANCE, normalizeGovernorId } from "@/lib/retro/form";
 import { type HeroAnswers, type HourSlot, isTgLevel, isTier, NO_TROOPS, NOTE_MAX, type TgLevel, type Tier, TROOP_TYPES, type Troops, type MarchBuff, parseMarchBuff, typedMarchCapacity, typedRallyCapacity } from "./survey";
+import { typedPlayerName } from "@/lib/player-name";
 
 /**
  * Parsing of a player's survey answer (pure, unit-tested). Errors are codes,
@@ -103,7 +104,7 @@ export function parseJoinerForm(fd: FormData, options: ParseJoinerOptions): Join
     const chosen = text(fd, FIELD.alliance);
     allianceTag = known ?? (chosen && chosen !== NO_ALLIANCE && allianceTags.includes(chosen) ? chosen : null);
   } else {
-    gameName = text(fd, FIELD.gameName);
+    gameName = typedPlayerName(fd.get(FIELD.gameName));
     if (!gameName) errors[FIELD.gameName] = "required";
     else if (gameName.length > GAME_NAME_MAX) errors[FIELD.gameName] = "tooLong";
     const alliance = text(fd, FIELD.alliance);

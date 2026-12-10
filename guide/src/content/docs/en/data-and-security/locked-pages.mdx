@@ -74,6 +74,8 @@ The passwords are short on purpose, so players can remember them. Short password
 | Per address and page | Wrong tries from one internet address | The 5th wrong try within 15 minutes locks **that address** for 1 hour. Each further lockout doubles: 2 h, 4 h, up to 24 h |
 | Per page | Wrong tries from everyone | 30 in an hour: one entry in the change log and one alert in the council's Discord. **Nobody is locked** |
 
+What counts as one address is decided by `addressKey`: an IPv4 address whole, an IPv6 address by its first half, the /64 network. A provider gives every home line, phone and rented server at least a /64, and its owner can use any of its 2^64 addresses. Counted whole, a guesser would take a fresh address after every four tries and never meet the lockout; counted by the /64, the whole network is one address.
+
 A worked example. One address guesses wrong at 20:00, 20:01, 20:02 and 20:03: the form answers "wrong", and warns when two or fewer tries are left. The fifth at 20:04 answers "try again in 1 hour". At 21:05 it guesses wrong five more times: now two hours. The lockout count survives quiet periods, which is the doubling. A correct password clears the address's counter.
 
 <Aside type="caution" title="Nobody pays for somebody else's guessing">

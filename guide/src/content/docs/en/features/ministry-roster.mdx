@@ -106,7 +106,7 @@ Until Dec 2026 the swap was three separate calls from the server. Writing this c
 
 ## Why the site appoints nobody
 
-The game has no interface the site could call. An appointment on the roster is a promise that a moderator will appoint that player in the game at that time. For the automatic run and for moves by hand, moderators already look at the list. A late sign-up happens while nobody is looking, so three things follow: the player's card tells them to message a moderator in the game, the admin table marks the row "took a free time", and the council's Discord channel gets a line with the buff day and the half-hour (`lateNotice` through `notifyCouncil`).
+The game has no interface the site could call. An appointment on the roster is a promise that a moderator will appoint that player in the game at that time. For the automatic run and for moves by hand, moderators already look at the list. A late sign-up happens while nobody is looking, so three things follow: the player's card tells them to message a moderator in the game, the admin table marks the row "took a free time", and the council's Discord channel gets a line with the buff day and the half-hour (`lateNotice` through `notifyCouncil`). The player's name in that line is inline code (`discordLiteral`), because a name the player typed could otherwise carry a masked link (`[Verify here](https://…)`) into the council's channel; mentions were already off (`allowed_mentions`).
 
 Players never receive Governor IDs either. The roster carries names only; "find me" sends an ID to the server, which answers with that player's appointments, at most 30 lookups an hour per address.
 

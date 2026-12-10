@@ -52,7 +52,7 @@ There are two ways to clean HTML. A **block-list** removes what is known to be d
 | Classes | Exactly one: `danger` on a quote |
 | Images | `https` only, and only from the site's own storage or the site itself |
 
-A few tags are rewritten instead of dropped. `h1` becomes `h2`, because the page title is the only top heading and a "# Heading" pasted from Discord shouldn't compete with it. Every link gets `rel="noopener noreferrer"`, and outside links open in a new tab.
+A few tags are rewritten instead of dropped. `h1` becomes `h2`, because the page title is the only top heading and a "# Heading" pasted from Discord shouldn't compete with it. Every link gets `rel="noopener noreferrer"`, and outside links open in a new tab. A link that looks like one of the site's own paths but leads to another host (`//host`, `/\host`, with tabs between, which a browser drops) loses its address (`hiddenForeignLink`): it would open another site without the new tab that says so.
 
 ## The one allowed class
 
@@ -60,20 +60,21 @@ A class name is a hook into the site's stylesheet. If texts could carry any clas
 
 ## Images: our own storage only
 
-An image address in a text is a request every reader's browser makes. An image hosted elsewhere tells that host who reads the page and when, and the code's comment names a second, practical reason: Discord's attachment links expire after a day. So `allowedImage` accepts two kinds of address: a path on the site itself, and a file in the site's own Supabase Storage bucket, recognised by `imagePathFromUrl`:
+An image address in a text is a request every reader's browser makes. An image hosted elsewhere tells that host who reads the page and when, and the code's comment names a second, practical reason: Discord's attachment links expire after a day. So `allowedImage` accepts two kinds of address: an image file on the site itself (the item icons), and a file in the site's own Supabase Storage bucket, recognised by `imagePathFromUrl`:
 
 ```ts
 function allowedImage(src: string | undefined): boolean {
   if (!src) return false;
   // Our own path. `//host/…` and `/\host/…` both resolve to another host in a browser, and a browser drops tabs and line
   // breaks from an address before it reads it (`/<tab>/host/…` is `//host/…`), so a path holds no backslash, space or
-  // control character at all.
-  if (/^\/(?!\/)[^\\\u0000-\u0020\u007F]*$/.test(src)) return true;
+  // control character at all. And it is an image file (the site's icons): an image is fetched with the reader's
+  // cookies, so a path to a page or a route (`/en/admin/joiners/export`) would run it for every moderator who reads.
+  if (/^\/(?!\/)[^\\?#\u0000-\u0020\u007F]*\.(?:webp|png|jpe?g|gif|avif)$/i.test(src)) return true;
   return imagePathFromUrl(src, supabaseUrl()) !== null;
 }
 ```
 
-The comment in the middle is the kind of detail that makes sanitising hard: `//example.com/x.png` looks like a local path and isn't, and neither does a path with a tab in it, because browsers remove tabs and line breaks from an address before they resolve it. A review found that second case in November 2026; the pattern now refuses any backslash, space or control character. The editor's form refuses foreign images up front (`foreignImages`) with a message, so a moderator isn't surprised by a picture that silently vanishes. How images get into the storage is in [The Markdown editor and images](/kingdom-1241/en/admin/the-markdown-editor-and-images/).
+The comment in the middle is the kind of detail that makes sanitising hard: `//example.com/x.png` looks like a local path and isn't, and neither does a path with a tab in it, because browsers remove tabs and line breaks from an address before they resolve it. A review found that second case in November 2026; the pattern now refuses any backslash, space or control character. The December 2026 review found a third: a path of the site that isn't an image. The browser asks for it like an image and sends the reader's cookies along, so `<img src="/en/admin/joiners/export">` in a text, or slipped into one language by a misled translation, made every moderator who opened it run the CSV export. Only an image file name passes now. The editor's form refuses foreign images up front (`foreignImages`) with a message, so a moderator isn't surprised by a picture that silently vanishes. How images get into the storage is in [The Markdown editor and images](/kingdom-1241/en/admin/the-markdown-editor-and-images/).
 
 ## Twice: on write and on render
 

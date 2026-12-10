@@ -126,6 +126,8 @@ export interface RallyStore {
   instanceById(id: string): Promise<InstanceRow | null>;
   insertInstance(instance: Pick<InstanceRow, "roomId" | "tag">): Promise<InstanceRow>;
   updateInstance(id: string, patch: InstancePatch): Promise<void>;
+  /** Takes the coordinator mark off every browser of the room in one write (a reissued coordinator link), however many there are. */
+  clearCoordinators(roomId: string): Promise<void>;
   /** The instance has the room on screen: bump last_seen_at (at most once a minute, and without a Realtime ping). */
   touchInstance(id: string, now: number): Promise<void>;
   /** Removes instances of the room: the given ones, or with `except` every other one. Returns how many. */

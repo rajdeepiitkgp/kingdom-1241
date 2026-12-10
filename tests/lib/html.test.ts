@@ -43,6 +43,23 @@ describe("sanitizeRichText", () => {
     expect(sanitizeRichText('<p><img src="/items/truegold.webp" alt="x"></p>')).toContain('src="/items/truegold.webp"');
   });
 
+  it("refuses a path of the site that isn't an image file, since the reader's browser would fetch it with their cookies", () => {
+    for (const src of ["/en/admin/joiners/export", "/en/admin/feedback/1/export?x=.png", "/api/kvk/scores", "/x.webp#y", "/x.png?a"]) {
+      expect(sanitizeRichText(`<p><img src="${src}" alt="x"></p>`), src).not.toContain("<img");
+    }
+    expect(sanitizeRichText('<p><img src="/heroes/Amadeus.PNG" alt="x"></p>')).toContain('src="/heroes/Amadeus.PNG"');
+  });
+
+  it("takes the address off a link that looks like the site's own but leads to another host", () => {
+    for (const href of ["//evil.example/x", "/\\evil.example", "/&#9;/evil.example", " //evil.example", "\\\\evil.example"]) {
+      const clean = sanitizeRichText(`<p><a href="${href}">x</a></p>`);
+      expect(clean, href).not.toContain("evil");
+      expect(clean, href).toContain('<a rel="noopener noreferrer">x</a>');
+    }
+    expect(sanitizeRichText('<p><a href="/en/guides/kvk">x</a></p>')).toBe('<p><a href="/en/guides/kvk" rel="noopener noreferrer">x</a></p>');
+    expect(sanitizeRichText('<p><a href="https://discord.gg/x">x</a></p>')).toContain('target="_blank"');
+  });
+
   it("turns a pasted # heading into a section heading", () => {
     expect(sanitizeRichText("<h1>Big</h1><h6>small</h6>")).toBe("<h2>Big</h2><h4>small</h4>");
   });

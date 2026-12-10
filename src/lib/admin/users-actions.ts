@@ -5,10 +5,11 @@ import { redirect } from "next/navigation";
 import { normalizeEmail, normalizeHandle } from "@/lib/auth/identity";
 import { adminPath } from "@/lib/auth/paths";
 import { isOwnerIdentity } from "@/lib/auth/owner";
-import { GRANTABLE_ROLES, grantProblem, grantsFor, hasRole, parseRole, removeAccountProblem, roleChangeProblem, ROLES } from "@/lib/auth/roles";
+import { GRANTABLE_ROLES, type GrantIdentity, grantProblem, grantsFor, hasRole, parseRole, removeAccountProblem, roleChangeProblem, ROLES } from "@/lib/auth/roles";
 import { checkAccess, type AccessDenial, type CurrentUser } from "@/lib/auth/server";
 import type { Logger } from "@/lib/log";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { readGrants } from "./users-data";
 import { actionLogger, denied, failed, invalid } from "./action-helpers";
 import type { ActionState } from "./action-state";
 import { audit } from "./audit";
@@ -52,7 +53,9 @@ export async function setRole(_previous: ActionState, formData: FormData): Promi
   const from = parseRole(target.role);
   const to = parseRole(role);
   const revoked =
-    to !== from && hasRole(from, to) ? await revokeGrantsFor(log, access.user, { discordUsername: target.discord_username ?? null, email: target.email ?? null }) : 0;
+    to !== from && hasRole(from, to)
+      ? await revokeGrantsFor(log, access.user, { discordId: target.discord_id ?? null, discordUsername: target.discord_username ?? null, email: target.email ?? null })
+      : 0;
   revalidatePath(adminPath(localeField(formData), "/users"));
   return { status: "saved", message: revoked > 0 ? `Role updated; ${revoked} matching pre-authorisation${revoked === 1 ? "" : "s"} removed.` : "Role updated." };
 }
@@ -80,16 +83,24 @@ export async function addGrant(_previous: ActionState, formData: FormData): Prom
     return failed(log, "Adding a grant", error);
   }
 
-  // Someone who already signed in as a member gets the role straight away.
+  // Someone who already signed in as a member gets the role straight away. A username is matched only when one account
+  // has it on file (an account that gave the name up keeps it on file until its next sign-in), and the grant is then
+  // tied to that account's Discord id, as a sign-in would tie it.
   for (const [column, value] of [["discord_username", discordUsername], ["email", email]] as const) {
     if (!value) continue;
-    const { data: profiles, error: readError } = await admin.from("profiles").select("id, role").eq(column, value);
+    const { data: profiles, error: readError } = await admin.from("profiles").select("id, role, discord_id").eq(column, value);
     if (readError) {
       // The pre-authorisation is stored and applies at the person's next sign-in; only the shortcut failed.
       log.error("Could not look for a signed-in account to raise", { column, error: readError.message });
       continue;
     }
+    if (column === "discord_username" && (profiles ?? []).length !== 1) continue;
     for (const profile of profiles ?? []) {
+      if (column === "discord_username" && typeof profile.discord_id === "string" && profile.discord_id) {
+        const { error: claimError } = await admin.from("role_grants").update({ claimed_discord_id: profile.discord_id }).eq("id", data.id).is("claimed_discord_id", null);
+        // Before migration 0041 the grant stays a username grant, as it always was.
+        if (claimError) log.warn("Could not tie the pre-authorisation to the account", { profile: profile.id, error: claimError.message });
+      }
       const before = parseRole(profile.role);
       if (hasRole(before, role)) continue;
       const { error: raiseError } = await admin.from("profiles").update({ role }).eq("id", profile.id);
@@ -172,7 +183,7 @@ export async function removeAccount(formData: FormData): Promise<void> {
     log.error("Removing an account failed", { id, error: error.message });
     redirect(`${usersPage}?error=remove`);
   }
-  await revokeGrantsFor(log, access.user, { discordUsername: target.discord_username ?? null, email: target.email ?? null });
+  await revokeGrantsFor(log, access.user, { discordId: target.discord_id ?? null, discordUsername: target.discord_username ?? null, email: target.email ?? null });
   await audit(access.user, "profile.remove", "profiles", id, {
     discordUsername: target.discord_username ?? null,
     email: target.email ?? null,
@@ -182,18 +193,24 @@ export async function removeAccount(formData: FormData): Promise<void> {
   redirect(usersPage);
 }
 
-/** Deletes the pre-authorisations that would re-apply to this identity on its next sign-in; returns how many. */
-async function revokeGrantsFor(log: Logger, actor: CurrentUser, identity: { discordUsername: string | null; email: string | null }): Promise<number> {
+/**
+ * Deletes the pre-authorisations that would re-apply to this identity on its next sign-in (`grantsFor`: the grants
+ * tied to its Discord id, whatever it is called now, and unused ones for its name or e-mail); returns how many.
+ */
+async function revokeGrantsFor(log: Logger, actor: CurrentUser, identity: GrantIdentity): Promise<number> {
   const admin = createAdminClient();
-  const { data, error } = await admin.from("role_grants").select("id, discord_username, email");
+  const { data, error } = await readGrants(admin);
   if (error) {
     log.error("Could not read role grants", { error: error.message });
     return 0;
   }
-  const matching = grantsFor(
-    (data ?? []).map((row) => ({ id: String(row.id), discordUsername: (row.discord_username as string | null) ?? null, email: (row.email as string | null) ?? null })),
-    identity,
-  );
+  const grants = (data ?? []).map((row) => ({
+    id: String(row.id),
+    discordUsername: typeof row.discord_username === "string" ? row.discord_username : null,
+    email: typeof row.email === "string" ? row.email : null,
+    claimedDiscordId: typeof row.claimed_discord_id === "string" ? row.claimed_discord_id : null,
+  }));
+  const matching = grantsFor(grants, identity);
   if (matching.length === 0) return 0;
   const { error: deleteError } = await admin.from("role_grants").delete().in("id", matching.map((g) => g.id));
   if (deleteError) {

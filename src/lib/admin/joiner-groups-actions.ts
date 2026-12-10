@@ -110,6 +110,9 @@ const groupId = (formData: FormData, name = "group"): string => {
 
 /** Adds a group, or changes one's kind, name and note (`id` set). */
 export async function saveBattleGroup(_previous: ActionState, formData: FormData): Promise<ActionState> {
+  // First, before the survey's answers are read: `apply` checks again before the write.
+  const access = await checkAccess("moderator");
+  if ("denied" in access) return denied(access.denied);
   const parsed = parseGroupForm(formData);
   if (!parsed.ok) return invalid(parsed.errors);
   const id = groupId(formData, "id");
@@ -196,6 +199,9 @@ export async function moveBattleGroup(_previous: ActionState, formData: FormData
 
 /** One group per rally leader of the battle plan's leader page that has none yet. */
 export async function addGroupsFromLeaders(_previous: ActionState, formData: FormData): Promise<ActionState> {
+  // First: the answer below would tell anyone whether the leader page lists rallies.
+  const access = await checkAccess("moderator");
+  if ("denied" in access) return denied(access.denied);
   const leaders = (await getActiveLeaderPlan())?.rallies ?? [];
   if (leaders.length === 0) return { status: "error", message: "The battle plan's rally-leader page lists no rallies yet. Add the groups by hand." };
   return apply(

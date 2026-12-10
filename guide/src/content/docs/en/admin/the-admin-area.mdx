@@ -118,9 +118,9 @@ The rules are three small pure functions in `roles.ts`, each returning a sentenc
 - `removeAccountProblem`: the same three limits for deleting an account.
 - `grantProblem`: only the owner pre-authorises an administrator.
 
-A pre-authorisation for someone who has already signed in raises their account at once, and that raise gets its own audit entry (`role.granted`), like the one written when a grant applies at sign-in.
+A pre-authorisation for someone who has already signed in raises their account at once, and that raise gets its own audit entry (`role.granted`), like the one written when a grant applies at sign-in. By handle it does so only when exactly one account has that handle on file, and it ties the grant to that account, as a sign-in would.
 
-One detail worth telling in an interview: a pre-authorisation is applied again at every sign-in. So when `setRole` demotes someone, it also deletes the matching pre-authorisations, or the demotion would undo itself at the next sign-in.
+One detail worth telling in an interview: a pre-authorisation is applied again at every sign-in. So when `setRole` demotes someone, it also deletes the matching pre-authorisations, or the demotion would undo itself at the next sign-in. Matching means the account's Discord id once the grant is claimed (see [Council sign-in](/kingdom-1241/en/data-and-security/council-sign-in/)), so a person who renamed themselves can't escape the revocation and then rename back.
 
 ## The audit log
 

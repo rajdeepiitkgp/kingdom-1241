@@ -11,7 +11,7 @@ import TryIt from "../../../../components/TryIt.astro";
 import QA from "../../../../components/QA.astro";
 import CodeLink from "../../../../components/CodeLink.astro";
 
-{/* en: b13bf130e933 */}
+{/* en: 7918f970b08a */}
 
 <OneMinute>
 KvK status sayfası (`/kvk/status`), krallığın her KvK'de nasıl bir sonuç aldığını gösterir: karşıdaki krallık, hazırlık aşamasını ve kale savaşını kimin kazandığı, iki krallık yan yana ve her KvK için kendine ait bir sayfa; sayfa her seferinde tek bir şey göstersin diye sekmelere bölünmüş. Bunların hiçbirini kimse elle yazmaz. Sonuçlar kingshot.net'ten, krallıkların rakamları MightPulse'tan, krallığın numarası da sitenin ayarlarından gelir. Saatlik hediye kodu işi "bakma zamanı geldi mi?" diye sorar ve saf (pure) bir fonksiyon, `syncDue`, çoğunlukla hayır der: haber beklenen saatler dışında günde bir kez yeterlidir. Okunan her şey `app_config` içinde tek bir JSON değeri olarak tutulur ve sayfalar yalnızca bu değer değiştiğinde yeniden kurulur. Hazırlık puanları ve bunları kimin kazandığının sıralaması yalnızca MightPulse'un ücretli anahtarının arkasında vardır: anahtarla görünürler (hazırlık haftası boyunca puanlar canlı yenilenir), anahtarsız ise blok ve sekme hiç çizilmez.
@@ -113,6 +113,7 @@ Hazırlık haftası boyunca puanlar bütün gün değişir. Önbellekli bir sayf
 2. En yeni KvK'nin hazırlık aşaması belli olmadığı sürece blok (bir Client Component) her beş dakikada bir `GET /api/kvk/scores`'a sorar (`LIVE_REFRESH_MS`).
 3. Bu route `cache-control: public, s-maxage=300` ile cevap verir. Veri herkes için aynıdır, bu yüzden Vercel'in CDN'i beş dakika boyunca tek bir kopya tutar: açık yüz sayfa MightPulse'a tek bir çağrıya mal olur, siteye de bunların doksan dokuzu için hiçbir fonksiyon çalıştırmasına.
 4. "Puan yok" bir saat önbellekte tutulur, böylece planı olmayan bir anahtar en fazla saatte bir reddedilen çağrıya mal olur.
+5. CDN her adres için bir kopya tutar ve sorgu dizgisi olan bir adres (`?x=1`, `?x=2`, …) başka bir kopyadır. Bu yüzden route her sorgu dizgisine 404 ile cevap verir ve fonksiyon aynı süre boyunca kendi kopyasını tutar, aynı anda tek bir okuma ile (`liveMemo`). Bu olmadan uydurma adresler her istekte sitenin anahtarıyla MightPulse'a ulaşıyordu; bütçesini aşan bir anahtar da formların Governor kontrollerini kapatır, çünkü onlar fail-open çalışır.
 
 Route asla hatayla cevap vermez. Puanları okuyamazsa sayfa, çizildiği puanları korur.
 
@@ -147,7 +148,7 @@ Yukarıdaki her şey başka sitelerden okunur. Özet öyle değildir: bir sezond
 Dört ayrıntı ona özgüdür:
 
 - **Kartlar başlıklardan gelir.** Yazan kişi hiçbir zaman bir yerleşim kurmaz. `recapCards` temizlenmiş HTML'i her `<h2>`'nin önünden keser ve her parça bir kart olur; ilk başlıktan önce duran da bir karttır. Kesme temizlemeden sonra yapılır; orada bir başlık artık başka bir elementin içinde duramaz, bu yüzden her parça bütün bir HTML'dir. Bir test kesmede hiçbir şeyin kaybolmadığını kontrol eder.
-- **Çipler işaretlerden gelir.** ✅ ya da ❌ ile başlayan bir tablo hücresi ("✅ Won") yeşil ya da kırmızı bir çip olarak çizilir (`recapChips`). Kelime çevrilir ve bir CSS sınıfı temizleyiciden geçemezdi, bu yüzden ikisinden de sağ çıkan tek şey işarettir; çip, zaten temizlenmiş HTML üzerinde, render sırasında eklenir.
+- **Çipler işaretlerden gelir.** ✅ ya da ❌ ile başlayan bir tablo hücresi ("✅ Won") yeşil ya da kırmızı bir çip olarak çizilir (`recapChips`). Kelime çevrilir ve bir CSS sınıfı temizleyiciden geçemezdi, bu yüzden ikisinden de sağ çıkan tek şey işarettir; çip, zaten temizlenmiş HTML üzerinde, render sırasında eklenir. Deseni hücrenin metnini tek parça okur ve sonra kırpar: ilk sürümde tembel bir kelimenin iki yanında birer boşluk dizisi vardı (`\s*([^<]*?)\s*`); hücre bir etiketle bittiğinde bu, bir boşluk dizisini bölmenin her yolunu dener ve 2.000 boşluklu bir hücre her render'da üç saniye sürüyordu (bir özet 20.000 karakter tutabilir).
 - **Son dördü açılır liste değil, bağlantıdır.** `getKvkRecapNumbers` en yeni dört yayınlanmış özetin numaralarını döndürür ve sekmenin üstündeki satır her birini kendi KvK'sinin sayfasına bağlar. Metni yerinde değiştiren bir açılır liste her sayfaya dört özet koyardı; bir bağlantı tek bir tane koyar.
 - **Genel bakış en yeni yayınlanmış özeti, bir KvK'nin sayfası kendi özetini gösterir.** Bir hazırlık haftası boyunca en yeni KvK'nin henüz özeti yoktur ve genel bakış "en yeni KvK'nin özeti"ni isteseydi sekme bir ay boyunca kaybolurdu. `getKvkRecap(null, locale)` bunun yerine en yeni özeti ister.
 

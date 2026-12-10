@@ -11,7 +11,7 @@ import TryIt from "../../../../components/TryIt.astro";
 import QA from "../../../../components/QA.astro";
 import CodeLink from "../../../../components/CodeLink.astro";
 
-{/* en: 8bd00c8ae4e9 */}
+{/* en: 351bef21fbbc */}
 
 <OneMinute>
 Bir savaştan sonra konsey, savaş planının cookie'sinin arkasında, `/kvk/feedback` adresinde bir geri bildirim formu açar. Oyuncular 0'dan 5'e yıldız puanları ve en fazla üç kısa metin verir. Sorular kodda sabittir; konsey yalnızca hangilerinin gösterileceğini ve zorunlu olacağını seçer. Bir oyuncunun Governor ID'si MightPulse'a karşı kontrol edilir, ama MightPulse çöktüyse form onsuz devam eder. Başarılı bir kontrol forma imzalı bir token verir, böylece son kayıt ikinci bir çağrı gerektirmez ve ona farklı bir ad verilemez. Governor ID başına bir cevap, veritabanının koruduğu bir üst sınır, belirli bir gün sayısından sonra silme, yalnızca site sahibinin görebildiği adlar ve çıktısı herhangi bir şey yazılmadan önce doğrulanan bir yapay zekâ özeti.
@@ -57,7 +57,7 @@ Konseyin savaş başına ayarladığı şey, retrospektif satırındaki küçük
 | `unknown` | Net bir 404 (action başka bir krallığın oyuncusunu da bilinmeyen sayar) | Gönderimi engeller |
 | `unavailable` | Anahtar yok, zaman aşımı, istek sınırı, bir hata, beklenmedik bir biçim, "still fetching" | Hiçbir şey söylemez; oyuncu ad ve ittifakı kendisi yazar |
 
-Yalnızca kesin bir "hayır" engeller. Saklanan her cevap bir `verified` bayrağı taşır, böylece konsey hangi adların kontrol edildiğini görebilir.
+Yalnızca kesin bir "hayır" engeller. Saklanan her cevap bir `verified` bayrağı taşır, böylece konsey hangi adların kontrol edildiğini görebilir. Elle yazılmış bir ad önce `typedPlayerName`'den geçer, bu formda, bakanlığınkinde ve katılımcı anketinde: satır sonları ve sekmeler boşluk olur, görünmez biçim karakterleri (sıfır genişlikli, sağdan sola zorlayan) atılır; çünkü içinde satır sonu olan bir ad, moderatörlerin *Copy for game chat* [oyun sohbeti için kopyala] metnine kendi satırı olarak düşüyor ve başka bir randevu gibi okunuyordu.
 
 ### İmzalı token
 

@@ -11,7 +11,7 @@ import TryIt from "../../../../components/TryIt.astro";
 import QA from "../../../../components/QA.astro";
 import CodeLink from "../../../../components/CodeLink.astro";
 
-{/* en: 3c78c4d457ce */}
+{/* en: 7533840950b7 */}
 
 <OneMinute>
 Duyurular, kurallar, rehberler ve savaş sayfalarının girişleri biçimli metindir. Moderatörler Markdown yazar; site onu HTML'e çevirir ve ikisini de saklar. Bir tarayıcıya ulaşan HTML bir script taşıyabilir; bu, cross-site scripting (XSS) denen saldırıdır. Bu yüzden her zengin metin parçası bir allow-list'e sahip bir sanitiser'dan geçer: sabit bir etiket, nitelik ve bağlantı türü kümesi, tek bir CSS sınıfı ve yalnızca sitenin kendi depolamasından görseller. Metin yazıldığında ve render edildiği her seferde yeniden çalışır, çünkü veritabanına da güvenilmez. Sanitiser server'da kalır; tarayıcı bileşenleri temizlenmiş string'i alır.
@@ -54,7 +54,7 @@ HTML'i temizlemenin iki yolu var. Bir **block-list** (engelleme listesi) tehlike
 | Sınıflar | Tam olarak bir tane: bir alıntıda `danger` |
 | Görseller | Yalnızca `https` ve yalnızca sitenin kendi depolamasından ya da sitenin kendisinden |
 
-Birkaç etiket atılmak yerine yeniden yazılır. `h1`, `h2` olur, çünkü sayfa başlığı tek en üst başlıktır ve Discord'dan yapıştırılmış bir "# Başlık" onunla yarışmamalıdır. Her bağlantı `rel="noopener noreferrer"` alır ve dış bağlantılar yeni bir sekmede açılır.
+Birkaç etiket atılmak yerine yeniden yazılır. `h1`, `h2` olur, çünkü sayfa başlığı tek en üst başlıktır ve Discord'dan yapıştırılmış bir "# Başlık" onunla yarışmamalıdır. Her bağlantı `rel="noopener noreferrer"` alır ve dış bağlantılar yeni bir sekmede açılır. Sitenin kendi yollarından biri gibi görünüp başka bir host'a giden bir bağlantı (`//host`, `/\host`, araya tarayıcının attığı sekmeler konmuş hâlleri de) adresini kaybeder (`hiddenForeignLink`): başka bir siteyi, bunu belli eden yeni sekme olmadan açardı.
 
 ## İzin verilen tek sınıf
 
@@ -62,20 +62,21 @@ Bir sınıf adı, sitenin stil dosyasına bir kancadır. Metinler herhangi bir s
 
 ## Görseller: yalnızca kendi depolamamız
 
-Bir metindeki bir görsel adresi, her okuyucunun tarayıcısının yaptığı bir istektir. Başka bir yerde barındırılan bir görsel, o host'a sayfayı kimin ne zaman okuduğunu söyler; kodun yorumu da ikinci, pratik bir sebep söyler: Discord'un ek bağlantılarının süresi bir gün sonra dolar. Bu yüzden `allowedImage` iki tür adresi kabul eder: sitenin kendisi üzerindeki bir yol ve sitenin kendi Supabase Storage bucket'ındaki, `imagePathFromUrl` tarafından tanınan bir dosya:
+Bir metindeki bir görsel adresi, her okuyucunun tarayıcısının yaptığı bir istektir. Başka bir yerde barındırılan bir görsel, o host'a sayfayı kimin ne zaman okuduğunu söyler; kodun yorumu da ikinci, pratik bir sebep söyler: Discord'un ek bağlantılarının süresi bir gün sonra dolar. Bu yüzden `allowedImage` iki tür adresi kabul eder: sitenin kendisi üzerindeki bir görsel dosyası (eşya ikonları) ve sitenin kendi Supabase Storage bucket'ındaki, `imagePathFromUrl` tarafından tanınan bir dosya:
 
 ```ts
 function allowedImage(src: string | undefined): boolean {
   if (!src) return false;
   // Our own path. `//host/…` and `/\host/…` both resolve to another host in a browser, and a browser drops tabs and line
   // breaks from an address before it reads it (`/<tab>/host/…` is `//host/…`), so a path holds no backslash, space or
-  // control character at all.
-  if (/^\/(?!\/)[^\\\u0000-\u0020\u007F]*$/.test(src)) return true;
+  // control character at all. And it is an image file (the site's icons): an image is fetched with the reader's
+  // cookies, so a path to a page or a route (`/en/admin/joiners/export`) would run it for every moderator who reads.
+  if (/^\/(?!\/)[^\\?#\u0000-\u0020\u007F]*\.(?:webp|png|jpe?g|gif|avif)$/i.test(src)) return true;
   return imagePathFromUrl(src, supabaseUrl()) !== null;
 }
 ```
 
-Ortadaki yorum, temizlemeyi zorlaştıran türden bir ayrıntıdır: `//example.com/x.png` yerel bir yol gibi görünür ama değildir; içinde sekme olan bir yol da öyle, çünkü tarayıcılar bir adresi çözümlemeden önce sekmeleri ve satır sonlarını çıkarır. Bir inceleme bu ikinci durumu Kasım 2026'da buldu; desen artık her ters eğik çizgiyi, boşluğu ve kontrol karakterini reddediyor. Editörün formu yabancı görselleri baştan bir mesajla reddeder (`foreignImages`), böylece bir moderatör sessizce kaybolan bir resimle şaşırmaz. Görsellerin depolamaya nasıl girdiği [Markdown editörü ve görseller](/kingdom-1241/tr/admin/the-markdown-editor-and-images/) bölümünde.
+Ortadaki yorum, temizlemeyi zorlaştıran türden bir ayrıntıdır: `//example.com/x.png` yerel bir yol gibi görünür ama değildir; içinde sekme olan bir yol da öyle, çünkü tarayıcılar bir adresi çözümlemeden önce sekmeleri ve satır sonlarını çıkarır. Bir inceleme bu ikinci durumu Kasım 2026'da buldu; desen artık her ters eğik çizgiyi, boşluğu ve kontrol karakterini reddediyor. Aralık 2026 incelemesi üçüncüsünü buldu: sitenin görsel olmayan bir yolu. Tarayıcı onu bir görsel gibi ister ve okuyucunun çerezlerini de gönderir; bu yüzden bir metindeki ya da yanıltılmış bir çeviriyle tek bir dile sokulmuş `<img src="/en/admin/joiners/export">`, onu açan her moderatöre CSV dışa aktarımını çalıştırtıyordu. Artık yalnızca bir görsel dosyası adı geçer. Editörün formu yabancı görselleri baştan bir mesajla reddeder (`foreignImages`), böylece bir moderatör sessizce kaybolan bir resimle şaşırmaz. Görsellerin depolamaya nasıl girdiği [Markdown editörü ve görseller](/kingdom-1241/tr/admin/the-markdown-editor-and-images/) bölümünde.
 
 ## İki kez: yazarken ve render ederken
 

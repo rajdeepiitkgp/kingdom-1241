@@ -4,12 +4,14 @@
 import { randomUUID } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { systemAudit } from "@/lib/admin/audit";
 import { localeField } from "@/lib/admin/forms";
+import { notifyCouncil } from "@/lib/alerts";
 import { localePath } from "@/lib/i18n/paths";
 import { getPasswordRules } from "@/lib/config/settings";
 import { passwordPolicies } from "@/lib/kvk/password-rules";
-import { retryAfter, triesLeft } from "@/lib/kvk/throttle";
-import { addressHash, clearThrottle, loadThrottle, takeTry } from "@/lib/kvk/throttle-store";
+import { countFailure, retryAfter, shouldAlert, triesLeft, type AlertPolicy } from "@/lib/kvk/throttle";
+import { addressHash, clearThrottle, loadThrottle, takeTry, updateThrottle } from "@/lib/kvk/throttle-store";
 import { createLogger, requestId, type Logger } from "@/lib/log";
 import {
   hashPassword,
@@ -180,6 +182,38 @@ const codeScope = (address: string) => `sync:code:${address}`;
 const joinScope = (roomId: string, address: string) => `sync:join:${roomId}:${address}`;
 /** Chat messages per browser (instance) in a room: CHAT_POLICY. */
 const chatScope = (roomId: string, instanceId: string) => `sync:chat:${roomId}:${instanceId}`;
+/** Wrong passwords and invite keys for one room from every address together: counted for the alert, never a lock. */
+const guessScope = (roomId: string) => `sync:room:${roomId}`;
+
+/**
+ * A wrong password or invite key for an open room, counted over every address
+ * like the battle plan's (the owner's alert rule): past the threshold within
+ * the window the council gets one audit entry and one Discord line, so a guess
+ * spread over many addresses, each staying under its own lockout, is seen.
+ * Nobody is locked out by this count. Never throws.
+ */
+async function countRoomGuess(room: RoomRow, now: number, policy: AlertPolicy, log: Logger): Promise<void> {
+  try {
+    let alert = false;
+    const counted = await updateThrottle(guessScope(room.id), (state) => {
+      const next = countFailure(state, now, policy);
+      alert = shouldAlert(next, policy);
+      if (alert) next.alertedAt = now;
+      return next;
+    });
+    if (counted.status !== "ok" || !alert) return;
+    const failures = counted.after?.failures ?? 0;
+    const summary = `${failures} wrong passwords or invite keys within an hour`;
+    log.warn("Brute-force attempt on a Rally Sync room", { room: room.code, failures });
+    await systemAudit("rally_sync.bruteforce", "rally_sync_rooms", room.id, { code: room.code, failures, summary });
+    await notifyCouncil(
+      `⚠️ Brute-force attempt on Rally Sync room ${room.code}: ${summary}. ` +
+        "Addresses that keep guessing are locked out automatically; consider giving the room a new password (coordinator → Invite) and sharing it again.",
+    );
+  } catch (error) {
+    log.warn("Could not count a wrong room password", { error: error instanceof Error ? error.message : String(error) });
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Unlocking (password form, invite link)
@@ -204,12 +238,14 @@ export async function unlockRoom(_previous: UnlockRoomState, formData: FormData)
   const opened = "room" in found ? found : null;
   // Every try is counted before anything is checked, so parallel requests can't outrun the lockout.
   const scope = opened ? roomScope(opened.room.id, address) : codeScope(address);
-  const policy = passwordPolicies(await getPasswordRules()).address;
+  const policies = passwordPolicies(await getPasswordRules());
+  const policy = policies.address;
   const attempt = throttling ? await takeTry(scope, now, policy) : ({ allowed: true, state: null } as const);
   if (!attempt.allowed) return { status: "error", error: "throttled", retryAt: attempt.retryAt };
 
   if (!opened || !(await verifyPassword(password, opened.room.passwordHash))) {
     log.info("Room unlock failed", { room: code, reason: opened ? "password" : "code", failures: attempt.state?.failures });
+    if (opened && throttling) await countRoomGuess(opened.room, now, policies.alert, log);
     const lock = retryAfter(attempt.state, now);
     if (lock > 0) return { status: "error", error: "throttled", retryAt: now + lock };
     return { status: "error", error: "wrong", triesLeft: triesLeft(attempt.state, now, policy) };
@@ -232,11 +268,13 @@ export async function unlockRoomWithKey(code: string, key: string): Promise<Sync
   const { store, room } = found;
   const scope = roomScope(room.id, address);
   const now = Date.now();
-  const attempt = store.kind === "supabase" ? await takeTry(scope, now, passwordPolicies(await getPasswordRules()).address) : ({ allowed: true, state: null } as const);
+  const policies = passwordPolicies(await getPasswordRules());
+  const attempt = store.kind === "supabase" ? await takeTry(scope, now, policies.address) : ({ allowed: true, state: null } as const);
   if (!attempt.allowed) return { ok: false, error: "throttled", retryAt: attempt.retryAt };
 
   if (!isValidInviteKey(typeof key === "string" ? key : "", room.id, room.passwordHash)) {
     log.info("Room unlock failed", { room: room.code, reason: "invite key", failures: attempt.state?.failures });
+    if (store.kind === "supabase") await countRoomGuess(room, now, policies.alert, log);
     return { ok: false, error: "wrong" };
   }
   if (attempt.state) await clearThrottle(scope);

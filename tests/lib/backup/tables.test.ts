@@ -132,4 +132,14 @@ describe("role grants on restore", () => {
     expect(missing).toEqual([{ role: "moderator", discord_username: "dave", email: null, note: "council" }]);
     expect(missing[0]).not.toHaveProperty("id");
   });
+
+  it("tie a restored Discord grant to the account it belonged to, so the name alone gives nobody the role", () => {
+    expect(grantsFromProfiles([{ role: "moderator", discord_username: "Dave", discord_id: "4242", email: "d@x.y" }])).toEqual([
+      { role: "moderator", discord_username: "dave", email: null, note: "restored from backup", claimed_discord_id: "4242" },
+    ]);
+    expect(grantsFromBackup([{ role: "admin", discord_username: "eve", claimed_discord_id: "77" }, { role: "admin", email: "f@x.y", claimed_discord_id: "78" }])).toEqual([
+      { role: "admin", discord_username: "eve", email: null, note: "", claimed_discord_id: "77" },
+      { role: "admin", discord_username: null, email: "f@x.y", note: "" },
+    ]);
+  });
 });
