@@ -117,6 +117,17 @@ describe("rally sync limits (in-memory store, same rules as the database trigger
     expect(await store.instanceById(instances[0].id)).toBeNull();
   });
 
+  it("takes the coordinator mark off every browser of one room at once (a reissued coordinator link)", async () => {
+    const store = memoryStore();
+    const [one, other] = [await store.insertRoom(room("AAAAAA")), await store.insertRoom(room("BBBBBB"))];
+    const marked = [await store.insertInstance({ roomId: one.id, tag: "K7M4" }), await store.insertInstance({ roomId: one.id, tag: "K7M5" })];
+    const elsewhere = await store.insertInstance({ roomId: other.id, tag: "K7M6" });
+    for (const instance of [...marked, elsewhere]) await store.updateInstance(instance.id, { coordinator: true });
+    await store.clearCoordinators(one.id);
+    expect((await store.instances(one.id)).map((i) => i.coordinator)).toEqual([false, false]);
+    expect((await store.instanceById(elsewhere.id))?.coordinator).toBe(true);
+  });
+
   it("writes a room only if nobody wrote it since it was read (compare-and-swap)", async () => {
     const store = memoryStore();
     const created = await store.insertRoom(room("AAAAAA"));

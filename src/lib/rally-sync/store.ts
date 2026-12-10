@@ -273,6 +273,10 @@ function supabaseStore(admin: SupabaseClient): RallyStore {
       const { error } = await admin.from("rally_sync_instances").update(toColumns(patch, { name: "name", coordinator: "coordinator" })).eq("id", id);
       if (error) fail("Updating an instance", error);
     },
+    async clearCoordinators(roomId) {
+      const { error } = await admin.from("rally_sync_instances").update({ coordinator: false }).eq("room_id", roomId).eq("coordinator", true);
+      if (error) fail("Clearing the coordinator marks", error);
+    },
     async touchInstance(id, now) {
       const { error } = await admin
         .from("rally_sync_instances")

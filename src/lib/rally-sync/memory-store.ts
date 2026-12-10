@@ -226,6 +226,9 @@ export function memoryStore(): RallyStore {
       const instance = m.instances.get(id);
       if (instance) m.instances.set(id, { ...instance, ...patch });
     },
+    async clearCoordinators(roomId) {
+      for (const instance of m.instances.values()) if (instance.roomId === roomId && instance.coordinator) m.instances.set(instance.id, { ...instance, coordinator: false });
+    },
     async touchInstance(id, now) {
       const instance = m.instances.get(id);
       if (instance && Date.parse(instance.lastSeenAt) < now - 60_000) m.instances.set(id, { ...instance, lastSeenAt: new Date(now).toISOString() });
