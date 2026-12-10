@@ -77,6 +77,8 @@ page.on("pageerror", (error) => {
 
 At the end of each test the list must be empty. A page that looks fine while an error scrolls past in the console fails.
 
+`expected` lets two kinds of message through. A spec names what it expects to see in `consoleAllow` (the not-found page's 404). And when a test loads a new document, WebKit fails the requests the old page still has open and reports them as that page's errors: "… due to access control checks" for a request to the site itself, or "Load failed" while the main frame is on its way to the new page (`CANCELLED_LOAD`). Nobody sees the old page any more, so neither counts there; the same words on a page that stays still fail the test.
+
 | Helper | What it does |
 | --- | --- |
 | `t(key)` | The interface text of a key, from the same seed file the page is built from. Rewording a button never breaks a test. |

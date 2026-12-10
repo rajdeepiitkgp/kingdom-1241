@@ -1,4 +1,4 @@
-import { test as base, expect, type Page } from "@playwright/test";
+import { test as base, expect, type Page, type Request } from "@playwright/test";
 
 /**
  * The `test` every spec imports. Each page a test opens is watched: an error
@@ -49,8 +49,39 @@ function cancelledOwnRequest(page: Page, text: string): boolean {
   return text.includes(`/${new URL(page.url()).host}/`);
 }
 
+/**
+ * WebKit's other words for the same thing: when a test loads a new document
+ * (`page.goto`, a reload), the fetches the old page still has open (the
+ * router's `?_rsc=` requests) fail with
+ * "TypeError: Load failed" while that page is being unloaded, and the router
+ * reports it as an uncaught error or through the error page ("[page] render
+ * error Load failed"; SITE-05 and JS-08 on the iPhone job, Dec 2026). The
+ * message names no address, so it is excused only between the start of the
+ * main frame's navigation and the new page's commit: a "Load failed" on a page
+ * that stays still counts.
+ */
+const CANCELLED_LOAD = /\bLoad failed$/;
+
 function watchConsole(page: Page, problems: string[], allow: RegExp[]) {
-  const expected = (text: string) => cancelledOwnRequest(page, text) || allow.some((pattern) => pattern.test(text));
+  let leaving = false;
+  const mainNavigation = (request: Request) => {
+    try {
+      return request.isNavigationRequest() && request.frame() === page.mainFrame();
+    } catch {
+      return false; // a service worker's request has no frame
+    }
+  };
+  page.on("request", (request) => {
+    if (mainNavigation(request)) leaving = true;
+  });
+  page.on("requestfailed", (request) => {
+    if (mainNavigation(request)) leaving = false;
+  });
+  page.on("framenavigated", (frame) => {
+    if (frame === page.mainFrame()) leaving = false;
+  });
+  const expected = (text: string) =>
+    cancelledOwnRequest(page, text) || (leaving && CANCELLED_LOAD.test(text)) || allow.some((pattern) => pattern.test(text));
   page.on("console", (message) => {
     if (message.type() === "error" && !expected(message.text())) problems.push(`${page.url()}: ${message.text()}`);
   });

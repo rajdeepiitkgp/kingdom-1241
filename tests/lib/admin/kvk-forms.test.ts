@@ -12,9 +12,12 @@ import {
   parseRallyLeaderForm,
   parseRuleForm,
   passwordClash,
+  PASSWORD_MIN,
+  PLACEHOLDER_PASSWORDS,
   activationProblem,
   feedbackOpenProblem,
 } from "@/lib/admin/kvk-forms";
+import { seedChecklistPassword, seedKvkPassword, seedLeaderPassword } from "@/content/seed/kvk";
 
 function form(entries: Record<string, string>): FormData {
   const fd = new FormData();
@@ -71,6 +74,12 @@ describe("parsePlanForm", () => {
     // Only the start is checked against the clock; the end of a battle that is already over may be entered afterwards.
     const later = new Date("2026-12-01T00:00:00.000Z");
     expect(parsePlanForm(form({ ...valid, battleEndAt: "2026-11-01T17:00" }), { now: later, previousBattleAt: "2026-11-01T14:00:00+00:00" }).ok).toBe(true);
+  });
+
+  it("refuses the setup's placeholder password, which the public repository shows", () => {
+    const plan = parsePlanForm(form({ ...valid, password: " 1241-leaders " }));
+    expect(plan.ok).toBe(false);
+    if (!plan.ok) expect(plan.errors.password).toMatch(/placeholder/);
   });
 
   it("reports every invalid field at once", () => {
@@ -165,20 +174,40 @@ describe("parsePageBriefForm", () => {
   });
 
   it("refuses a short password and another page's password", () => {
-    const short = parsePageBriefForm(form({ password: "abc" }), { plan: "1241" });
+    const short = parsePageBriefForm(form({ password: "12345" }), { plan: "482915" });
     expect(short.ok).toBe(false);
-    if (!short.ok) expect(short.errors.password).toMatch(/4 characters/);
-    const plan = parsePageBriefForm(form({ password: "1241" }), { plan: " 1241 ", checklist: "boss" });
+    if (!short.ok) expect(short.errors.password).toMatch(/6 characters/);
+    const plan = parsePageBriefForm(form({ password: "482915" }), { plan: " 482915 ", checklist: "730264" });
     expect(plan.ok).toBe(false);
     if (!plan.ok) expect(plan.errors.password).toMatch(/battle plan's password/);
-    const checklist = parsePageBriefForm(form({ password: "boss" }), { plan: "1241", checklist: "boss" });
+    const checklist = parsePageBriefForm(form({ password: "730264" }), { plan: "482915", checklist: "730264" });
     expect(checklist.ok).toBe(false);
     if (!checklist.ok) expect(checklist.errors.password).toMatch(/commander checklist's password/);
+  });
+
+  it("takes a six-digit code, the kind Suggest fills in", () => {
+    expect(PASSWORD_MIN).toBe(6);
+    expect(parsePageBriefForm(form({ password: "052719" })).ok).toBe(true);
+  });
+
+  it("refuses the setup's placeholder passwords, which the public repository shows", () => {
+    for (const placeholder of PLACEHOLDER_PASSWORDS) {
+      const result = parsePageBriefForm(form({ password: placeholder }));
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.errors.password).toMatch(/placeholder|6 characters/);
+    }
   });
 
   it("is unpublished without the checkbox", () => {
     const result = parsePageBriefForm(form({ password: "leaders" }));
     expect(result.ok && result.value.published).toBe(false);
+  });
+});
+
+describe("PLACEHOLDER_PASSWORDS", () => {
+  it("holds every password the seed writes when no other is configured", () => {
+    for (const name of ["KVK_SEED_PASSWORD", "KVK_SEED_LEADER_PASSWORD", "KVK_SEED_CHECKLIST_PASSWORD"]) expect(process.env[name]).toBeUndefined();
+    for (const seed of [seedKvkPassword(), seedLeaderPassword(), seedChecklistPassword()]) expect(PLACEHOLDER_PASSWORDS.has(seed)).toBe(true);
   });
 });
 

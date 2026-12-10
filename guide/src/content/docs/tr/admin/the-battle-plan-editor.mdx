@@ -11,7 +11,7 @@ import TryIt from "../../../../components/TryIt.astro";
 import QA from "../../../../components/QA.astro";
 import CodeLink from "../../../../components/CodeLink.astro";
 
-{/* en: 1b0d5d6f10ac */}
+{/* en: 25d1aca294d8 */}
 
 <OneMinute>
 Bir savaş planı, `kvk_plans` içinde kendisine bağlı listeleri olan tek bir satırdır: talimatlar, koordinatörler, formasyonlar ve ralli lideri sayfası ile komutan kontrol listesinin satırları. Editörde üç kilitli sayfanın her biri için bir sekme var ve her sayfanın kendi şifresi var; formlar aynı savaş içinde bir şifrenin tekrarlanmasını reddeder. Aynı anda tam olarak bir plan aktiftir; bunu bir veritabanı index'i garanti eder ve kayıt, riskli kısım eski plan hâlâ yayındayken gerçekleşecek şekilde sıralanmıştır. "Duplicate", bir planı tüm satırlarıyla birlikte sonraki savaş için pasif bir taslak olarak kopyalar. Bir savaşın geri bildirim formu açıkken planı pasifleştirilemez ve başka hiçbir plan aktifleştirilemez.
@@ -99,7 +99,7 @@ export function passwordClash(password: string, others: OtherPasswords): string 
 }
 ```
 
-`savePlan` planın şifresini ralli lideri ve kontrol listesi brief'leriyle karşılaştırır; `savePageBrief` (iki brief için tek fonksiyon) bir brief'in şifresini diğer iki sayfayla karşılaştırır. Bir şifre 4 ile 64 karakter arasındadır. **Suggest** düğmesi, tarayıcının kriptografik rastgele kaynağından altı rastgele rakam doldurur.
+`savePlan` planın şifresini ralli lideri ve kontrol listesi brief'leriyle karşılaştırır; `savePageBrief` (iki brief için tek fonksiyon) bir brief'in şifresini diğer iki sayfayla karşılaştırır. Bir şifre 6 ile 64 karakter arasındadır; en kısası oyuncuların alışık olduğu altı haneli koddur. Kurulumun yer tutucu şifrelerinden biri asla olamaz (`PLACEHOLDER_PASSWORDS`: `1241`, `1241-leaders`, `1241-commander`), çünkü herkes onları herkese açık deponun seed dosyasında okuyabilir. **Suggest** düğmesi, tarayıcının kriptografik rastgele kaynağından altı rastgele rakam doldurur.
 
 <Aside type="note" title="Bu şifreler neden okunabilir saklanıyor">
 Bir kullanıcının giriş şifresinin aksine bunlar, moderatörlerin okuyup oyun sohbetinde iletebilmesi gereken ortak gizli anahtarlardır, bu yüzden editör onları gösterir. Public anahtarın hiç okuyamadığı tablolarda dururlar. Bir ziyaretçinin cookie'sinin şifreyi bildiğini nasıl kanıtladığı [Kilitli sayfalar](/kingdom-1241/tr/data-and-security/locked-pages/) bölümünde.

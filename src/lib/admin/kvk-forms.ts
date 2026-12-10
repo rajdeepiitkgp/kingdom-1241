@@ -394,9 +394,19 @@ export function parseRallyLeaderForm(
   };
 }
 
+/** Shortest password of a locked battle page: six characters, the length of the code Suggest fills in. */
+export const PASSWORD_MIN = 6;
+
+/**
+ * The setup's placeholder passwords (src/content/seed/kvk.ts). The repository
+ * is public, so a page that kept one would open for anyone who read it.
+ */
+export const PLACEHOLDER_PASSWORDS: ReadonlySet<string> = new Set(["1241", "1241-leaders", "1241-commander"]);
+
 function parsePassword(password: string): { value: string; error?: string } {
-  if (password.length < 4) return { value: password, error: "Use at least 4 characters (longer is safer; guesses are throttled either way)." };
+  if (password.length < PASSWORD_MIN) return { value: password, error: `Use at least ${PASSWORD_MIN} characters (Suggest fills in a six-digit code).` };
   if (password.length > 64) return { value: password, error: "Keep the password under 64 characters." };
+  if (PLACEHOLDER_PASSWORDS.has(password)) return { value: password, error: "That is the setup's placeholder password, which anyone can look up. Choose another (Suggest fills in one)." };
   return { value: password };
 }
 

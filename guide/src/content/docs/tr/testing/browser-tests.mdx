@@ -11,7 +11,7 @@ import TryIt from "../../../../components/TryIt.astro";
 import QA from "../../../../components/QA.astro";
 import CodeLink from "../../../../components/CodeLink.astro";
 
-{/* en: 7ab7be05c913 */}
+{/* en: 479d06a0c77c */}
 
 <OneMinute>
 Tarayıcı test takımı, siteyi gerçek tarayıcı motorlarında açmak ve bir oyuncu gibi kullanmak için Playwright'ı kullanır: dokun, yaz, oku. Branch'in her anahtarı boşaltılmış bir production build'ine karşı çalışır; bu yüzden sayfalar paketle gelen başlangıç içeriğini gösterir, Rally Sync ve bakanlık kayıtları da verilerini server'ın belleğinde tutar. Hiçbir şey production'a ulaşamaz. Her test bir dizüstü bilgisayarda, bir Android telefonda ve bir iPhone'da, her biri farklı bir saat diliminde çalışır. Bir konsol hatası testi başarısız kılar. Başarısız bir test asla yeniden denenmez: arada bir başarısız olan bir testin nedeni bulunur.
@@ -78,6 +78,8 @@ page.on("pageerror", (error) => {
 ```
 
 Her testin sonunda liste boş olmalıdır. Konsolda bir hata akıp giderken iyi görünen bir sayfa başarısız olur.
+
+`expected` iki tür mesajı geçirir. Bir spec, görmeyi beklediği şeyi `consoleAllow` içinde belirtir (bulunamadı sayfasının 404'ü). Bir test yeni bir belge yüklediğinde ise WebKit, eski sayfanın hâlâ açık olan isteklerini başarısız kılar ve bunları o sayfanın hataları olarak bildirir: sitenin kendisine giden bir istek için "… due to access control checks", ya da ana çerçeve yeni sayfaya geçerken "Load failed" (`CANCELLED_LOAD`). Eski sayfayı artık kimse görmez, bu yüzden ikisi de orada sayılmaz; aynı sözler yerinde kalan bir sayfada çıkarsa test başarısız olur.
 
 | Yardımcı | Ne yapar |
 | --- | --- |
