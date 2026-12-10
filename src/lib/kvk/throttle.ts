@@ -130,6 +130,45 @@ export function shouldAlert(state: ThrottleState, policy: AlertPolicy = PLAN_ALE
 }
 
 /**
+ * The part of a client address that counts as one visitor. An IPv4 address
+ * counts whole; an IPv6 address by its /64 network, because a provider hands
+ * every home connection, phone and server at least a /64 and its owner can
+ * use any of its 2^64 addresses: counted whole, a guesser would take a fresh
+ * address for every five tries and the lockout would never start. An
+ * IPv4-mapped IPv6 address counts as its IPv4 address. Anything unreadable
+ * counts as it was written.
+ */
+export function addressKey(raw: string): string {
+  const value = raw.trim().toLowerCase().replace(/^\[|\](?::\d+)?$/g, "").replace(/%.*$/, "");
+  if (!value.includes(":")) return value;
+  const mapped = /^(?:0{0,4}:){0,5}(?:0{0,4}:)?ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(value);
+  if (mapped) return mapped[1];
+  const groups = ipv6Groups(value);
+  return groups ? `${groups.slice(0, 4).join(":")}::/64` : value;
+}
+
+/** The eight 16-bit groups of an IPv6 address, without leading zeros; null when it isn't one. */
+function ipv6Groups(value: string): string[] | null {
+  let text = value;
+  // An embedded IPv4 tail (`64:ff9b::1.2.3.4`) is two groups.
+  const v4 = /(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(text);
+  if (v4) {
+    const bytes = v4.slice(1).map(Number);
+    if (bytes.some((b) => b > 255)) return null;
+    text = `${text.slice(0, v4.index)}${((bytes[0] << 8) | bytes[1]).toString(16)}:${((bytes[2] << 8) | bytes[3]).toString(16)}`;
+  }
+  const halves = text.split("::");
+  if (halves.length > 2) return null;
+  const head = halves[0] ? halves[0].split(":") : [];
+  const tail = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
+  const missing = 8 - head.length - tail.length;
+  if (halves.length === 2 ? missing < 1 : missing !== 0) return null;
+  const groups = [...head, ...Array<string>(missing).fill("0"), ...tail];
+  if (!groups.every((g) => /^[0-9a-f]{1,4}$/.test(g))) return null;
+  return groups.map((g) => g.replace(/^0+(?=.)/, ""));
+}
+
+/**
  * Throttle scopes: the plan as a whole, and one hashed address within it, per
  * locked page. The battle plan keeps its original names; other pages put their
  * name first, so the plan's `ip:<plan id>:` prefix never counts their guesses.

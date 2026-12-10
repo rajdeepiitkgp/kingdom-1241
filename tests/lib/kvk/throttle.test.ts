@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ADDRESS_POLICY, NEW_ENTRY_POLICY, addressScope, addressScopePrefix, chargeTry, countFailure, laterStamp, PLAN_ALERT, planScope, recordFailure, retryAfter, shouldAlert, triesLeft, type ThrottleState } from "@/lib/kvk/throttle";
+import { ADDRESS_POLICY, NEW_ENTRY_POLICY, addressKey, addressScope, addressScopePrefix, chargeTry, countFailure, laterStamp, PLAN_ALERT, planScope, recordFailure, retryAfter, shouldAlert, triesLeft, type ThrottleState } from "@/lib/kvk/throttle";
 import { DAY, HOUR, MINUTE } from "@/lib/time";
 
 function fail(times: number, start: number, gap = 1000): ThrottleState {
@@ -135,5 +135,41 @@ describe("new entries from one address in a day", () => {
     const { state } = take(10);
     const next = chargeTry(state, start + 2 * DAY, NEW_ENTRY_POLICY);
     expect("next" in next && next.next.failures).toBe(1);
+  });
+});
+
+describe("which part of an address counts as one visitor", () => {
+  it("counts an IPv4 address whole", () => {
+    expect(addressKey(" 203.0.113.7 ")).toBe("203.0.113.7");
+    expect(addressKey("203.0.113.7")).not.toBe(addressKey("203.0.113.8"));
+  });
+
+  it("counts an IPv6 address by its /64, however it is written", () => {
+    const one = addressKey("2001:db8:1:2:aaaa:bbbb:cccc:dddd");
+    expect(one).toBe("2001:db8:1:2::/64");
+    expect(addressKey("2001:0DB8:0001:0002:0:0:0:1")).toBe(one);
+    expect(addressKey("2001:db8:1:2::ffff")).toBe(one);
+    expect(addressKey("[2001:db8:1:2::1]:443")).toBe(one);
+    expect(addressKey("fe80::1%eth0")).toBe("fe80:0:0:0::/64");
+    expect(addressKey("2001:db8:1:3::1")).not.toBe(one);
+    expect(addressKey("::1")).toBe("0:0:0:0::/64");
+  });
+
+  it("gives a guesser no new visitor for each address of the same /64", () => {
+    const keys = new Set(Array.from({ length: 50 }, (_, i) => addressKey(`2001:db8:abcd:12:${i.toString(16)}::${(i * 7).toString(16)}`)));
+    expect(keys.size).toBe(1);
+  });
+
+  it("counts an IPv4-mapped or embedded address sensibly", () => {
+    expect(addressKey("::ffff:198.51.100.4")).toBe("198.51.100.4");
+    expect(addressKey("0:0:0:0:0:ffff:198.51.100.4")).toBe("198.51.100.4");
+    expect(addressKey("64:ff9b::198.51.100.4")).toBe("64:ff9b:0:0::/64");
+  });
+
+  it("keeps anything it can't read as it was written", () => {
+    expect(addressKey("unknown")).toBe("unknown");
+    expect(addressKey("1:2:3")).toBe("1:2:3");
+    expect(addressKey("1::2::3")).toBe("1::2::3");
+    expect(addressKey("zz::1")).toBe("zz::1");
   });
 });
