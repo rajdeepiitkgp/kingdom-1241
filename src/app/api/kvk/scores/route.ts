@@ -2,7 +2,8 @@
 import { NextResponse } from "next/server";
 import { getSettings } from "@/lib/data";
 import { createLogger, requestId } from "@/lib/log";
-import { LIVE_CACHE_SECONDS, NO_POINTS_CACHE_SECONDS } from "@/lib/kvk/record/prep-scores";
+import { liveMemo } from "@/lib/kvk/record/live-memo";
+import { LIVE_CACHE_SECONDS, NO_POINTS_CACHE_SECONDS, type PrepScores } from "@/lib/kvk/record/prep-scores";
 import { readPrepScores } from "@/lib/kvk/record/sync";
 
 /**
@@ -15,19 +16,29 @@ import { readPrepScores } from "@/lib/kvk/record/sync";
  * `{ scores: null }` when there are none (no paid key, no KvK, MightPulse
  * down), kept for an hour, so a key without the subscription costs a call an
  * hour at most. Never an error: the page then keeps the points it was drawn with.
+ *
+ * The CDN keeps one copy per address, and any query string makes another, so
+ * an address with one is refused and the function keeps its own copy for the
+ * same time (`liveMemo`): made-up addresses never reach MightPulse.
  */
 
 const log = createLogger("kvk-record");
 
+const cacheSeconds = (scores: PrepScores | null) => (scores ? LIVE_CACHE_SECONDS : NO_POINTS_CACHE_SECONDS);
+const live = liveMemo(cacheSeconds);
+
 export async function GET(request: Request) {
   const reqId = requestId(request);
-  let scores = null;
-  try {
-    const { kingdomNumber } = await getSettings();
-    scores = await readPrepScores(kingdomNumber);
-  } catch (error) {
-    log.warn("Could not read the live prep points", { reqId, error: error instanceof Error ? error.message : String(error) });
-  }
-  const seconds = scores ? LIVE_CACHE_SECONDS : NO_POINTS_CACHE_SECONDS;
+  if (new URL(request.url).search) return NextResponse.json({ scores: null }, { status: 404, headers: { "x-request-id": reqId } });
+  const scores = await live(async () => {
+    try {
+      const { kingdomNumber } = await getSettings();
+      return await readPrepScores(kingdomNumber);
+    } catch (error) {
+      log.warn("Could not read the live prep points", { reqId, error: error instanceof Error ? error.message : String(error) });
+      return null;
+    }
+  }, Date.now());
+  const seconds = cacheSeconds(scores);
   return NextResponse.json({ scores }, { headers: { "x-request-id": reqId, "cache-control": `public, s-maxage=${seconds}, stale-while-revalidate=${seconds}` } });
 }
