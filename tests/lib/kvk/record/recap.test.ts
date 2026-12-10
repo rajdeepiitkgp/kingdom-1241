@@ -37,6 +37,19 @@ describe("recapChips", () => {
     expect(drawn).toContain("<p>Not a cell: ✅ Won</p>");
     expect(recapChips(demoRecap(8).body.en!)).toContain("recap-lost");
   });
+
+  it("keeps the spaces around the word out of the chip", () => {
+    expect(recapChips('<td class="x">  ✅   Won big  </td>')).toBe('<td class="x"><span class="recap-chip recap-won">Won big</span></td>');
+    expect(recapChips("<td> ❌ \n </td>")).toBe("<td>❌</td>");
+  });
+
+  it("takes linear time on a cell a moderator filled with spaces before a tag", () => {
+    // The old pattern took cubic time here: 2,000 spaces, three seconds; a recap's 20,000, about an hour per cell.
+    const html = sanitizeRichText(markdownToHtml(`| a |\n|---|\n| ✅${" ".repeat(19_000)}**x** |`));
+    const started = performance.now();
+    recapChips(html.repeat(3));
+    expect(performance.now() - started).toBeLessThan(200);
+  });
 });
 
 describe("the source link", () => {
