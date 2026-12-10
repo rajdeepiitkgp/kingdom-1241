@@ -6,6 +6,7 @@ import { IDLE_STATE, type ActionState } from "@/lib/admin/action-state";
 import { toUtcInputValue } from "@/lib/admin/forms";
 import { savePlan } from "@/lib/admin/kvk-actions";
 import type { AdminKvkPlan } from "@/lib/admin/kvk-data";
+import { PASSWORD_MIN } from "@/lib/admin/kvk-forms";
 import { adminPath } from "@/lib/auth/paths";
 import { pick } from "@/lib/i18n/localized";
 import { STANDARD_BATTLE, standardWindow } from "@/lib/kvk/battle-window";
@@ -90,7 +91,7 @@ export function PlanForm({ plan, locale }: { plan: AdminKvkPlan | null; locale: 
             name="password"
             defaultValue={plan?.password ?? ""}
             required
-            minLength={4}
+            minLength={PASSWORD_MIN}
             maxLength={64}
             autoComplete="off"
             dir="ltr"

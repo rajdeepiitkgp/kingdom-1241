@@ -3,6 +3,7 @@
 import { useActionState, useTransition } from "react";
 import { IDLE_STATE, type ActionState } from "@/lib/admin/action-state";
 import { saveChecklistBrief, saveLeaderBrief } from "@/lib/admin/kvk-actions";
+import { PASSWORD_MIN } from "@/lib/admin/kvk-forms";
 import { MarkdownEditor } from "./MarkdownEditor";
 import { SubmitButton } from "./SubmitButton";
 import { Field, Notice } from "./ui";
@@ -72,7 +73,7 @@ export function PageBriefForm({ area, locale, planId, brief }: { area: keyof typ
           className="md:max-w-sm"
           defaultValue={brief?.password ?? ""}
           required
-          minLength={4}
+          minLength={PASSWORD_MIN}
           maxLength={64}
           autoComplete="off"
           dir="ltr"

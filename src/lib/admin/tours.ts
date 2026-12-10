@@ -170,7 +170,7 @@ export const ADMIN_TOURS: Record<AdminPage, Tour> = {
       step(
         "plan-password",
         "The password",
-        "Players need it to open the plan. Tap Suggest for a random six-digit code and use a new one for every battle, different from the leader and checklist pages. Share it only in the alliance chat or Discord. Changing it logs every player out, so change it if it leaks.",
+        "Players need it to open the plan. The setup's placeholder password is refused. Tap Suggest for a random six-digit code and use a new one for every battle, different from the leader and checklist pages. Share it only in the alliance chat or Discord. Changing it logs every player out, so change it if it leaks.",
       ),
       step(
         "plan-intro",
