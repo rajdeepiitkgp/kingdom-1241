@@ -4,6 +4,7 @@ import type { Buff, ScoringDay } from "@/lib/kvk/prep";
 import { GAME_NAME_MAX } from "@/lib/retro/config";
 import { isGovernorId, NO_ALLIANCE, normalizeGovernorId } from "@/lib/retro/form";
 import { AMOUNT_MAX, type Amounts, BUFF_FIELDS, cleanSlots, NO_AMOUNTS, rankedSlots, type ResourceField, type Section, sectionScore, type SlotChoice, SPEEDUP_DAYS_MAX, speedupMinutes } from "./ministry";
+import { typedPlayerName } from "@/lib/player-name";
 
 /**
  * Parsing of a ministry sign-up (pure, unit-tested): the player's form and
@@ -121,7 +122,7 @@ export function parseSignupForm(form: Form, allianceTags: readonly string[], opt
     // An alliance the site doesn't list (a battle alliance, a new one): the player's own choice counts, if it is a listed one.
     allianceTag = known ?? (chosen && chosen !== NO_ALLIANCE && allianceTags.includes(chosen) ? chosen : null);
   } else {
-    gameName = text(form, FIELD.gameName);
+    gameName = typedPlayerName(form.get(FIELD.gameName));
     if (!gameName) errors[FIELD.gameName] = "required";
     else if (gameName.length > GAME_NAME_MAX) errors[FIELD.gameName] = "tooLong";
     if (!chosen) errors[FIELD.alliance] = "required";

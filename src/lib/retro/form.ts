@@ -5,6 +5,7 @@
 
 import { isLocaleCode } from "@/lib/i18n/languages";
 import { GAME_NAME_MAX, isTextKey, RATING_MAX, RATING_MIN, type RatingKey, type RetroConfig, TEXT_MAX, type TextKey, TEXT_KEYS } from "./config";
+import { typedPlayerName } from "@/lib/player-name";
 
 export type RetroErrorCode = "required" | "invalid" | "tooLong";
 export type RetroErrors = Record<string, RetroErrorCode>;
@@ -83,7 +84,7 @@ export function parseRetroForm(fd: FormData, config: RetroConfig, allianceTags: 
     const chosen = text(fd, FIELD.alliance);
     allianceTag = known ?? (chosen && chosen !== NO_ALLIANCE && allianceTags.includes(chosen) ? chosen : null);
   } else {
-    gameName = text(fd, FIELD.gameName);
+    gameName = typedPlayerName(fd.get(FIELD.gameName));
     if (!gameName) errors[FIELD.gameName] = "required";
     else if (gameName.length > GAME_NAME_MAX) errors[FIELD.gameName] = "tooLong";
     const alliance = text(fd, FIELD.alliance);
