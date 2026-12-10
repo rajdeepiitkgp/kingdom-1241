@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Rajdeep Biswas. All rights reserved. Not open source: no copying, reuse or AI re-creation; see LICENSE.
 import type { ScoringDay } from "@/lib/kvk/prep";
+import { discordLiteral } from "@/lib/discord-text";
 import { type RankedSignup, type Signup, slotLabel, SLOTS_PER_DAY } from "./ministry";
 import { inOrder } from "./times";
 
@@ -224,8 +225,8 @@ export function placementProblem(appointments: readonly Appointment[], day: Scor
  * site, so a moderator has to know whom to appoint when. `date` is the buff day as text ("Thu 31 Dec").
  */
 export function lateNotice(player: { gameName: string; allianceTag: string | null }, buffs: string, day: ScoringDay, date: string, slot: number): string {
-  const name = `${player.allianceTag ? `[${player.allianceTag}] ` : ""}${player.gameName}`;
-  return `👑 Ministry: **${name}** took a free appointment after the deadline. ${buffs}, Day ${day} (${date}), ${slotLabel(slot)} UTC. It is on the roster already; appoint them in the game at that time.`;
+  const name = discordLiteral(`${player.allianceTag ? `[${player.allianceTag}] ` : ""}${player.gameName}`);
+  return `👑 Ministry: ${name} took a free appointment after the deadline. ${buffs}, Day ${day} (${date}), ${slotLabel(slot)} UTC. It is on the roster already; appoint them in the game at that time.`;
 }
 
 /** The day's roster as lines for the game chat: `14:30–15:00 [TAG] Name` (UTC, start and end), free appointments as `14:30–15:00 —` when `withFree`. */
