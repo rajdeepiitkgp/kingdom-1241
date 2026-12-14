@@ -115,6 +115,12 @@ A guide's address (`slug`) is made from its title when left empty, and it must b
 
 Under the shared text, each alliance may have its own section: how *they* run this event. The table allows one section per guide and alliance tag (a unique pair), and any moderator may write any alliance's section.
 
+## Drafting the texts
+
+The forms take the text; writing it is the owner's job, with help. The `/content-draft` skill is a written procedure for the owner's AI assistant, like the translation review in [Review and corrections](/kingdom-1241/en/languages/review-and-corrections/). The owner gives it rough notes, a Discord message or a screenshot. It returns one block per form field, within that field's limits and in the editor's own Markdown, as a file kept outside the repository. Battle-plan texts are secret and the repository is public.
+
+Two rules in it come from this chapter and the next: write English only, because the pipeline translates on save, and never write "tomorrow" where a battle-time token or a UTC time belongs. The skill never writes to the database: the owner pastes, previews and saves, so every text still goes through the same actions, audit and sanitiser as one typed by hand.
+
 ## Where to look in the code
 
 - <CodeLink path="src/lib/admin/content-actions.ts" />: announcements, per-language fixes, `moveContentRow`.
@@ -125,6 +131,7 @@ Under the shared text, each alliance may have its own section: how *they* run th
 - <CodeLink path="src/lib/admin/site-forms.ts" />: events, alliance pages and transfers.
 - <CodeLink path="src/components/admin/MoveButtons.tsx" />: the arrows.
 - <CodeLink path="src/lib/content/html-to-markdown.ts" />: HTML back to Markdown for rows without a source.
+- <CodeLink path=".claude/skills/content-draft/SKILL.md" />: the drafting procedure, with every form field and its limit.
 
 <TryIt>
 1. Run `npx vitest run tests/lib/admin/kvk-forms.test.ts -t moveInList --reporter=verbose`. What does the function return for the first row moved up?

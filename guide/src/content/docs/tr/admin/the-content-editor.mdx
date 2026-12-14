@@ -11,7 +11,7 @@ import TryIt from "../../../../components/TryIt.astro";
 import QA from "../../../../components/QA.astro";
 import CodeLink from "../../../../components/CodeLink.astro";
 
-{/* en: ba4ead11e358 */}
+{/* en: 51ce93ff7a3b */}
 
 <OneMinute>
 Moderatörler doğrudan yayınlar: onay adımı yoktur, yalnızca metin başına bir "gösteriliyor" anahtarı ve kayıt başına bir audit girdisi vardır. Bir metin Markdown ile yazılır ve iki kez saklanır: moderatörün yazdığı Markdown olarak ve oyuncuların gördüğü, pipeline'ın çevirdiği temizlenmiş HTML olarak. İngilizceyi değiştirmeden yeniden kaydetmek her çeviriyi korur; değiştirmek çevirileri düşürür ve pipeline kısa süre sonra onları yeniden doldurur. Listeler numara yazarak değil, iki komşuyu yer değiştiren ve listeyi yeniden numaralayan ▲ ▼ oklarıyla sıralanır.
@@ -117,6 +117,12 @@ Bir rehberin adresi (`slug`) boş bırakılırsa başlığından üretilir ve be
 
 Ortak metnin altında her ittifakın kendi bölümü olabilir: bu etkinliği *onların* nasıl yürüttüğü. Tablo rehber ve ittifak etiketi başına bir bölüme izin verir (benzersiz bir çift) ve her moderatör herhangi bir ittifakın bölümünü yazabilir.
 
+## Metinlerin taslağını hazırlamak
+
+Formlar metni alır; onu yazmak site sahibinin işidir, ama yardımla. `/content-draft` skill'i, site sahibinin yapay zekâ asistanı için yazılmış bir prosedürdür (bir "skill"), tıpkı [İnceleme ve düzeltmeler](/kingdom-1241/tr/languages/review-and-corrections/) bölümündeki çeviri incelemesi gibi. Site sahibi ona kaba notlar, bir Discord mesajı ya da bir ekran görüntüsü verir. Skill her form alanı için bir blok döndürür: o alanın sınırları içinde, editörün kendi Markdown'ıyla, repository'nin dışında tutulan bir dosya olarak. Savaş planı metinleri gizlidir ve repository herkese açıktır.
+
+İçindeki iki kural bu bölümden ve bir sonrakinden gelir: yalnızca İngilizce yaz, çünkü pipeline kaydederken çevirir; ve bir savaş saati token'ının ya da bir UTC saatinin yeri olan yerde asla "tomorrow" (yarın) yazma. Skill veritabanına asla yazmaz: site sahibi yapıştırır, önizler ve kaydeder; böylece her metin, elle yazılmış bir metinle aynı action'lardan, audit'ten ve sanitizer'dan geçer.
+
 ## Kodda nereye bakmalı
 
 - <CodeLink path="src/lib/admin/content-actions.ts" />: duyurular, dil başına düzeltmeler, `moveContentRow`.
@@ -127,6 +133,7 @@ Ortak metnin altında her ittifakın kendi bölümü olabilir: bu etkinliği *on
 - <CodeLink path="src/lib/admin/site-forms.ts" />: etkinlikler, ittifak sayfaları ve transferler.
 - <CodeLink path="src/components/admin/MoveButtons.tsx" />: oklar.
 - <CodeLink path="src/lib/content/html-to-markdown.ts" />: kaynağı olmayan satırlar için HTML'den Markdown'a dönüş.
+- <CodeLink path=".claude/skills/content-draft/SKILL.md" />: taslak prosedürü, her form alanı ve sınırıyla birlikte.
 
 <TryIt>
 1. `npx vitest run tests/lib/admin/kvk-forms.test.ts -t moveInList --reporter=verbose` komutunu çalıştır. Yukarı taşınan ilk satır için fonksiyon ne döndürüyor?

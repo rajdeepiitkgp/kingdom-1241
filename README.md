@@ -87,6 +87,7 @@ guide/                    the code guide (Starlight, its own package.json): chap
 - Every translatable field is a JSON object `{"en": …, "de": …}`. English is the source; pages fall back to English for anything missing.
 - Translation happens in `src/lib/translate`: a Supabase webhook (or `npm run translate`) sends the English text with a game-term glossary to the configured provider (Anthropic Claude or Gemini; `TRANSLATION_PROVIDER` switches or turns it off). A hash of the English source is stored on the row, so unchanged rows — including the pipeline's own writes — are skipped.
 - The `/translation-review` skill (`.claude/skills/translation-review/`) reviews the machine-translated interface strings in Claude Code and fixes them through `src/content/seed/ui-reviewed.ts` (applied by `sync-ui`); it also reviews the battle plan and other content, whose fixes the owner applies with `npm run content:fixes`; see SETUP.md § 2.
+- The `/content-draft` skill (`.claude/skills/content-draft/`) turns the owner's notes into paste-ready English for each admin form field, within its limits. Drafts stay outside the repository (battle texts are secret), and it never writes to the database.
 
 ### KvK battle plan
 
