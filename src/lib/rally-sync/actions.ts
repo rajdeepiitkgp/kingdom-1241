@@ -117,7 +117,7 @@ export interface LeaderInput {
 }
 
 export type CoordinatorOp =
-  | { type: "settings"; mode: RoomMode; rallyWaitSeconds: number; bufferSeconds: number; counterOffsetSeconds: number }
+  | { type: "settings"; mode: RoomMode; rallyWaitSeconds: number; bufferSeconds: number }
   | { type: "hitClock"; text: string }
   | { type: "resync" }
   /** The slowest leader starts on the next whole minute at least the buffer away, the others after them (minuteStartHit). */
@@ -462,8 +462,6 @@ function hitPatch(room: RoomRow, hitAt: number | null, now: number): RoomPatch {
   return {
     hitAt: hitAt === null ? null : new Date(hitAt).toISOString(),
     hitSetAt: hitAt === null ? null : new Date(now).toISOString(),
-    // Only the counter-rally mode before 27 Oct 2026 set this; the column stays until a later migration drops it.
-    enemyHitAt: null,
     history: pushHistory(room.history, previous),
   };
 }

@@ -15,8 +15,6 @@ export interface RoomRow {
   mode: RoomMode;
   rallyWaitSeconds: number;
   bufferSeconds: number;
-  counterOffsetSeconds: number;
-  enemyHitAt: string | null;
   hitAt: string | null;
   hitSetAt: string | null;
   history: HitHistoryEntry[];
@@ -79,10 +77,10 @@ export type NewMessage = Pick<MessageRow, "roomId" | "instanceId" | "author" | "
 
 export type NewRoom = Pick<
   RoomRow,
-  "code" | "title" | "passwordHash" | "coordinatorHash" | "channelKey" | "mode" | "rallyWaitSeconds" | "bufferSeconds" | "counterOffsetSeconds" | "createdBy" | "createdByName"
+  "code" | "title" | "passwordHash" | "coordinatorHash" | "channelKey" | "mode" | "rallyWaitSeconds" | "bufferSeconds" | "createdBy" | "createdByName"
 >;
 export type RoomPatch = Partial<
-  Pick<RoomRow, "title" | "passwordHash" | "coordinatorHash" | "mode" | "rallyWaitSeconds" | "bufferSeconds" | "counterOffsetSeconds" | "enemyHitAt" | "hitAt" | "hitSetAt" | "history" | "garrison">
+  Pick<RoomRow, "title" | "passwordHash" | "coordinatorHash" | "mode" | "rallyWaitSeconds" | "bufferSeconds" | "hitAt" | "hitSetAt" | "history" | "garrison">
 >;
 export type NewLeader = Pick<LeaderRow, "roomId" | "name" | "marchSeconds" | "tokenHash"> & { status?: LeaderStatus; instanceId?: string | null };
 export type LeaderPatch = Partial<Pick<LeaderRow, "name" | "marchSeconds" | "status" | "nextMarchSeconds" | "previousMarchSeconds" | "marchChangedAt">>;

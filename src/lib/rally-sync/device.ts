@@ -109,7 +109,7 @@ function pickSettings(s: Partial<RoomSettings>): Partial<RoomSettings> {
   const out: Partial<RoomSettings> = {};
   const mode = ROOM_MODES.find((m) => m === s.mode);
   if (mode) out.mode = mode;
-  for (const key of ["rallyWaitSeconds", "bufferSeconds", "counterOffsetSeconds"] as const) if (typeof s[key] === "number") out[key] = s[key];
+  for (const key of ["rallyWaitSeconds", "bufferSeconds"] as const) if (typeof s[key] === "number") out[key] = s[key];
   return out;
 }
 

@@ -80,7 +80,6 @@ function CreateRoomForm({ locale, full }: { locale: string; full: RoomMode[] }) 
           mode,
           rallyWaitSeconds: parseDuration(String(formData.get("rallyWait") ?? "")) ?? data.lastSettings.rallyWaitSeconds,
           bufferSeconds: Number(formData.get("buffer")) || 0,
-          counterOffsetSeconds: data.lastSettings.counterOffsetSeconds,
         },
       }));
     }

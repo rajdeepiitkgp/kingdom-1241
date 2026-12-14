@@ -109,21 +109,20 @@ describe("rally sync rooms", () => {
   });
 
   it("keeps the coordinator's settings in range", () => {
-    expect(parseSettings({ mode: "counter", rallyWaitSeconds: 300, bufferSeconds: 0, counterOffsetSeconds: 10 })).toEqual({
+    expect(parseSettings({ mode: "counter", rallyWaitSeconds: 300, bufferSeconds: 0 })).toEqual({
       ok: true,
-      value: { mode: "counter", rallyWaitSeconds: 300, bufferSeconds: 0, counterOffsetSeconds: 10 },
+      value: { mode: "counter", rallyWaitSeconds: 300, bufferSeconds: 0 },
     });
-    expect(parseSettings({ mode: "rally", rallyWaitSeconds: "60", bufferSeconds: "120", counterOffsetSeconds: "3" }).ok).toBe(true);
-    expect(parseSettings({ mode: "rally", rallyWaitSeconds: 5, bufferSeconds: 0, counterOffsetSeconds: 3 }).ok).toBe(false);
-    expect(parseSettings({ mode: "rally", rallyWaitSeconds: 300, bufferSeconds: 601, counterOffsetSeconds: 3 }).ok).toBe(false);
-    expect(parseSettings({ mode: "rally", rallyWaitSeconds: 300, bufferSeconds: 0, counterOffsetSeconds: 11 }).ok).toBe(false);
-    expect(parseSettings({ mode: "defend", rallyWaitSeconds: 300, bufferSeconds: 0, counterOffsetSeconds: 3 }).ok).toBe(false);
-    expect(parseSettings({ mode: "garrison", rallyWaitSeconds: 300, bufferSeconds: 0, counterOffsetSeconds: 3 }).ok).toBe(true);
-    // No form sends the offset any more: it keeps its default.
-    expect(parseSettings({ mode: "counter", rallyWaitSeconds: 300, bufferSeconds: 0, counterOffsetSeconds: "" })).toEqual({
-      ok: true,
-      value: { mode: "counter", rallyWaitSeconds: 300, bufferSeconds: 0, counterOffsetSeconds: 3 },
-    });
+    expect(parseSettings({ mode: "rally", rallyWaitSeconds: "60", bufferSeconds: "120" }).ok).toBe(true);
+    expect(parseSettings({ mode: "rally", rallyWaitSeconds: 5, bufferSeconds: 0 }).ok).toBe(false);
+    expect(parseSettings({ mode: "rally", rallyWaitSeconds: 300, bufferSeconds: 601 }).ok).toBe(false);
+    expect(parseSettings({ mode: "defend", rallyWaitSeconds: 300, bufferSeconds: 0 }).ok).toBe(false);
+    expect(parseSettings({ mode: "garrison", rallyWaitSeconds: 300, bufferSeconds: 0 }).ok).toBe(true);
+  });
+
+  it("ignores the counter offset a page from before Dec 2026 still sends, so its save works during a deploy", () => {
+    const oldPage = { mode: "counter", rallyWaitSeconds: 300, bufferSeconds: 0, counterOffsetSeconds: 11 };
+    expect(parseSettings(oldPage)).toEqual({ ok: true, value: { mode: "counter", rallyWaitSeconds: 300, bufferSeconds: 0 } });
   });
 
   it("keeps a room what it was created as: rally, counter-rally and garrison are run by different players", () => {
