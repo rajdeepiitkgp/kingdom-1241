@@ -49,7 +49,7 @@ flowchart TB
 
 ## What a migration is
 
-A **migration** is a file of SQL that changes the database's structure: a new table, a new column, a new rule. The files are numbered (`0001_init.sql` to `0041_role_grants_claimed.sql`) and run in that order, each one once. The Supabase tool keeps a list inside the database of the files it has already applied, so "apply the migrations" always means "apply the ones that are new".
+A **migration** is a file of SQL that changes the database's structure: a new table, a new column, a new rule. The files are numbered (`0001_init.sql` to `0042_rally_sync_drop_counter_columns.sql`) and run in that order, each one once. The Supabase tool keeps a list inside the database of the files it has already applied, so "apply the migrations" always means "apply the ones that are new".
 
 The alternative is clicking a table together in the dashboard. That works once, and then nobody knows what the database looks like, a second copy for testing can't be built, and a code review can't see the change. With migrations the database's whole history is in the repository, next to the code that needs it.
 
@@ -145,7 +145,7 @@ With migrations: numbered SQL files in the repository, applied by a GitHub workf
 </QA>
 
 <QA q="How would you rename or remove a column, then?">
-In steps, across several deploys. First add the new column and write to both. Then switch the reads to the new one. Only in a later pull request, when no deployed code touches the old column, drop it. It's often called expand and contract. In this project two columns from an earlier design of Rally Sync's counter mode are still in the rooms table for exactly that reason: dropping them is a later, separate change.
+In steps, across several deploys. First add the new column and write to both. Then switch the reads to the new one. Only in a later pull request, when no deployed code touches the old column, drop it. It's often called expand and contract. Two columns from an earlier design of Rally Sync's counter mode went that way in Dec 2026: one pull request stopped reading and writing them, and the next one, migration 0042, dropped them once that code was live.
 </QA>
 
 <QA q="What does idempotent mean, and where do you rely on it?">
