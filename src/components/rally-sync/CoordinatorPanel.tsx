@@ -130,10 +130,10 @@ export function CoordinatorPanel({
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const rallyWaitSeconds = parseDuration(String(data.get("wait") ?? ""));
-    // Counter rooms have no Re-sync, so no buffer field; the offset is no longer asked (it keeps the room's value).
+    // Counter rooms have no Re-sync, so no buffer field.
     const bufferSeconds = counter ? room.bufferSeconds : Number(data.get("buffer"));
     if (rallyWaitSeconds === null) return fail("settings", "invalid");
-    await send("settings", { type: "settings", mode: room.mode, rallyWaitSeconds, bufferSeconds, counterOffsetSeconds: room.counterOffsetSeconds });
+    await send("settings", { type: "settings", mode: room.mode, rallyWaitSeconds, bufferSeconds });
   }
 
   async function destroy() {

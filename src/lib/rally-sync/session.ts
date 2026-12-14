@@ -66,8 +66,6 @@ export function roomView(room: RoomRow): RoomView {
     mode: room.mode,
     rallyWaitSeconds: room.rallyWaitSeconds,
     bufferSeconds: room.bufferSeconds,
-    counterOffsetSeconds: room.counterOffsetSeconds,
-    enemyHitAt: room.enemyHitAt,
     hitAt: room.hitAt,
     hitSetAt: room.hitSetAt,
     history: room.history,

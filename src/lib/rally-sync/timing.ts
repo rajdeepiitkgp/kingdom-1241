@@ -17,12 +17,10 @@ import { pad2 } from "@/lib/time";
 export const DEFAULT_RALLY_WAIT_SECONDS = 300;
 /** Re-sync's hit already counts the longest march, so the buffer is only the slowest leader's time to get ready. */
 export const DEFAULT_BUFFER_SECONDS = 30;
-export const DEFAULT_COUNTER_OFFSET_SECONDS = 3;
 
 export const MIN_RALLY_WAIT_SECONDS = 10;
 export const MAX_RALLY_WAIT_SECONDS = 3600;
 export const MAX_BUFFER_SECONDS = 600;
-export const MAX_COUNTER_OFFSET_SECONDS = 10;
 export const MAX_MARCH_SECONDS = 3600;
 
 /**

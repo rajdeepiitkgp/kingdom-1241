@@ -16,7 +16,6 @@ const room = (code: string, mode: RoomMode = "rally"): NewRoom => ({
   mode,
   rallyWaitSeconds: 300,
   bufferSeconds: 120,
-  counterOffsetSeconds: 3,
   createdBy: null,
   createdByName: null,
 });

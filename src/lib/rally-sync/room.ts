@@ -2,10 +2,8 @@
 import { HOUR, MINUTE } from "@/lib/time";
 import {
   DEFAULT_BUFFER_SECONDS,
-  DEFAULT_COUNTER_OFFSET_SECONDS,
   DEFAULT_RALLY_WAIT_SECONDS,
   MAX_BUFFER_SECONDS,
-  MAX_COUNTER_OFFSET_SECONDS,
   MAX_MARCH_SECONDS,
   MAX_RALLY_WAIT_SECONDS,
   MIN_RALLY_WAIT_SECONDS,
@@ -136,8 +134,6 @@ export interface RoomView {
   mode: RoomMode;
   rallyWaitSeconds: number;
   bufferSeconds: number;
-  counterOffsetSeconds: number;
-  enemyHitAt: string | null;
   hitAt: string | null;
   hitSetAt: string | null;
   history: HitHistoryEntry[];
@@ -367,25 +363,25 @@ export interface RoomSettings {
   mode: RoomMode;
   rallyWaitSeconds: number;
   bufferSeconds: number;
-  counterOffsetSeconds: number;
 }
 
 export const DEFAULT_SETTINGS: RoomSettings = {
   mode: "rally",
   rallyWaitSeconds: DEFAULT_RALLY_WAIT_SECONDS,
   bufferSeconds: DEFAULT_BUFFER_SECONDS,
-  counterOffsetSeconds: DEFAULT_COUNTER_OFFSET_SECONDS,
 };
 
-/** The coordinator's settings, each within its range (rally timer 10 s – 1 h, buffer 0–10 min, offset 0–10 s). */
-export function parseSettings(input: { mode?: unknown; rallyWaitSeconds?: unknown; bufferSeconds?: unknown; counterOffsetSeconds?: unknown }): Parsed<RoomSettings> {
+/**
+ * The coordinator's settings, each within its range (rally timer 10 s – 1 h,
+ * buffer 0–10 min). Anything else posted is ignored: a page from before Dec
+ * 2026 still sends the counter offset no form has asked for since Oct 2026.
+ */
+export function parseSettings(input: { mode?: unknown; rallyWaitSeconds?: unknown; bufferSeconds?: unknown }): Parsed<RoomSettings> {
   const mode = ROOM_MODES.find((m) => m === input.mode);
   const wait = inRange(input.rallyWaitSeconds, MIN_RALLY_WAIT_SECONDS, MAX_RALLY_WAIT_SECONDS);
   const buffer = inRange(input.bufferSeconds, 0, MAX_BUFFER_SECONDS);
-  // No form asks for the offset any more (counter rooms give a launch order); the column keeps its default.
-  const offset = input.counterOffsetSeconds === undefined || input.counterOffsetSeconds === "" ? DEFAULT_COUNTER_OFFSET_SECONDS : inRange(input.counterOffsetSeconds, 0, MAX_COUNTER_OFFSET_SECONDS);
-  if (!mode || wait === null || buffer === null || offset === null) return { ok: false };
-  return { ok: true, value: { mode, rallyWaitSeconds: wait, bufferSeconds: buffer, counterOffsetSeconds: offset } };
+  if (!mode || wait === null || buffer === null) return { ok: false };
+  return { ok: true, value: { mode, rallyWaitSeconds: wait, bufferSeconds: buffer } };
 }
 
 function inRange(value: unknown, min: number, max: number): number | null {

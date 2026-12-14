@@ -101,7 +101,6 @@ async function demoRoom(m: Memory, code: string, mode: RoomMode): Promise<RoomRo
     passwordHash: await hashPassword(DEMO_ROOM.password),
     coordinatorHash: hashToken(DEMO_ROOM.coordinatorToken),
     channelKey: "local-review",
-    enemyHitAt: null,
     hitAt: null,
     hitSetAt: null,
     history: [],
@@ -159,7 +158,7 @@ export function memoryStore(): RallyStore {
       if (openRooms(m, Date.now()).filter((r) => r.mode === room.mode).length >= limit) throw new RallyStoreError("room_limit", "rally_sync_room_limit");
       if ([...m.rooms.values()].some((r) => r.code === room.code)) throw new RallyStoreError("duplicate", "duplicate code");
       const now = iso();
-      const row: RoomRow = { ...room, id: randomUUID(), enemyHitAt: null, hitAt: null, hitSetAt: null, history: [], garrison: EMPTY_GARRISON, lastSeenAt: now, createdAt: now, updatedAt: now };
+      const row: RoomRow = { ...room, id: randomUUID(), hitAt: null, hitSetAt: null, history: [], garrison: EMPTY_GARRISON, lastSeenAt: now, createdAt: now, updatedAt: now };
       m.rooms.set(row.id, row);
       return row;
     },
