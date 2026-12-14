@@ -459,7 +459,7 @@ If only Vercel is gone, steps 6 and 9 (the environment variables and nothing els
 
 **Restore content.** From the weekly backup, § 10.
 
-**Pause or resume deploys.** Vercel environment variable `PAUSE_DEPLOYS=1` (Preview, Production or both), § 5 "Skipped builds". Builds that only change the guide, docs, tests or CI are skipped without it.
+**Pause or resume deploys.** Vercel environment variable `PAUSE_DEPLOYS=1` (Preview, Production or both), § 5 "Skipped builds". Builds that only change the guide, docs, tests or CI are skipped without it. Since the project is finished (Dec 2026) both may stay paused: the live site, the hourly and daily jobs, the backups and the database migrations carry on, but a merged fix or Dependabot upgrade (a security patch too) reaches the site only after the variable is removed and `main` is pushed or redeployed.
 
 **Refresh the cache now.** Content is cached for up to a day when nothing expires it. To refresh immediately: Maintenance workflow → `revalidate`, or
 
